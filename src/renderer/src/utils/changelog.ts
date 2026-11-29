@@ -11,6 +11,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.106',
+    date: 'Unreleased',
+    changes: [
+      'The Share preview and card length include up to two decimal places for Thread prices below 1 chaos.',
+    ],
+  },
+  {
     version: '1.0.105',
     date: '2026-11-29',
     changes: [

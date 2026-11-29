@@ -85,12 +85,14 @@ it('previews the observed distribution and omits Atlas choices and unobserved Th
   const raw = build();
   const parsed = parseDiscordExport(raw)!;
   const card = postedCardExport(raw, { ...parsed, covens: {
-    version: 1, threads: null, ember: null, orbs: [{ id: 'deli-armoursmith', used: 1, price_each: { unit: 'chaos', amount: 7 } }], encounters: null,
+    version: 1, threads: [{ slot: 1, id: 'expedition-thread', paid: 6, granted: 0, paused: false, price_each: { unit: 'chaos', amount: 0.335 } }],
+    ember: null, orbs: [{ id: 'deli-armoursmith', used: 1, price_each: { unit: 'chaos', amount: 7 } }], encounters: null,
     atlas_drops: { sum: 260, count: 5 }, more_threads: null,
     atlas: { version: '3.30.0-atlas', choices: [{ node: 712, option: 50999 }] },
     delirium: { resolution: 'exact', levels: Array.from({ length: 30 }, (_, i) => [5 + i, 1]), rewards: [['armour', 30]] },
   } });
   expect(card).toContain('52% (5 maps)');
+  expect(card).toContain('Expedition Thread ×6 · 0.34c ea');
   expect(card).not.toContain('**Atlas choices:**');
   expect(card).not.toContain('**More Threads:**');
   expect(card).toContain("1 × Armoursmith's Delirium Orb @ 7c");

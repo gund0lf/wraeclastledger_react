@@ -13,7 +13,11 @@ export function covensExportLines(fields, maps, totalOrbCost, cardLabels) {
   if (fields.threads?.length) {
     lines.push('\uD83E\uDDF5 **Threads:**');
     for (const row of fields.threads) {
-      lines.push(`• ${cardLabels.items[row.id]} ×${row.paid}${row.granted ? ` + ${row.granted} granted` : ''}${row.paused ? ' · paused' : ''} · ${quote(row.price_each)}${row.price_each ? ' ea' : ''}`);
+      const price = row.price_each;
+      const label = price?.unit === 'chaos' && price.amount < 1
+        ? price.amount.toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'c'
+        : quote(price);
+      lines.push(`• ${cardLabels.items[row.id]} ×${row.paid}${row.granted ? ` + ${row.granted} granted` : ''}${row.paused ? ' · paused' : ''} · ${label}${price ? ' ea' : ''}`);
     }
   }
   if (fields.ember) lines.push(`\uD83D\uDD25 **Ember:** ${cardLabels.items[fields.ember.id]} (${quote(fields.ember.price_each)})`);
