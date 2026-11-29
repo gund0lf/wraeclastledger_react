@@ -659,7 +659,9 @@ describe('Covens item-to-area reward projections', () => {
     expect(mismatch.tiles.rarity?.proj).toBeUndefined();
     expect(mismatch.tiles.moreMaps?.proj).toBe(67);
     const stale = covensProjectionTiles({ ...settings, atlasStatsRead: undefined }, [mixed]);
-    expect(stale.issues.join(' ')).toContain('Sync the Atlas');
+    expect(stale.setupWarning?.title).toBe('Sync Atlas setup');
+    expect(stale.issues).toEqual([]);
+    expect(stale.report).toBe('');
     expect(stale.tiles.moreMaps?.proj).toBeUndefined();
     const hidden = covensProjectionTiles(settings, [{ ...mixed, isUnidentified: true, explicitModCount: undefined, rawText: '' }]);
     expect(hidden.issues.join(' ')).toContain('unidentified');

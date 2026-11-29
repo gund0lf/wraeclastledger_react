@@ -30,7 +30,7 @@ import {
   fragmentSourceLabel,
   shouldShowAtlasSyncGuidance,
 } from '../utils/atlasCalcPresentation';
-import { applyAtlasStatsSyncPatch, buildAtlasStatsSyncPatch, readAtlasStatsForLeague } from '../utils/atlasStatsSync';
+import { atlasSyncProblem, applyAtlasStatsSyncPatch, buildAtlasStatsSyncPatch, readAtlasStatsForLeague } from '../utils/atlasStatsSync';
 import { MULTIPLYING_EFFECT_PER_FRAGMENT } from '../../../shared/mapDevice';
 import { AtlasCalcSectionBar } from '../components/AtlasCalcSectionBar';
 import './AtlasCalcModule.css';
@@ -166,15 +166,9 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
         title: 'Atlas sync unavailable',
         detail: `The Atlas Tree could not be read: ${syncError}`,
       }
-    : syncState === 'other-league-read'
-      ? { title: 'Verify Atlas setup',
-          detail: `These Atlas bonuses were last synced for ${settings.atlasStatsRead?.leagueName}. Sync your ${settings.leagueName} tree to update them.` }
-      : syncState === 'changed-since-read'
-        ? {
-            title: 'Atlas Tree changed',
-            detail: 'A different tree URL was detected. Sync again to refresh the derived setup.',
-          }
-        : syncState === 'previous-league'
+    : syncState === 'other-league-read' || syncState === 'changed-since-read'
+      ? atlasSyncProblem(settings)!
+      : syncState === 'previous-league'
           ? {
               title: 'Previous league setup',
               detail: 'This session belongs to a previous league. Its saved Atlas inputs remain visible for reference.',
@@ -249,7 +243,9 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
     currentCalc.rerollsCorruptedRare && 'Twist of Fate · corrupted rare maps can change when opened',
   ].filter((line): line is string => typeof line === 'string') : [];
   const inputsMeta = `${mapInputMeta} · ${threads ? threads.types + ' ' + typeLabel : fragmentCount + ' frags'}`;
-  const breakdownMeta = `+${fmt1(mountBonus + (threads?.threadEffect ?? fragmentEffect) + nodeEffect)}% mods · ${settings.atlasBonus ? bonusLabel : 'Bonus off'}`;
+  const unverified = !!threads && !currentCalc;
+  const multiplyingValue = unverified ? 'Unverified' : `+${fmt1(threads?.threadEffect ?? fragmentEffect)}%`;
+  const breakdownMeta = unverified ? 'Unverified' : `+${fmt1(mountBonus + (threads?.threadEffect ?? fragmentEffect) + nodeEffect)}% mods · ${settings.atlasBonus ? bonusLabel : 'Bonus off'}`;
   const heroContext = mapSource.observed
     ? `${fmt1(effectiveMods)} effective modifiers · observed`
     : maps.length === 0
@@ -282,9 +278,9 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
           </Tooltip>
           <div className="atlas-calc-hero-main" style={{ padding: compactPanel ? '7px 8px' : '8px 10px' }}>
             <Text fw={700} className="atlas-calc-hero-value" style={{ fontSize: compactPanel ? FONT.xl : 24 }}>
-              {multiplier.toFixed(3)}×
+              {unverified ? 'Unverified' : `${multiplier.toFixed(3)}×`}
             </Text>
-            {(multiplierResult.prefixMultiplier !== multiplier || multiplierResult.suffixMultiplier !== multiplier) &&
+            {!unverified && (multiplierResult.prefixMultiplier !== multiplier || multiplierResult.suffixMultiplier !== multiplier) &&
               <Text size="xs">Prefixes {multiplierResult.prefixMultiplier.toFixed(3)}× · Suffixes {multiplierResult.suffixMultiplier.toFixed(3)}×</Text>}
             <Text tt="uppercase" c="dimmed" className="atlas-calc-hero-label">Map modifier multiplier</Text>
             <Text size="xs" c="dimmed">Scales the modifiers written on your map. 1.000× is their base strength.</Text>
@@ -422,7 +418,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
                     detail="Allocation is derived only from a successful Atlas Tree setup sync."
                     active={settings.mountingModifiers}
                   />
-                  {threads ? <SourceRow name="Multiplying Modifiers" value={`+${fmt1(threads.threadEffect)}%`} source={atlasSource}
+                  {threads ? <SourceRow name="Multiplying Modifiers" value={multiplyingValue} source={atlasSource}
                     detail={`${threads.types} ${typeLabel} selected in Investment.`} active={threads.threadEffect > 0} /> : <>
                   <SourceRow
                     name="Multiplying Modifiers"
@@ -496,7 +492,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
                 </Group>
                 <Group justify="space-between" wrap="nowrap">
                   <Text size="xs" c="dimmed">Multiplying ({threads ? `${threads.types} ${typeLabel}` : `${fragmentCount} × ${MULTIPLYING_EFFECT_PER_FRAGMENT}%`})</Text>
-                  <Text size="xs">+{fmt1(threads?.threadEffect ?? fragmentEffect)}%</Text>
+                  <Text size="xs">{multiplyingValue}</Text>
                 </Group>
                 <Group justify="space-between" wrap="nowrap">
                   <Text size="xs" c="dimmed">{threads ? 'Flat explicit modifier effect' : `Small nodes (${settings.smallNodesAllocated} × 2%)`}</Text>

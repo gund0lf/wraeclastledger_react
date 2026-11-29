@@ -117,13 +117,14 @@ it('counts only eligible paid slots with Unwavering Vision and preserves legacy 
   const rest = item('Chaos Orb', 90, 1);
   seed([rest, item(thread, 8, 2), item('Breach Thread', 2, 3), item(ember, 1, 2)], [rest]);
   const { settings } = useSessionStore.getState();
+  const atlasTreeUrl = 'https://atlas.wraeclastledger.com/?v=3.30.0-atlas#AAAABgAAAgEAcXVxdQAA';
   const atlasStatsRead = {
-    schemaVersion: 1 as const, readAt: '2026-11-24', sourceUrl: settings.atlasTreeUrl,
+    schemaVersion: 1 as const, readAt: '2026-11-24', sourceUrl: atlasTreeUrl,
     leagueName: 'Covens', calc: { smallNodesAllocated: 0, mountingModifiers: false,
       multiplyingModifiersAllocated: false,
       threadRules: { effectPerType: 0, saveChance: 0, oneType: true, freeThreads: 2 } },
   };
-  useSessionStore.setState({ settings: { ...settings, atlasStatsRead, ember: undefined,
+  useSessionStore.setState({ settings: { ...settings, atlasTreeUrl, atlasStatsRead, ember: undefined,
     threadSlots: [...settings.threadSlots!, { name: 'Breach Thread', count: 2, price: 3 }] } });
   expect(offeredChaos()).toBe(8);
   useSessionStore.setState({ settings: { ...DEFAULT_SETTINGS, leagueName: 'Allflame',

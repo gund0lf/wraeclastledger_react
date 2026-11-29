@@ -3,7 +3,7 @@ import type { CovensWire } from '../../../shared/covensWireValidator.mjs';
 import type { MapData, SessionSettings } from '../types';
 import { allocatedChoiceNodes, currentChoiceSelections } from './atlasChoices';
 import { buildAtlasStatsSyncPatch, hasCurrentAtlasStatsRead, readAtlasStatsForLeague } from './atlasStatsSync';
-import { isPathofpathingTreeUrl } from './atlasUrl';
+import { isPathofpathingTreeUrl, sameAtlasTree } from './atlasUrl';
 import { getManifest } from './gameData';
 import { deriveShareTags } from './shareTags';
 
@@ -33,7 +33,10 @@ export function recordedAtlasChoices(settings: SessionSettings): CovensWire['atl
   if (isLedgerAtlasUrl(read.sourceUrl)) {
     const selected = [...answers].sort(([a], [b]) => Number(a) - Number(b))
       .map(([node, effect]) => node + '-' + effect).join('.');
-    if (selected !== (new URL(read.sourceUrl).searchParams.get('choices') ?? '')) return null;
+    const confirmed = new URL(read.sourceUrl);
+    if (selected) confirmed.searchParams.set('choices', selected);
+    else confirmed.searchParams.delete('choices');
+    if (!sameAtlasTree(read.sourceUrl, confirmed.href)) return null;
   }
   return {
     version,

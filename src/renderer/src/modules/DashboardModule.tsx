@@ -193,11 +193,11 @@ export const DashboardModule = () => {
       const implicitBonus = implicitKey ? maps.reduce((sum, map) => sum + (map.corruptionModifiers?.[implicitKey] ?? 0), 0) / count : 0;
       const qBonus = implicitBonus + ((qualBonuses[key as string] ?? 0) / sample.length) + (chiselExp[key as string] ?? 0);
       const atlasQFlat = (key === 'quantity' && settings.atlasBonus) ? getAtlasCompletionBonus().itemQuantity : 0;
-      result[key as string] = { avg, proj: (avg - qBonus) * multiplier + qBonus + atlasQFlat,
+      result[key as string] = { avg, proj: usesThreads && !atlasCalc && (key === 'moreCurrency' || key === 'moreDivCards') ? undefined : (avg - qBonus) * multiplier + qBonus + atlasQFlat,
         hasChisel: !!(chiselInfo?.statKey === key as string) };
     }
-    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, issues: covens?.issues ?? [], report: covens?.report ?? '' };
-  }, [maps, settings, usesThreads]);
+    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, setupWarning: covens?.setupWarning, issues: covens?.issues ?? [], report: covens?.report ?? '' };
+  }, [maps, settings, usesThreads, atlasCalc]);
   const mapModifierSource = useMemo(
     () => describeMapModifierSource(maps, settings.mapType),
     [maps, settings.mapType],
@@ -1067,7 +1067,7 @@ export const DashboardModule = () => {
               right={
                 <Group gap={4} wrap="nowrap">
                   <Badge color="gray" variant="outline" size="sm">{stats.count} maps</Badge>
-                  {(!usesThreads || !settings.mountingModifiers || stats.usesObservedMods) && <Tooltip label={stats.usesObservedMods && stats.observedModAverage != null
+                  {(!usesThreads || (atlasCalc && (!settings.mountingModifiers || stats.usesObservedMods))) && <Tooltip label={stats.usesObservedMods && stats.observedModAverage != null
                     ? `Multiplier uses ${stats.observedModAverage.toFixed(1)} observed explicit mods per map`
                     : mapModifierSource.detail}>
                     <Badge color="blue" variant="outline" size="sm">{stats.multiplier.toFixed(3)}×</Badge>
@@ -1085,6 +1085,9 @@ export const DashboardModule = () => {
               {!usesThreads && atlasCalc?.rerollsCorruptedRare && maps.some(map => map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare')) &&
                 <Text size="xs" c="dimmed">Twist of Fate can change copied map values when a corrupted rare map opens.</Text>}
               {usesThreads && settings.atlasBonus && <Text size="xs" c="dimmed">Atlas completion · +{getAtlasCompletionBonus().itemQuantity}% item quantity</Text>}
+              {stats.setupWarning && <Alert color="yellow" title={stats.setupWarning.title} role="status">
+                <Text size="xs">{stats.setupWarning.detail}</Text>
+              </Alert>}
               {stats.issues.length > 0 && (
                 <Alert color="yellow" title="Some map rewards could not be projected" role="status">
                   <Text size="xs">{stats.issues[0]}</Text>
@@ -1103,7 +1106,7 @@ export const DashboardModule = () => {
                   const rewardTile = usesThreads && covensRewardKeys.some(stat => stat === key);
                   const label = usesThreads && key === 'moreMaps' ? 'More Maps' : STAT_LABELS[key];
                   if (!d) return rewardTile ? <StatTile key={key} boxed label={label} value="Missing" centered /> : null;
-                  if (!rewardTile && key !== 'quantity' && d.avg === 0 && d.proj === 0) return null;
+                  if (!rewardTile && key !== 'quantity' && d.avg === 0 && (d.proj === 0 || d.proj === undefined)) return null;
                   return (
                     <StatTile
                       key={key as string}

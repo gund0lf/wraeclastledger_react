@@ -11,6 +11,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.105',
+    date: 'Unreleased',
+    changes: [
+      'Reopening an equivalent Atlas tree link keeps its synced bonuses and Thread savings. Changed trees show one Dashboard warning.',
+    ],
+  },
+  {
     version: '1.0.104',
     date: '2026-11-29',
     changes: [

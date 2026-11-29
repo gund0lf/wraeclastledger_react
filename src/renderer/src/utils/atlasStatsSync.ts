@@ -10,7 +10,7 @@ import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 import { getManifest } from './gameData';
 import { allocatedChoiceNodes } from './atlasChoices';
 import { deriveAtlasDetectedTags } from './atlasTags';
-import { isPathofpathingTreeUrl } from './atlasUrl';
+import { isPathofpathingTreeUrl, sameAtlasTree } from './atlasUrl';
 import type { SessionMutationOrigin } from './sessionMutationOrigin';
 
 export type AtlasStatsSyncPatch = Pick<
@@ -51,21 +51,27 @@ export async function readAtlasStatsForLeague(sourceUrl: string, leagueName: str
   return window.api.readAtlasTreeStats(sourceUrl);
 }
 
-export function hasCurrentAtlasStatsRead(settings: SessionSettings): boolean {
+type SyncSettings = Partial<Pick<SessionSettings, 'atlasStatsRead' | 'atlasTreeUrl' | 'leagueName'>>;
+
+export function atlasSyncProblem(settings: SyncSettings) {
   const read = settings.atlasStatsRead;
-  return read !== undefined
-    && read.schemaVersion === 1
-    && typeof read.sourceUrl === 'string'
-    && isPathofpathingTreeUrl(read.sourceUrl)
-    && !incompatibleAtlasVersion(read.sourceUrl, settings.leagueName)
-    && read.sourceUrl === settings.atlasTreeUrl
-    && read.leagueName === settings.leagueName
-    && typeof read.readAt === 'string'
-    && typeof read.calc === 'object'
-    && read.calc !== null
-    && Number.isFinite(read.calc.smallNodesAllocated)
-    && typeof read.calc.mountingModifiers === 'boolean'
-    && typeof read.calc.multiplyingModifiersAllocated === 'boolean';
+  if (!read) return { title: 'Sync Atlas setup', detail: 'No Atlas setup has been synced for this session. Sync to read its allocated modifiers.' };
+  if (read.schemaVersion !== 1 || typeof read.sourceUrl !== 'string' || !isPathofpathingTreeUrl(read.sourceUrl)
+    || typeof read.readAt !== 'string' || !read.calc || !Number.isFinite(read.calc.smallNodesAllocated)
+    || typeof read.calc.mountingModifiers !== 'boolean' || typeof read.calc.multiplyingModifiersAllocated !== 'boolean') {
+    return { title: 'Verify Atlas setup', detail: 'The saved Atlas read is incomplete. Sync again to refresh the derived setup.' };
+  }
+  if (read.leagueName !== settings.leagueName) return { title: 'Verify Atlas setup',
+    detail: `These Atlas bonuses were last synced for ${read.leagueName}. Sync your ${settings.leagueName} tree to update them.` };
+  const version = incompatibleAtlasVersion(read.sourceUrl, settings.leagueName ?? '');
+  if (version) return { title: 'Verify Atlas setup', detail: `Open a ${version} tree to sync Atlas bonuses for ${settings.leagueName}.` };
+  if (!sameAtlasTree(read.sourceUrl, settings.atlasTreeUrl)) return { title: 'Atlas Tree changed',
+    detail: 'A different tree URL was detected. Sync again to refresh the derived setup.' };
+  return null;
+}
+
+export function hasCurrentAtlasStatsRead(settings: SyncSettings): boolean {
+  return atlasSyncProblem(settings) === null;
 }
 
 /** Build every Atlas-derived session value from one successful read so Calc,
@@ -82,7 +88,7 @@ export function buildAtlasStatsSyncPatch(
 ): AtlasStatsSyncPatch {
   assertSyncSource(sourceUrl, leagueName);
   if (authoredUrl !== sourceUrl && isPathofpathingTreeUrl(authoredUrl)) assertSyncSource(authoredUrl, leagueName);
-  if (choiceEffects && savedAnswers?.sourceUrl === sourceUrl && savedAnswers.leagueName === leagueName
+  if (choiceEffects && savedAnswers && sameAtlasTree(savedAnswers.sourceUrl, sourceUrl) && savedAnswers.leagueName === leagueName
     && Object.entries(savedAnswers.effects).some(([node, effect]) => effect && choiceEffects[node] !== effect)) {
     throw new Error('The saved Atlas choices differ from the planner link. Choose Sync setup on the Atlas tree to use its choices.');
   }

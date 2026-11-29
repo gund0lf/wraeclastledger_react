@@ -15,7 +15,7 @@ import {
   readInitializedAtlasPoints,
   isPathofpathingTreeUrl,
   isPathofpathingUrl,
-  shouldAutoApplyExternalAtlasView,
+  shouldAutoApplyExternalAtlasView, sameAtlasTree,
 } from '../utils/atlasUrl';
 
 import { isLedgerAtlasUrl, LEDGER_ATLAS_ORIGIN as BASE_URL } from '../../../shared/atlasReaderSafety';
@@ -305,14 +305,14 @@ export const AtlasTreeModule = () => {
         setRetargetActive(false);
         guestNavigationUrlRef.current = url;
         updateSetting('atlasTreeUrl', url, origin);
-        if (url !== storedUrl) updateSetting('atlasDetectedTags', [], origin);
+        if (!sameAtlasTree(url, storedUrl)) updateSetting('atlasDetectedTags', [], origin);
       } else {
         retargetedViewRef.current = '';
         retargetSettledRef.current = true;
         setRetargetActive(false);
         guestNavigationUrlRef.current = url;
         updateSetting('atlasTreeUrl', url, origin);
-        if (url !== storedUrl) updateSetting('atlasDetectedTags', [], origin);
+        if (!sameAtlasTree(url, storedUrl)) updateSetting('atlasDetectedTags', [], origin);
       }
       readPoints(origin); // node toggles change the hash — capture the new count
     };

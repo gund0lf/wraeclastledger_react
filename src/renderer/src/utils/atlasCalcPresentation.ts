@@ -3,7 +3,7 @@ import type { FragmentCountSource } from './profit';
 import { computeObservedModSample } from './profit';
 import type { MapData, SessionSettings } from '../types';
 import { isCrossLeagueSession } from './historicalSession';
-import { isPathofpathingTreeUrl } from './atlasUrl';
+import { isPathofpathingTreeUrl, sameAtlasTree } from './atlasUrl';
 import { hasCurrentAtlasStatsRead, incompatibleAtlasVersion } from './atlasStatsSync';
 
 export type AtlasSyncState =
@@ -69,7 +69,7 @@ export function atlasSyncState(
   if (settings.leagueName && read.leagueName !== settings.leagueName) {
     return read.leagueName?.trim() ? 'other-league-read' : 'legacy-imported';
   }
-  if (read.sourceUrl === settings.atlasTreeUrl && isPathofpathingTreeUrl(read.sourceUrl)
+  if (sameAtlasTree(read.sourceUrl, settings.atlasTreeUrl) && isPathofpathingTreeUrl(read.sourceUrl)
     && incompatibleAtlasVersion(read.sourceUrl, settings.leagueName)) return 'legacy-imported';
   return hasCurrentAtlasStatsRead(settings) ? 'current' : 'changed-since-read';
 }

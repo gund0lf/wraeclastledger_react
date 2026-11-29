@@ -4,7 +4,7 @@ import { getManifest } from './gameData';
 import type { MapData, SessionSettings } from '../types';
 import { chiselForLeague, QUALITY_STAT_EFFECTS } from './constants';
 import { computeMultiplier } from './profit';
-import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
+import { atlasSyncProblem } from './atlasStatsSync';
 import { copiedReward, isHistoricalRewardMap } from './covensObservations';
 import { currentChoiceEffects, allocatedChoiceNodes } from './atlasChoices';
 
@@ -116,14 +116,27 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
   const issues: string[] = [];
   const reports: string[] = [];
   const blocked = new Set<Key>();
-  const calc = hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead?.calc : undefined;
+  const problem = atlasSyncProblem(settings);
+  const calc = problem ? undefined : settings.atlasStatsRead?.calc;
   const choices = currentChoiceEffects(settings);
   const rarityFromDrops = calc?.atlasDropsToRarity || choices.some(text => /atlas drops/i.test(text) && /rarity/i.test(text));
   const read = settings.atlasStatsRead;
   const missingChoice = calc && allocatedChoiceNodes(settings.atlasTreeUrl ?? '', read?.choiceNodeIds)
     .some(node => node.name === 'Malignant Modifiers' && !node.options.some(option => choices.includes(option.text)));
+  const setupWarning = problem ?? (missingChoice ? { title: 'Choice missing',
+    detail: 'Select the missing Malignant Modifiers choice in Atlas Calc.' } : null);
+  let hasCovensMaps = false;
   for (const map of maps) {
     if (isHistoricalRewardMap(map)) continue;
+    hasCovensMaps = true;
+    for (const key of covensRewardKeys) {
+      const base = copiedReward(map, key);
+      if (base === undefined) continue;
+      const tile = tiles[key] ??= { count: 0, avg: 0, proj: 0 };
+      tile.count++;
+      tile.avg += base;
+    }
+    if (setupWarning) continue;
     const affixes = readAffixes(map.rawText ?? '');
     const groups = affixes.map(group => group.candidates);
     const reasons = new Map<string, Key[]>();
@@ -140,8 +153,6 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
     const unrecognized = affixes.filter(group => !group.candidates.length).map(group => group.name);
     const unmatched = 'Ledger could not match ' + unrecognized.join(', ') + '. Please report this map copy.';
     const inputIssues = [
-      !calc && 'Sync the Atlas tree to read its bonuses.',
-      missingChoice && 'Select the missing Malignant Modifiers choice in Atlas Calc.',
       map.isUnidentified ? 'This map is unidentified.' : !complete && 'The copy lacks full modifier details. Copy the item with its advanced details.',
       map.corruptionModifiers?.atlasPassiveEffect && 'The effect of this map’s Atlas passive modifier is unverified.',
       (map.corruptionModifiers?.randomNotables || calc?.randomNotables) && 'The random Atlas notables are unknown before entry.',
@@ -154,9 +165,7 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
         flag('The copied item has no recorded value.', key);
         continue;
       }
-      const tile = tiles[key] ??= { count: 0, avg: 0, proj: 0 };
-      tile.count++;
-      tile.avg += base;
+      const tile = tiles[key]!;
       for (const message of inputIssues) flag(message, key);
       if (inputIssues.length) continue;
       if (key === 'rarity' && (rarityFromDrops || /Atlas Drops[^\n]*(?:also apply|also affect)[^\n]*Rarity/i.test(map.rawText ?? ''))) {
@@ -207,10 +216,10 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
     const tile = tiles[key];
     if (!tile) continue;
     tile.avg /= tile.count;
-    tile.proj = blocked.has(key) ? undefined : (tile.proj ?? 0) / tile.count;
+    tile.proj = setupWarning || blocked.has(key) ? undefined : (tile.proj ?? 0) / tile.count;
   }
   const report = reports.length
     ? [`WraeclastLedger ${version} · Game data r${getManifest().revision}`, ...reports].join('\n\n')
     : '';
-  return { tiles, issues, report };
+  return { tiles, issues, report, ...(hasCovensMaps && setupWarning && { setupWarning }) };
 }

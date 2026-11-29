@@ -1,3 +1,4 @@
+import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 /**
@@ -92,7 +93,7 @@ type DeviceSettings = Partial<Pick<SessionSettings, 'threadSlots' | 'ember' | 'a
 
 export function deviceInvestment(settings: DeviceSettings) {
   const read = settings.atlasStatsRead;
-  const rules = read && read.sourceUrl === settings.atlasTreeUrl && read.leagueName === settings.leagueName
+  const rules = read && hasCurrentAtlasStatsRead(settings)
     ? read.calc?.threadRules : undefined;
   const oneType = rules?.oneType === true;
   const configuredSlots = settings.threadSlots ?? [];
@@ -329,7 +330,7 @@ export function describeMapEffects(settings: SessionSettings, map: MapData): str
   if (implicit?.packSize) lines.push(`Pack size implicit +${implicit.packSize}%`);
   if (implicit?.randomNotables) lines.push(`${implicit.randomNotables} random unallocated notables · effects unknown`);
   const read = settings.atlasStatsRead;
-  const calc = read?.sourceUrl === settings.atlasTreeUrl && read?.leagueName === settings.leagueName ? read?.calc : undefined;
+  const calc = hasCurrentAtlasStatsRead(settings) ? read?.calc : undefined;
   if (calc?.additionalRandomModifier) lines.push('Shaping the Valleys · one additional random map modifier');
   if (calc?.randomNotables) lines.push(`${calc.randomNotables} random Atlas notables · area effects unknown`);
   const couldReroll = calc?.rerollsCorruptedRare && map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare');

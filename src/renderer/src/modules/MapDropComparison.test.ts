@@ -33,8 +33,8 @@ it('shows historical Quantity alongside the five Covens base and projected tiles
     .replace(/<[^>]+>/g, '');
   expect(text).toContain('Quantity100.0%');
   expect(text).toContain('Atlas Drops (copied)81.0%');
-  expect(text).toContain('Some map rewards could not be projected');
-  expect(text).toContain('Copy report details');
+  expect(text.match(/Sync Atlas setup/g)).toHaveLength(1);
+  expect(text).not.toContain('Copy report details');
   expect(text).not.toContain('≈');
   expect(text).toContain('RarityMissing');
   expect(text).toContain('Pack SizeMissing');
@@ -51,7 +51,7 @@ it('renders the same observed bases as a Covens share with seven readable maps a
       .replace(/<[^>]+>/g, '');
     expect(text).toContain('Rarity (copied)100.1%');
     expect(text).toContain('Pack Size (copied)59.6%');
-    expect(text).toContain('Currency9.1%');
+    expect(text).toContain('Currency (observed)9.1%');
     expect(text).toContain('5.7%');
   }
 });
