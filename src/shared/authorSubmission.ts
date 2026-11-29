@@ -1,3 +1,4 @@
+import { readBookedShareCosts } from './covensShareCosts'
 import { normalizePublicAuthorName } from './authorNames'
 export interface AuthorSubmissionMetadata {
   author: { name: string; registration_id: string | null }
@@ -33,7 +34,7 @@ export function buildAuthorSubmission(
   const core: unknown = JSON.parse(coreJson)
   if (
     !Array.isArray(core) ||
-    !((core[0] === 4 && core.length === 12) || (core[0] === 8 && core.length === 13)) ||
+    !((core[0] === 4 && core.length === 12) || (core[0] === 8 && core.length === 13) || readBookedShareCosts(core)) ||
     JSON.stringify(core) !== coreJson ||
     !['author,confirmation_request_id,expected_revision', 'author,confirmation_request_id,expected_revision,share_intent_id',
       'author,confirmation_request_id,draft_revision,expected_revision,share_intent_id'].includes(Object.keys(metadata).sort().join(',')) ||

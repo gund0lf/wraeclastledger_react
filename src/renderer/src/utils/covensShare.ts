@@ -29,6 +29,20 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
   if (device.effective - device.paid > attributed)
     throw new Error('Enter the granted Threads by type in Investment before sharing this Atlas setup.');
   const delirium = summarizeObservedDelirium(maps);
+  // The wire counts maps, so a map with several reward tracks has no single reward.
+  const pairCounts = new Map<string, [number, string, number]>();
+  let completePairs = true;
+  for (const { deliriousPct, deliriumRewardTypes } of maps) {
+    if (deliriousPct == null || !Number.isInteger(deliriousPct) || deliriousPct < 0 || deliriousPct > 100) continue;
+    const tracks = (deliriumRewardTypes ?? []).map(t => t.trim().toLowerCase()).filter(Boolean);
+    if (tracks.length > 1) completePairs = false;
+    if (tracks.length !== 1) continue;
+    const reward = tracks[0];
+    const key = deliriousPct + ':' + reward;
+    const existing = pairCounts.get(key);
+    if (existing) existing[2]++;
+    else pairCounts.set(key, [deliriousPct, reward, 1]);
+  }
   const { readable, counts } = summarizeConfirmedEncounters(maps);
   const data: CovensWire = {
     version: 1, atlas_drops: observed(maps, 'atlasDrops'), more_threads: observed(maps, 'moreThreads'),
@@ -40,7 +54,7 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
     atlas: reviewedAtlas === undefined ? recordedAtlasChoices(settings) : reviewedAtlas,
     orbs: settings.deliriumOrbSpend?.map(row => ({id: findId(manifest.deliriumOrbs,row.type), used: row.count, price_each: price(row.priceEach)})) ?? null,
     delirium: delirium ? {resolution:'exact', levels: delirium.levelCounts.map(v => [v.percentage,v.count]),
-      rewards: delirium.rewardCounts.map(v => [v.name.toLowerCase(),v.count])} : null,
+      rewards: delirium.rewardCounts.map(v => [v.name.toLowerCase(),v.count]), ...(completePairs && pairCounts.size ? { pairs: [...pairCounts.values()] } : {})} : null,
     encounters: { readable, unknown: maps.length-readable, confirmed: counts },
   };
   if (!validCovens(data, maps.length)) throw new Error('The captured setup exceeds the supported Covens sharing format.');

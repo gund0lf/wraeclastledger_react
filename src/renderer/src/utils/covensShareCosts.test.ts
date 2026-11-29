@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { describe, it } from 'vitest'
+import { compatibleShareCore, validBookedCosts } from '../../../shared/covensShareCosts'
+import { DEFAULT_SETTINGS } from '../store/useSessionStore'
+import { computeCosts } from './profit'
+import { buildCovensShare } from './covensShare'
+import { parseMapClipboard } from './mapParser'
+
+describe('booked Covens share costs', () => {
+  it('separates rolling and device costs before display rounding', () => {
+    const atlasTreeUrl = 'https://pathofpathing.com/?v=3.30.0-atlas#AAAA'
+    const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', atlasTreeUrl,
+      baseMapCost: 10, chiselType: 'Avarice', chiselPrice: 4, advSplitPrice: 4,
+      advChaos: 3, deliriumOrbSpend: [{ type: 'Armoursmith', count: 1, priceEach: 7 }],
+      advAstrolabeType: 'Grasping Astrolabe', advAstrolabeCount: 2, advAstrolabePrice: 5,
+      ember: { name: 'Allflame Ember of Kulemak', price: 5 },
+      threadSlots: [{ name: 'Expedition Thread', count: 5, granted: 2, price: 0.34375 }],
+    }
+    const base = computeCosts(settings, 6)
+    assert.equal(base.mapAndRollingChaos, 62)
+    assert.equal(base.threadsAfterSavingsChaos, 10.3125)
+    assert.equal(base.totalInvest, 62 + 10.3125 + 12 + 30)
+    assert.equal(validBookedCosts(base, Number(base.totalInvest.toFixed(1))), true)
+    assert.equal(validBookedCosts(base, 0), false)
+    assert.equal(validBookedCosts({ ...base, threadsAfterSavingsChaos: Infinity }, base.totalInvest), false)
+    assert.equal(validBookedCosts({ mapAndRollingChaos: 0, threadsAfterSavingsChaos: 0, totalInvest: 0 }, 0), true)
+  })
+
+  it('restores the legacy money precision and preserves the operation and paired data', () => {
+    const core = [9, [2,'target'], [], [0,112.25], [], [], [], [], [], '', null, null, { delirium: { pairs: [[80,'armour',2]] } }, [62,8.25]]
+    const json = JSON.stringify(core)
+    assert.equal(compatibleShareCore(json,true), json)
+    const legacy = JSON.parse(compatibleShareCore(json,false))
+    assert.deepEqual(legacy, [8,core[1],[],[0,112.3],...core.slice(4,13)])
+    assert.equal(compatibleShareCore(JSON.stringify(legacy),false), JSON.stringify(legacy))
+  })
+
+  it('pairs rewards only when their level and reward were observed together', () => {
+    const map = parseMapClipboard(['Item Class: Maps','Rarity: Rare','Fixture','Map (Tier 16)','--------',
+      'Travel to a Map of this tier or lower by using this in a personal Map Device.'].join('\n'))!
+    const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens' }
+    const known = { ...map, id: 'known', deliriousPct: 80, deliriumRewardTypes: ['Armour'] }
+    const levelOnly = { ...map, id: 'level-only', deliriousPct: 40 }
+    assert.deepEqual(buildCovensShare(settings,[known,known,levelOnly])?.delirium, {
+      resolution:'exact', levels:[[40,1],[80,2]], rewards:[['armour',2]], pairs:[[80,'armour',2]],
+    })
+    assert.deepEqual(buildCovensShare(settings,[{ ...known, deliriumRewardTypes:['Armour','Currency'] },levelOnly])?.delirium,
+      { resolution:'exact', levels:[[40,1],[80,1]], rewards:[['armour',1],['currency',1]] })
+  })
+})
+

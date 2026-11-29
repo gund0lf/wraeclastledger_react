@@ -1,7 +1,8 @@
 import { ActionIcon, Alert, Badge, Box, Button, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconCopy, IconSettings } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { COVENS_SHARE_UNAVAILABLE } from '../../../shared/authorHandoff';
+import { compatibleShareCore } from '../../../shared/covensShareCosts'
+import { COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED } from '../../../shared/authorHandoff';
 import { createPortal } from 'react-dom'
 import type { AuthorContext, AuthorResult, AuthorResults } from '../../../shared/authorHandoff'
 import { shareCopyPresentation, shareStatusText, type DurableShareView } from '../../../shared/durableShare'
@@ -27,7 +28,10 @@ function ShareStatusHeading({ children, icon, color }: { children: ReactNode; ic
   </Box>
 }
 
-export function AuthorShareControls({ core, raw, blocked, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered }: {
+export function AuthorShareControls({ core, raw, blocked, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
+  legacyCostFormat: boolean
+  onCapabilityIssue: (message: string) => boolean
+  onCostSupport: (supported: boolean) => void
   core: string; raw: string; blocked: boolean; onManage: (initialAction?: 'recover') => void; fieldContainer: HTMLElement | null; enabled: boolean
   restorationError?: string | null
   onTrackingChange: (pending: boolean) => void; onClose: () => void
@@ -149,15 +153,33 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
     try {
       if (!sessionIdentity) throw new Error('The selected session is still loading. Try again when it is ready.')
       let value = wire?.context === context ? wire : null
+      let selectedCore = core
+      if (JSON.parse(core)[0] === 9) {
+        const response = await window.api.authorHandoff({ action: 'share-formats', format: 'covens-costs-v1' }).catch(() => null)
+        if (active.current !== context) return
+        if (!response?.ok) throw new Error(COST_CHECK_FAILED)
+        onCostSupport(response.value)
+        selectedCore = compatibleShareCore(core, response.value)
+        if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0])) value = null
+      }
+      if (value?.share && [8,9].includes(JSON.parse(selectedCore)[0])) {
+        const status = await window.api.authorHandoff({ action: 'share-result', context, sessionIdentity, targetGeneration, refresh: true })
+        if (active.current !== context) return
+        if (!status.ok) { showFailure(status); return }
+        setShare(status.value)
+        if (!status.value || status.value.status !== 'ready' || status.value.id !== value.share.id ||
+          status.value.draftRevision !== value.share.draftRevision) return
+      }
       if (!value) {
         let author = selected?.confirmed ? { name: selected.name, registration_id: selected.registrationId }
           : { name: normalizePublicAuthorName(name).name, registration_id: null }
-        if (JSON.parse(core)[0] === 8) {
-          const capability = await window.api.authorHandoff({ action: 'share-formats' })
-          if (!capability.ok || !capability.value) throw new Error(COVENS_SHARE_UNAVAILABLE)
+        if (JSON.parse(selectedCore)[0] === 8) {
+          const capability = await window.api.authorHandoff({ action: 'share-formats' }).catch(() => null)
+          if (!capability?.ok) throw new Error(COVENS_CHECK_FAILED)
+          if (!capability.value) throw new Error(COVENS_SHARE_UNAVAILABLE)
           if (active.current !== context) return
         }
-        let preparedCore = core, revision: number | null = null
+        let preparedCore = selectedCore, revision: number | null = null
         if (target) {
           if (target.state !== 'ready') throw new Error('Choose Continue from the Strategy Browser for your next update.')
           await refreshSafeAuthorState()
@@ -167,7 +189,7 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
           if (active.current !== context) return
           const proof = await prepareSafeContinuation(target, detail, useSessionStore.getState().authorPreferences, raw, maps.map(m => m.parsedAt), JSON.parse(core)[12])
           if (active.current !== context) return
-          const tuple = JSON.parse(core); tuple[1] = proof.operation
+          const tuple = JSON.parse(selectedCore); tuple[1] = proof.operation
           preparedCore = JSON.stringify(tuple); author = proof.author; revision = proof.revision
         }
         const r = await window.api.authorHandoff({ action: 'publication', context, core: preparedCore,
@@ -177,7 +199,7 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         if (active.current !== context) return
         if (!r.ok) {
           if (r.recoveryConfirmationRequired) { setRecoveryWarning(context); setError(null) }
-          else showFailure(r)
+          else if (!onCapabilityIssue(r.error)) showFailure(r)
           return
         }
         setRecoveryWarning(null)
@@ -204,7 +226,10 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         if (!marked.ok) { showFailure(marked); return }
         setShare(marked.value)
       }
-    } catch (e) { if (active.current === context) setError(e instanceof Error ? e.message : 'Could not prepare the share.') }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Could not prepare the share.'
+      if (active.current === context && !onCapabilityIssue(message)) setError(message)
+    }
     finally { if (active.current === context) setBusy(false) }
   }
   if (!enabled) return null
@@ -215,7 +240,9 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
   const currentWire = wire?.context === context ? wire : null
   const pasteTarget = currentWire ? discordPasteTarget(currentWire.token) : null
   const canChoose = !target || target.state === 'ready'
-  const copy = shareCopyPresentation(share, core, selected?.confirmed ? selected.name : name, target)
+  const shownCore = core && share?.core && JSON.parse(share.core)[0] === 8
+    ? compatibleShareCore(core, false) : core
+  const copy = shareCopyPresentation(share, shownCore, selected?.confirmed ? selected.name : name, target)
   const changed = copy.label === 'Copy updated share'
   const checking = share?.status === 'checking'
   const needsReview = share?.status === 'restore_review'
@@ -331,7 +358,7 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
       leftSection={copy.pasteHint ? undefined : <IconCopy size={17} />}
       disabled={copyBlocked || pasteTarget === 'too-long'}
       loading={busy} onClick={() => void prepareAndCopy()}>
-      {pasteTarget === 'too-long' ? 'Shorten notes to copy' : error && currentWire ? 'Copy again' : copy.label === 'Copy to Discord' && currentWire && pasteTarget === 'command' ? 'Copy for /wledger-share' : copy.label}
+      {pasteTarget === 'too-long' ? 'Shorten notes to copy' : error && currentWire ? 'Copy again' : copy.label === 'Copy to Discord' && legacyCostFormat ? 'Copy' : copy.label === 'Copy to Discord' && currentWire && pasteTarget === 'command' ? 'Copy for /wledger-share' : copy.label}
     </Button>}
     {verifyName && nameRequest &&
       <AuthorConfirmationPanel key={nameRequest.request_id} context={context} firstNameVerification

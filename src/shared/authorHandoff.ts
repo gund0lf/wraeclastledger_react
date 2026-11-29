@@ -3,7 +3,10 @@ import type { AuthorSubmissionMetadata } from './authorSubmission'
 import { normalizePublicAuthorName } from './authorNames'
 import type { DurableShareView } from './durableShare'
 
-export const COVENS_SHARE_UNAVAILABLE = 'The server cannot currently accept Covens setup fields. Your session is kept.'
+export const COVENS_SHARE_UNAVAILABLE = "Sharing doesn't currently accept Covens shares. Your session is saved."
+export const COVENS_CHECK_FAILED = "Couldn't check whether sharing is available for Covens. Your session is saved."
+export const COST_CHECK_FAILED = "Couldn't check whether sharing accepts your cost breakdown. Your session is saved."
+export const LEGACY_COST_NOTICE = 'Sharing currently accepts Covens shares without the cost breakdown.'
 export const AUTHOR_HANDOFF_CHANNEL = 'author-handoff:request'
 export const AUTHOR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 export interface AuthorContext { sessionId: string; generation: string }
@@ -16,14 +19,14 @@ export type AuthorManagement =
   | { kind: 'unregister'; intent: { registration_id: string } }
 export type AuthorRequest =
   | { action: 'available' }
-  | { action: 'share-formats' }
+  | { action: 'share-formats'; format?: 'covens-costs-v1' }
   | { action: 'read'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
   | { action: 'share-refresh'; shareId?: string }
   | { action: 'share-noticed'; shareId: string }
   | { action: 'share-copied'; context: AuthorContext; sessionIdentity: string; shareId: string; draftRevision: number }
-  | { action: 'share-result'; context: AuthorContext; sessionIdentity: string; targetGeneration: string | null }
+  | { action: 'share-result'; context: AuthorContext; sessionIdentity: string; targetGeneration: string | null; refresh?: true }
   | { action: 'resume-name'; context: AuthorContext; sessionIdentity: string }
   | { action: 'name-saved'; context: AuthorContext; requestId: string }
   | { action: 'share-draft'; sessionId: string; sessionIdentity: string }
@@ -82,6 +85,18 @@ export function closedAuthorObject(value: unknown, keys: string[]): value is Rec
   return !!value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
+// Older servers return their ordinary state document for an unrecognised format.
+export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1'): boolean | null {
+  const fields = ['schema_version', 'epoch', 'author_actions_available']
+  if (!closedAuthorObject(state, fields) && !closedAuthorObject(state, [...fields, 'share_formats'])) return null
+  if (state.schema_version !== 1 || typeof state.epoch !== 'string' || !AUTHOR_UUID.test(state.epoch)
+    || typeof state.author_actions_available !== 'boolean') return null
+  if (!Object.hasOwn(state, 'share_formats')) return false
+  if (!Array.isArray(state.share_formats) || !state.share_formats.every(f => typeof f === 'string')) return null
+  if (state.share_formats.includes('covens-costs-v1') && !state.share_formats.includes('covens-v1')) return null
+  return state.author_actions_available && state.share_formats.includes(format)
+}
+
 export function validAuthorContext(value: unknown): value is AuthorContext {
   return closedAuthorObject(value, ['sessionId', 'generation']) &&
     typeof value.sessionId === 'string' && value.sessionId.length > 0 && value.sessionId.length <= 128 &&

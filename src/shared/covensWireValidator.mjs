@@ -23,9 +23,28 @@ function observed(v,maps) {
   return v === null || (shape(v,['sum','count']) && int(v.count,maps) && v.count > 0
     && int(v.sum,100000 * v.count));
 }
+function validPairs(rows, levels, rewardCounts) {
+  if (!Array.isArray(rows) || rows.length > 101 * rewards.length) return false;
+  const remainingLevels = new Map(levels);
+  const remainingRewards = new Map(rewardCounts);
+  const seen = new Set();
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 3) return false;
+    const [level, reward, count] = row;
+    if (!remainingLevels.has(level) || !remainingRewards.has(reward) || !int(count, remainingLevels.get(level))
+        || count < 1 || count > remainingRewards.get(reward)) return false;
+    const key = level + ':' + reward;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    remainingLevels.set(level, remainingLevels.get(level) - count);
+    remainingRewards.set(reward, remainingRewards.get(reward) - count);
+  }
+  return [...remainingRewards.values()].every(count => count === 0);
+}
+
 function observations(v,maps) {
   if (v === null) return true;
-  if (!shape(v,['resolution','levels','rewards']) || !['exact','bands'].includes(v.resolution)
+  if (!shape(v, Object.hasOwn(v,'pairs') ? ['resolution','levels','rewards','pairs'] : ['resolution','levels','rewards']) || !['exact','bands'].includes(v.resolution)
     || !Array.isArray(v.levels) || v.levels.length < 1 || v.levels.length > (v.resolution === 'exact' ? 101 : 11)
     || !v.levels.every(p => pair(p) && int(p[0],100) && (v.resolution === 'exact' || p[0] % 10 === 0)
       && int(p[1],maps) && p[1] > 0) || !unique(v.levels,p => p[0])) return false;
@@ -33,7 +52,8 @@ function observations(v,maps) {
   // Bands are recorded by upper endpoint: 0, 1–10, 11–20, ... 91–100.
   return samples <= maps && Array.isArray(v.rewards) && v.rewards.length <= rewards.length
     && v.rewards.every(p => pair(p) && rewards.includes(p[0]) && int(p[1],samples) && p[1]>0)
-    && unique(v.rewards,p => p[0]) && v.rewards.reduce((n,p) => n+p[1],0) <= samples;
+    && unique(v.rewards,p => p[0]) && v.rewards.reduce((n,p) => n+p[1],0) <= samples
+    && (!Object.hasOwn(v,'pairs') || validPairs(v.pairs, v.levels, v.rewards));
 }
 
 function validCovens(v,maps) {

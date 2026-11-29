@@ -13,6 +13,7 @@ export interface CovensWire {
     resolution: 'exact' | 'bands'
     levels: [number, number][]
     rewards: [string, number][]
+    pairs?: [number, string, number][]
   } | null
   encounters: {
     readable: number

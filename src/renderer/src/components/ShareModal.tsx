@@ -89,7 +89,9 @@ function ShareTagsField({ value, onChange, disabled, choices }: {
   </Stack>;
 }
 
-import { COVENS_SHARE_UNAVAILABLE } from '../../../shared/authorHandoff';
+import { COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED, LEGACY_COST_NOTICE } from '../../../shared/authorHandoff';
+import { computeCosts } from '../utils/profit';
+import { compatibleShareCore } from '../../../shared/covensShareCosts';
 import { buildCovensShare } from '../utils/covensShare';
 import { atlasChoiceRows, needsAtlasShareReview, reviewAtlasForShare, type AtlasShareReview } from '../utils/atlasShareReview';
 
@@ -163,7 +165,10 @@ function ShareAtlasGate({ opened, onClose, initialTags }: Props) {
 
 const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & { reviewedAtlas?: AtlasShareReview['atlas'] }) => {
   const [authorReview, setAuthorReview] = useState<boolean | null>(null);
-  const [canShareCovens, setCanShareCovens] = useState(false);
+  type FormatStatus = boolean | 'checking' | 'unknown';
+  const [costsSupported, setCostsSupported] = useState<FormatStatus>('checking');
+  const [canShareCovens, setCanShareCovens] = useState<FormatStatus>('checking');
+  const [formatAttempt, setFormatAttempt] = useState(0);
   const [authorReviewError, setAuthorReviewError] = useState<string | null>(null);
   const [manageNames, setManageNames] = useState(false);
   const [manageNamesAction, setManageNamesAction] = useState<'recover' | undefined>();
@@ -172,11 +177,20 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   useEffect(() => {
     if (!opened) return;
     let stopped = false;
-    setAuthorReviewError(null);
-    setCanShareCovens(false);
+    setCanShareCovens('checking');
+    setCostsSupported('checking');
+    void window.api.authorHandoff({ action: 'share-formats', format: 'covens-costs-v1' }).then(r => {
+      if (!stopped) setCostsSupported(r.ok ? r.value : 'unknown');
+    }).catch(() => { if (!stopped) setCostsSupported('unknown'); });
     void window.api.authorHandoff({ action: 'share-formats' }).then(r => {
-      if (!stopped) setCanShareCovens(r.ok && r.value === true);
-    }).catch(() => { if (!stopped) setCanShareCovens(false); });
+      if (!stopped) setCanShareCovens(r.ok ? r.value : 'unknown');
+    }).catch(() => { if (!stopped) setCanShareCovens('unknown'); });
+    return () => { stopped = true; };
+  }, [opened, formatAttempt]);
+  useEffect(() => {
+    if (!opened) return;
+    let stopped = false;
+    setAuthorReviewError(null);
     window.api.authorHandoff({ action: 'available' }).then((r) => {
       if (stopped) return;
       if (r.ok) setAuthorReview(r.value);
@@ -502,9 +516,10 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
     return parsed && structured.fields ? { ...parsed, covens: structured.fields } : parsed || null;
   }, [discordExport,structured.fields]);
   const authorCore = useMemo(() => {
-    try { return parsedDiscordExport ? buildDiscordSharePayload(parsedDiscordExport) : ''; }
+    try { return parsedDiscordExport ? buildDiscordSharePayload(parsedDiscordExport, structured.fields ?? undefined,
+      structured.fields ? computeCosts(settings, maps.length) : undefined) : ''; }
     catch { return ''; } // The existing encoder reports the field/size error below.
-  }, [parsedDiscordExport]);
+  }, [parsedDiscordExport, structured.fields, settings, maps.length]);
   const [discordWireResult, setDiscordWireResult] = useState<{
     wire: string;
     error: string | null;
@@ -521,7 +536,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
     }
     let cancelled = false;
     try {
-      const payloadJson = buildDiscordSharePayload(parsedDiscordExport);
+      const payloadJson = compatibleShareCore(authorCore, costsSupported === true && authorReview === true);
       setDiscordWireResult({ wire: '', error: null, pending: true });
       window.api.encodeDiscordShare(payloadJson).then((result) => {
         if (cancelled) return;
@@ -550,7 +565,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
       });
     }
     return () => { cancelled = true; };
-  }, [parsedDiscordExport]);
+  }, [parsedDiscordExport, authorCore, costsSupported, authorReview]);
   const discordWire = discordWireResult.wire;
   const discordWireError = discordWireResult.error;
   const visibleExport = postedCardExport(discordExport, parsedDiscordExport);
@@ -590,7 +605,14 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   const missingDivinePrice = !hasShareDivinePrice(settings.divinePrice);
   const tagIssue = evidenceTargetId ? null : shareTagIssue(shareTags, settings.leagueName, initialTags);
   const tagChoices = ALL_TYPE_TAGS.filter(tag => !shareTagIssue([tag], settings.leagueName, initialTags));
-  const unsupportedOrbSpend = structured.error || (structured.fields && !canShareCovens ? COVENS_SHARE_UNAVAILABLE : null);
+  const costFormatNeeded = Boolean(structured.fields && authorCore && JSON.parse(authorCore)[0] === 9);
+  const formatIssue = !structured.fields ? null
+    : canShareCovens === 'unknown' ? COVENS_CHECK_FAILED
+    : canShareCovens === false ? COVENS_SHARE_UNAVAILABLE
+    : canShareCovens === 'checking' ? 'Checking sharing availability…'
+    : costFormatNeeded && costsSupported === 'unknown' ? COST_CHECK_FAILED
+    : costFormatNeeded && costsSupported === 'checking' ? 'Checking cost breakdown support…' : null;
+  const unsupportedOrbSpend = structured.error || formatIssue;
   const unsupportedOrbCount = !settings.deliriumOrbSpend && Boolean(settings.advDeliOrbType) && settings.advDeliOrbQtyPerMap > LEGACY_DELIRIUM_ORB_LIMIT;
   const shareIncomplete = !missingDivinePrice && shareMissingFields.length > 0;
   const costCompleteness = useMemo(() => investmentCompleteness(settings), [settings]);
@@ -999,7 +1021,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
             <Text size="xs">{discordWireError}</Text>
           </Alert>
         )}
-        {!sharePosted && previewWithheld ? (
+        {!sharePosted && previewWithheld ? formatIssue && !tagIssue && !structured.error ? null : (
           <Alert color="red" variant="light" p="xs">
             <Text size="xs">
               {tagIssue ?? (unsupportedOrbSpend ? unsupportedOrbSpend :
@@ -1031,7 +1053,23 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
       <div className="share-footer" role="region" aria-label="Sharing status and actions"
         style={{ background: COLOR.bgRaised, borderTop: `1px solid ${COLOR.borderSoft}`, ...(manageNames ? { display: 'none' } : {}) }}>
         {sharePosted && postedDisplay.error && <Alert color="orange" role="alert">{postedDisplay.error}</Alert>}
+        {!sharePosted && formatIssue && <Group gap="xs">
+          <Text size="sm" role="status">{formatIssue}</Text>
+          {(formatIssue === COST_CHECK_FAILED || formatIssue === COVENS_CHECK_FAILED) &&
+            <Button size="xs" onClick={() => setFormatAttempt(value => value + 1)}>Retry</Button>}
+          {formatIssue === COVENS_SHARE_UNAVAILABLE && <Button size="xs" onClick={onClose}>Close</Button>}
+        </Group>}
+        {!sharePosted && !formatIssue && costFormatNeeded && costsSupported === false && <Text size="sm">{LEGACY_COST_NOTICE}</Text>}
         {authorReview && opened && <AuthorShareControls enabled={!manageNames}
+          legacyCostFormat={costFormatNeeded && costsSupported === false}
+          onCostSupport={setCostsSupported}
+          onCapabilityIssue={message => {
+            if (message === COVENS_SHARE_UNAVAILABLE) setCanShareCovens(false);
+            else if (message === COVENS_CHECK_FAILED) setCanShareCovens('unknown');
+            else if (message === COST_CHECK_FAILED) setCostsSupported('unknown');
+            else return false;
+            return true;
+          }}
           restorationError={restoreOrdinaryDraft ? draftError : null}
           onTrackingChange={setShareTracking}
           onPostedChange={setSharePosted}

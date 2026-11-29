@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.103',
+    date: 'Unreleased',
+    changes: [
+      'Share offers Retry when it cannot check Covens or cost breakdown support. A confirmed older sharing service can still accept your session without the breakdown.',
+      'Covens shares pair observed Delirium levels with their rewards. Supported servers also receive the booked base map and rolling costs and the Thread cost after Atlas savings. Copy again checks the existing submission after a server rollback.',
+    ],
+  },
+  {
     version: '1.0.102',
     date: '2026-11-28',
     changes: [

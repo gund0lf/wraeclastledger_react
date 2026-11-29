@@ -47,6 +47,8 @@ export interface CostBreakdown {
   perMapScarabs: number;
   /** Scarab cost applied once per session (non-Preservation scarabs while preservation is active). */
   oneTimeScarabs: number;
+  mapAndRollingChaos: number;
+  threadsAfterSavingsChaos: number;
   /** Full per-map cost: base map (+ split halving) + chisel + per-map scarabs. */
   perMapBase: number;
   /** LIVE session total of Advanced Costs: rolling currency + deli(qty x price x maps) + astrolabe. */
@@ -131,7 +133,10 @@ export function computeCosts(settings: SessionSettings, mapCount: number): CostB
     : settings.baseMapCost + chiselCost + perMapScarabs);
   const rollingSessionTotal = computeRollingSessionTotal(settings, mapCount);
   const totalInvest = perMapBase * mapCount + rollingSessionTotal + oneTimeScarabs;
-  return { chiselCost, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal, totalInvest };
+  const mapAndRollingChaos = (isSplit ? (settings.baseMapCost + settings.advSplitPrice) / 2 : settings.baseMapCost) * mapCount + rollingSessionTotal;
+  const threadsAfterSavingsChaos = device.threadCost * mapCount;
+  return { chiselCost, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
+    mapAndRollingChaos, threadsAfterSavingsChaos, totalInvest };
 }
 
 /** True when any configured investment contributes to the session total. */

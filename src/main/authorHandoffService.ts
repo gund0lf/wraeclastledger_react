@@ -3,10 +3,11 @@ import { AuthorHandoffVault, ProtectedShareStorageError, ShareRecoveryConfirmati
 import { DurableShareTracker } from './durableShareTracker'
 import { encodeDiscordShareBrotli } from './discordShareCompression'
 import { buildAuthorSubmission, canonicalAuthorJson } from '../shared/authorSubmission'
+import { compatibleShareCore } from '../shared/covensShareCosts'
 import { ShareIntentError } from '../shared/shareIntent'
 import { emptyAuthorPreferences, previewAuthorRecovery, type AuthorPreferences } from '../shared/authorRecognition'
 import {
-  COVENS_SHARE_UNAVAILABLE, AUTHOR_UUID, closedAuthorObject as exact, parseAuthorOutcome, validAuthorContext,
+  COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED, covensFormatSupport, AUTHOR_UUID, closedAuthorObject as exact, parseAuthorOutcome, validAuthorContext,
   validateAuthorManagement, type AuthorContext, type AuthorConfirmation, type AuthorStatus,
   type PreparedAuthorRequest, type AuthorServiceState, type PublicationOperation, type AuthorResults, type ShareStorageCode,
 } from '../shared/authorHandoff'
@@ -220,11 +221,12 @@ export class AuthorHandoffService {
   private async dispatch(input: unknown): Promise<unknown> {
     if (exact(input, ['action']) && input.action === 'available') return this.options.origin !== null
     if (!this.options.origin) throw new Error('Disabled')
-    if (exact(input, ['action']) && input.action === 'share-formats') {
-      const state = await this.call('/state?format=covens-v1')
-      return exact(state, ['schema_version', 'epoch', 'author_actions_available', 'share_formats'])
-        && state.schema_version === 1 && id(state.epoch) && state.author_actions_available === true
-        && Array.isArray(state.share_formats) && state.share_formats.includes('covens-v1')
+    if ((exact(input, ['action']) || exact(input, ['action','format']) && input.format === 'covens-costs-v1') && input.action === 'share-formats') {
+      const format = 'format' in input ? 'covens-costs-v1' : 'covens-v1'
+      const state = await this.call('/state?format=' + format).catch(() => null)
+      const support = covensFormatSupport(state, format)
+      if (support === null) throw new AuthorExchangeError(format === 'covens-v1' ? COVENS_CHECK_FAILED : COST_CHECK_FAILED)
+      return support
     }
     // Closing/switching Share must still invalidate the confirmation context.
     if (this.recovering && !(exact(input, ['action', 'context']) && input.action === 'activate'))
@@ -312,7 +314,8 @@ export class AuthorHandoffService {
       await this.durable.wake(input.shareId)
       return null
     }
-    if (exact(input, ['action','context','sessionIdentity','targetGeneration']) && input.action === 'share-result') {
+    if ((exact(input, ['action','context','sessionIdentity','targetGeneration']) ||
+      exact(input, ['action','context','sessionIdentity','targetGeneration','refresh']) && input.refresh === true) && input.action === 'share-result') {
       const c = this.requireContext(input.context)
       const sessionIdentity = await this.selectedSession(c, input.sessionIdentity)
       if (input.targetGeneration !== null && !id(input.targetGeneration)) throw new Error('Invalid target generation')
@@ -326,6 +329,11 @@ export class AuthorHandoffService {
         await this.selectedSession(c, sessionIdentity)
         this.requireContext(c)
         return saved
+      }
+      if ('refresh' in input && saved.status !== 'checking') {
+        const observed = await this.options.vault.observeDurable(saved.id, auth => this.call('/shares/' + saved.id, 'GET', undefined, auth))
+        await this.selectedSession(c, sessionIdentity)
+        return observed
       }
       if (!this.durable.view(saved.id)) await this.durable.wake(saved.id)
       await this.selectedSession(c, sessionIdentity)
@@ -435,6 +443,14 @@ export class AuthorHandoffService {
         !await this.options.vault.durableForSession(sessionIdentity, null))
         throw new ShareRecoveryConfirmationError()
       this.options.vault.requireEncryptionAvailable()
+      if (JSON.parse(core)[0] === 9) {
+        core = compatibleShareCore(core, await this.dispatch({ action: 'share-formats', format: 'covens-costs-v1' }) === true)
+      }
+      if ([8,9].includes(JSON.parse(core)[0])) {
+        const previous = await this.dispatch({ action: 'share-result', context: c, sessionIdentity, targetGeneration, refresh: true }) as AuthorResults['share-result']
+        if (previous && (previous.accepted || previous.status === 'restore_review'))
+          throw new AuthorExchangeError(previous.accepted ? messages.share_already_accepted : messages.share_restore_review)
+      }
       if (JSON.parse(core)[0] === 8 && !await this.dispatch({ action: 'share-formats' }))
         throw new AuthorExchangeError(COVENS_SHARE_UNAVAILABLE)
       const state = await this.dispatch({ action: 'state' }) as AuthorServiceState
@@ -471,6 +487,8 @@ export class AuthorHandoffService {
               }
             })
           for (const { requestId, clientId } of retired) {
+            const previous = this.pending.get(requestId) ?? this.prepared.get(clientId)
+            if (previous && this.current(previous.context)) this.fingerprint = null
             this.pending.delete(requestId); this.acceptedNames.delete(requestId); this.prepared.delete(clientId)
           }
         } catch (error) {

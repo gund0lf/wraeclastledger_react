@@ -9,6 +9,7 @@
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { buildAuthorSubmission, type AuthorSubmissionMetadata } from '../../../shared/authorSubmission';
 import { validCovens, type CovensWire } from '../../../shared/covensWireValidator.mjs';
+import { compatibleShareCore, readBookedShareCosts, validBookedCosts, type BookedShareCosts } from '../../../shared/covensShareCosts';
 import type { DiscordImport } from './parseDiscordExport';
 import type { ObservedDeliriumSummary } from './deliriumMetadata';
 import {
@@ -168,14 +169,15 @@ const expandObservedDelirium = (value: unknown): ObservedDeliriumWire | null | f
 
 /** Build the lossless schema-v4 JSON. Electron main applies Brotli and the
  * bot validates the same tuple before rebuilding the canonical readable card. */
-export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWire | undefined = parsed.covens): string {
+export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWire | undefined = parsed.covens, costs?: BookedShareCosts): string {
+  if (costs && (!covens || !validBookedCosts(costs, parsed.totalInvest))) throw new TypeError('Inconsistent booked share costs');
   if (parsed.lootSummaryInvalid) throw new TypeError('Cannot encode invalid loot evidence');
   const partyCode = parsed.isGroupPlay ? (parsed.groupSize ?? 1) : 0;
   if (covens && (parsed.league !== 'Covens' || parsed.gameDataPatchVersion !== '3.30'
     || !validCovens(covens,parsed.mapCount) || parsed.scarabs.length || parsed.deliOrbQty))
     throw new TypeError('Incompatible Covens share fields');
   return JSON.stringify([
-    covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
+    costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
     encodeOperation(parsed),
     [
       parsed.mapCount,
@@ -184,7 +186,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
       parsed.observedModSampleSize === parsed.mapCount ? parsed.observedModAverage : null,
       parsed.avgQuant, parsed.avgRarity, parsed.avgPack, parsed.avgCurr,
     ],
-    [parsed.perMapCost, parsed.totalInvest, parsed.totalReturn, parsed.netProfit, parsed.divPerMap, parsed.divPrice],
+    [parsed.perMapCost, costs?.totalInvest ?? parsed.totalInvest, parsed.totalReturn, parsed.netProfit, parsed.divPerMap, parsed.divPrice],
     [
       parsed.chisel, parsed.chiselPrice,
       parsed.scarabs.map((name, index) => [name, parsed.scarabCosts[index] ?? 0]),
@@ -207,6 +209,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
     parsed.lootSummary ? compactShareLootSummary(parsed.lootSummary) : null,
     covens ? null : compactObservedDelirium(parsed.observedDelirium),
     ...(covens ? [covens] : []),
+    ...(costs ? [[costs.mapAndRollingChaos, costs.threadsAfterSavingsChaos]] : []),
   ]);
 }
 
@@ -221,6 +224,12 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
       // Validate the envelope, then import only through the existing core path.
       if (buildAuthorSubmission(JSON.stringify(payload[1]), payload[2] as AuthorSubmissionMetadata) !== payloadJson) return null;
       payload = payload[1];
+    }
+    if (tuple(payload,14) && payload[0] === 9) {
+      const costs = readBookedShareCosts(payload);
+      if (!costs) return null;
+      const decoded = decodeDiscordSharePayload(compatibleShareCore(JSON.stringify(payload), false));
+      return decoded ? { ...decoded, bookedCosts: costs } : null;
     }
     if (tuple(payload,13) && payload[0] === 8) {
       const fields = payload[12];
