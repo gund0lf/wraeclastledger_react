@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.103',
-    date: 'Unreleased',
+    date: '2026-11-29',
     changes: [
       'The Covens Dashboard shows base → projected Atlas Drops, Rarity, Pack Size, More Maps and More Threads, using the same modifier values as Regex Builder. If a map isn\'t fully recognised, Ledger tells you and lets you copy a report to send us.',
       'New Covens shares average across all readable maps, including zero rolls, and show the Atlas completion bonus when recorded. Already published shares keep their figures.',
