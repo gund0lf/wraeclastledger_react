@@ -27,11 +27,30 @@ it('compares each observed stat using only maps that recorded it', () => {
   expect([...bestIndices([zero, mixed], col => col.avgAtlasDrops)]).toEqual([1]);
 });
 
-it('shows historical Quantity alongside observed Atlas Drops and More Threads on the Dashboard', () => {
+it('shows historical Quantity alongside the five Covens base and projected tiles', () => {
   useSessionStore.setState({ settings: session.settings, maps: [historical, modern, base] });
   const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
     .replace(/<[^>]+>/g, '');
   expect(text).toContain('Quantity100.0%');
-  expect(text).toContain('Atlas Drops (observed)81.0%');
-  expect(text).toContain('More Threads (observed)35.0%');
+  expect(text).toContain('Atlas Drops (copied)81.0%');
+  expect(text).toContain('Some map rewards could not be projected');
+  expect(text).toContain('Copy report details');
+  expect(text).not.toContain('≈');
+  expect(text).toContain('RarityMissing');
+  expect(text).toContain('Pack SizeMissing');
+  expect(text).toContain('More MapsMissing');
+  expect(text).toContain('More Threads (copied)35.0%');
+});
+
+it('keeps the historical Dashboard multiplier and labels for a prior league', () => {
+  useSessionStore.setState({
+    settings: { ...session.settings, leagueName: 'Allflame', smallNodesAllocated: 5 },
+    maps: [{ ...historical, rarity: 32, packSize: 17, moreMaps: 15 }],
+  });
+  const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
+    .replace(/<[^>]+>/g, '');
+  expect(text).toContain('Rarity32.0%→35.2%');
+  expect(text).toContain('Pack Size17.0%→18.7%');
+  expect(text).toContain('Maps15.0%→16.5%');
+  expect(text).not.toContain('More Threads');
 });

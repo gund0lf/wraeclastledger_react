@@ -3,7 +3,7 @@ import { currentLeagueSync, KNOWN_LEAGUES } from '../utils/league';
 import {
   Card, Text, Group, Stack, Badge, Divider, ActionIcon,
   Button, SegmentedControl, Table, Checkbox, TextInput,
-  Progress, Image, Skeleton, Tooltip, Modal, SimpleGrid, Anchor,
+  Progress, Image, Skeleton, Tooltip, Modal, SimpleGrid, Anchor, CopyButton,
   NumberInput, Select, Textarea, Alert,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
@@ -35,6 +35,7 @@ import { PoeItemIcon } from '../components/ui/PoeItemIcon';
 import { LootCategoryGlyph, LootCategoryIcon } from '../components/ui/LootCategoryIcon';
 import { computeProfit, computeMultiplier } from '../utils/profit';
 import { hasCurrentAtlasStatsRead } from '../utils/atlasStatsSync';
+import { covensProjectionTiles, covensRewardKeys } from '../utils/covensProjections';
 import { describeMapModifierSource } from '../utils/atlasCalcPresentation';
 import { fcSep } from '../utils/parseDiscordExport';
 import { computeTimeEstimate, formatActiveTime } from '../utils/timeEstimate';
@@ -173,8 +174,10 @@ export const DashboardModule = () => {
       const unc = sample.filter((m) => m.quality === 0).length;
       if (unc > 0) chiselExp[chiselInfo.statKey] = (unc / sample.length) * chiselInfo.bonusAt20;
     }
-    const result: Record<string, { avg: number; proj?: number; hasChisel?: boolean }> = {};
+    const covens = usesThreads ? covensProjectionTiles(settings, maps) : undefined;
+    const result: Record<string, { avg: number; proj?: number; hasChisel?: boolean }> = { ...covens?.tiles };
     for (const key of STAT_KEYS) {
+      if (usesThreads && covensRewardKeys.some(stat => stat === key)) continue;
       if (key === 'atlasDrops' || key === 'moreThreads') {
         const avg = observedDropAverage(maps, key);
         if (avg !== null) result[key] = { avg };
@@ -187,13 +190,11 @@ export const DashboardModule = () => {
       const implicitBonus = implicitKey ? maps.reduce((sum, map) => sum + (map.corruptionModifiers?.[implicitKey] ?? 0), 0) / count : 0;
       const qBonus = implicitBonus + ((qualBonuses[key as string] ?? 0) / sample.length) + (chiselExp[key as string] ?? 0);
       const atlasQFlat = (key === 'quantity' && settings.atlasBonus) ? getAtlasCompletionBonus().itemQuantity : 0;
-      const areaBonus = usesThreads && key === 'packSize' ? atlasCalc?.areaPackSize ?? 0
-        : usesThreads && key === 'rarity' ? atlasCalc?.areaRarity ?? 0 : 0;
-      result[key as string] = { avg, proj: (avg - qBonus) * multiplier + qBonus + atlasQFlat + areaBonus,
+      result[key as string] = { avg, proj: (avg - qBonus) * multiplier + qBonus + atlasQFlat,
         hasChisel: !!(chiselInfo?.statKey === key as string) };
     }
-    return { count, multiplier, usesObservedMods, observedModAverage, stats: result };
-  }, [maps, settings, atlasCalc, usesThreads]);
+    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, issues: covens?.issues ?? [] };
+  }, [maps, settings, usesThreads]);
   const mapModifierSource = useMemo(
     () => describeMapModifierSource(maps, settings.mapType),
     [maps, settings.mapType],
@@ -1063,11 +1064,11 @@ export const DashboardModule = () => {
               right={
                 <Group gap={4} wrap="nowrap">
                   <Badge color="gray" variant="outline" size="sm">{stats.count} maps</Badge>
-                  <Tooltip label={stats.usesObservedMods && stats.observedModAverage != null
+                  {(!usesThreads || !settings.mountingModifiers || stats.usesObservedMods) && <Tooltip label={stats.usesObservedMods && stats.observedModAverage != null
                     ? `Multiplier uses ${stats.observedModAverage.toFixed(1)} observed explicit mods per map`
                     : mapModifierSource.detail}>
                     <Badge color="blue" variant="outline" size="sm">{stats.multiplier.toFixed(3)}×</Badge>
-                  </Tooltip>
+                  </Tooltip>}
                   {settings.chiselType && (
                     <Badge size="sm" color="yellow" variant="light"
                       leftSection={<PoeItemIcon name={chiselItemName(settings.chiselType)} size={14} category="chisel" />}>
@@ -1076,23 +1077,36 @@ export const DashboardModule = () => {
                   )}
                 </Group>
               }>
-              {usesThreads && maps.some(map => map.corruptionModifiers?.atlasPassiveEffect) &&
-                <Text size="xs" c="dimmed">Projections use base Atlas bonuses. Map-specific increases to Atlas passive effect can change the area totals.</Text>}
               {atlasCalc?.additionalRandomModifier && <Text size="xs" c="dimmed">Projections exclude the random modifier from Shaping the Valleys.</Text>}
-              {!!atlasCalc?.randomNotables && <Text size="xs" c="dimmed">Projections exclude {atlasCalc.randomNotables} random notables.</Text>}
-              {atlasCalc?.rerollsCorruptedRare && maps.some(map => map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare')) &&
+              {!usesThreads && !!atlasCalc?.randomNotables && <Text size="xs" c="dimmed">Projections exclude {atlasCalc.randomNotables} random notables.</Text>}
+              {!usesThreads && atlasCalc?.rerollsCorruptedRare && maps.some(map => map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare')) &&
                 <Text size="xs" c="dimmed">Twist of Fate can change copied map values when a corrupted rare map opens.</Text>}
               {usesThreads && settings.atlasBonus && <Text size="xs" c="dimmed">Atlas completion · +{getAtlasCompletionBonus().itemQuantity}% item quantity</Text>}
+              {stats.issues.length > 0 && (
+                <Alert color="yellow" title="Some map rewards could not be projected" role="status">
+                  <Text size="xs">{stats.issues[0]}</Text>
+                  {stats.issues.length > 1 && <details>
+                    <summary>Show remaining details ({stats.issues.length - 1})</summary>
+                    {stats.issues.slice(1).map((issue, index) => <Text size="xs" key={index}>{issue}</Text>)}
+                  </details>}
+                  <CopyButton value={stats.issues.join('\n')}>{({ copied, copy }) =>
+                    <Button size="compact-xs" variant="default" mt={4} onClick={copy}>{copied ? 'Copied' : 'Copy report details'}</Button>}
+                  </CopyButton>
+                </Alert>
+              )}
               <div className="dashboard-multiplier-grid">
                 {STAT_KEYS.map((key) => {
                   const d = stats.stats[key as string];
-                  if (!d || (key !== 'quantity' && d.avg === 0 && d.proj === 0)) return null;
+                  const rewardTile = usesThreads && covensRewardKeys.some(stat => stat === key);
+                  const label = usesThreads && key === 'moreMaps' ? 'More Maps' : STAT_LABELS[key];
+                  if (!d) return rewardTile ? <StatTile key={key} boxed label={label} value="Missing" centered /> : null;
+                  if (!rewardTile && key !== 'quantity' && d.avg === 0 && d.proj === 0) return null;
                   return (
                     <StatTile
                       key={key as string}
                       boxed
                       labelStyle={{ marginBottom: 2, lineHeight: 1 }}
-                      label={d.proj === undefined ? `${STAT_LABELS[key as string]} (observed)` : STAT_LABELS[key as string]}
+                      label={d.proj === undefined ? `${label} (${rewardTile ? 'copied' : 'observed'})` : label}
                       value={
                         <Group gap={4} justify="center" align="center" wrap="nowrap" style={{ flex: 1 }}>
                           <Text fw={500} style={{ fontSize: FONT.stat, color: COLOR.textMuted, fontVariantNumeric: 'tabular-nums' }}>

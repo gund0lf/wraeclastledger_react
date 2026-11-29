@@ -1,0 +1,208 @@
+import { COVENS_AFFIXES, type CovensAffix } from '../../../shared/gameData/nightmareBuilderRewards';
+import type { MapData, SessionSettings } from '../types';
+import { chiselForLeague, QUALITY_STAT_EFFECTS } from './constants';
+import { computeMultiplier } from './profit';
+import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
+import { currentChoiceEffects, allocatedChoiceNodes } from './atlasChoices';
+
+export const covensRewardKeys = ['atlasDrops', 'rarity', 'packSize', 'moreMaps', 'moreThreads'] as const;
+type Key = typeof covensRewardKeys[number];
+const fields = { atlasDrops: 'atlasDrops', rarity: 'rarity', packSize: 'pack', moreMaps: 'maps', moreThreads: 'threads' } as const;
+interface RewardTile { avg: number; proj?: number; count: number }
+export const covensStatLabels = { atlasDrops: 'Atlas Drops', rarity: 'Rarity', packSize: 'Pack Size', moreMaps: 'More Maps', moreThreads: 'More Threads' };
+
+function normalize(line: string) {
+  return line.toLowerCase().replace(/[’‘]/g, "'").replace(/[–—]/g, '-')
+    .replace(/\s*-\s*unscalable value$/i, '').replace(/(\d+)\(-?\d+--?\d+\)/g, '$1')
+    .replace(/(?:1|a) random shrine buffs?/, 'a random shrine buff').trim();
+}
+
+// Keep fixed values and validate rolled ranges, including signed resistance rolls.
+function statMatcher(template: string) {
+  const bounds: number[][] = [];
+  const pieces = normalize(template).split(/(\(-?\d+--?\d+\))/g).map(part => {
+    const range = part.match(/^\((-?\d+)-(-?\d+)\)$/);
+    if (!range) return part.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&');
+    bounds.push([Number(range[1]), Number(range[2])]);
+    return '(-?\\d+)';
+  });
+  const pattern = new RegExp('^' + pieces.join('') + '$');
+  return (line: string) => {
+    const match = pattern.exec(line);
+    return !!match && bounds.every(([low, high], index) => Number(match[index + 1]) >= low && Number(match[index + 1]) <= high);
+  };
+}
+
+const signatures = new Map<string, { affix: CovensAffix; matches: ReturnType<typeof statMatcher>[] }[]>();
+for (const affix of COVENS_AFFIXES) {
+  const key = affix.side + ' ' + normalize(affix.name);
+  const list = signatures.get(key) ?? [];
+  list.push({ affix, matches: affix.stats.map(statMatcher) });
+  signatures.set(key, list);
+}
+function readAffixes(raw: string) {
+  const groups: { side: string; name: string; lines: string[] }[] = [];
+  let active: typeof groups[number] | undefined;
+  for (const text of raw.replace(/<[^>]+>\{([^}]*)\}/g, '$1').split(/\r?\n/)) {
+    const line = text.trim();
+    if (line.startsWith('{') || /^-+$/.test(line)) {
+      const header = line.match(/^\{\s*(?:Rare-only\s+)?(Prefix|Suffix) Modifier\s+"([^"]+)"/);
+      active = header ? { side: header[1], name: header[2], lines: [] } : undefined;
+      if (active) groups.push(active);
+    } else if (line && active) active.lines.push(normalize(line));
+  }
+  return groups.map(group => {
+    const variants = signatures.get(group.side + ' ' + normalize(group.name)) ?? [];
+    const matches = variants.filter(({ matches }) => matches.every(test => group.lines.some(test)));
+    // A two-line modifier can contain the whole text of the one-line version.
+    const longest = Math.max(0, ...matches.map(row => row.matches.length));
+    return { name: group.name, candidates: matches.filter(row => row.matches.length === longest).map(row => row.affix) };
+  });
+}
+
+const floorPercent = (base: number, percent: number) => Math.floor(base * percent / 100);
+function reward(row: CovensAffix, key: Key) { return row.rewards[fields[key]] ?? 0; }
+
+function itemFlat(map: MapData, key: Key, league: string) {
+  const implicit = key === 'packSize' || key === 'rarity' ? map.corruptionModifiers?.[key] ?? 0 : 0;
+  const chisel = chiselForLeague(map.qualityType, league);
+  if (chisel?.statKey === key) return implicit + floorPercent(map.quality, chisel.bonusAt20 * 5);
+  const quality = QUALITY_STAT_EFFECTS[map.qualityType];
+  if (quality?.statKey !== key) return implicit;
+  const bonus = key === 'rarity' ? chiselForLeague('Procurement', league)?.bonusAt20 : undefined;
+  return implicit + Math.floor(map.quality * (bonus === undefined ? quality.multiplier : bonus / 20));
+}
+
+const printedZero = {
+  rarity: /^Item Rarity:\s*\+0%/m,
+  packSize: /^Monster Pack Size:\s*\+0%/m,
+  moreMaps: /^More Maps:\s*\+0%/m,
+};
+
+function printed(map: MapData, key: Key) {
+  // The parser defaults these three counters to zero. On an incomplete copy,
+  // evidence for a different stat cannot establish that this stat was zero.
+  if (key !== 'atlasDrops' && key !== 'moreThreads' && map[key] === 0 &&
+    (map.explicitModCount == null || map.isUnidentified) &&
+    !printedZero[key].test(map.rawText ?? '')) return undefined;
+  if (map[key] !== undefined) return map[key];
+  // A readable Covens item omits the More Threads line when the bonus is zero.
+  if (key === 'moreThreads' && map.atlasDrops !== undefined && map.explicitModCount != null && !map.isUnidentified) return 0;
+  return undefined;
+}
+
+function resolveRewardVariants(groups: CovensAffix[][], map: MapData, league: string, localPercent: number) {
+  // Some top and uber rolls have identical text. Use the printed budgets to
+  // eliminate impossible variants only when all explicit groups were read.
+  if (groups.length !== map.explicitModCount || groups.some(group => !group.length) || !groups.some(group => group.length > 1)) return;
+  for (const key of covensRewardKeys) {
+    const amount = printed(map, key);
+    if (amount === undefined) continue;
+    const shares = groups.map(group => group.map(row => floorPercent(reward(row, key), localPercent)));
+    const minima = shares.map(values => Math.min(...values));
+    const maxima = shares.map(values => Math.max(...values));
+    const low = minima.reduce((sum, n) => sum + n, 0);
+    const high = maxima.reduce((sum, n) => sum + n, 0);
+    const budget = amount - itemFlat(map, key, league);
+    if (budget < low || budget > high) continue;
+    groups.forEach((group, index) => {
+      const possible = group.filter((_, i) => budget >= low - minima[index] + shares[index][i] &&
+        budget <= high - maxima[index] + shares[index][i]);
+      if (possible.length) groups[index] = possible;
+    });
+  }
+}
+
+export function covensProjectionTiles(settings: SessionSettings, maps: readonly MapData[]) {
+  const tiles: Partial<Record<Key, RewardTile>> = {};
+  const issues: string[] = [];
+  const blocked = new Set<Key>();
+  const calc = hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead?.calc : undefined;
+  const choices = currentChoiceEffects(settings);
+  const rarityFromDrops = calc?.atlasDropsToRarity || choices.some(text => /atlas drops/i.test(text) && /rarity/i.test(text));
+  const read = settings.atlasStatsRead;
+  const missingChoice = calc && allocatedChoiceNodes(settings.atlasTreeUrl ?? '', read?.choiceNodeIds)
+    .some(node => node.name === 'Malignant Modifiers' && !node.options.some(option => choices.includes(option.text)));
+  for (const map of maps) {
+    if (map.atlasDrops === undefined && map.moreThreads === undefined &&
+      (map.quantity > 0 || map.moreScarabs > 0 || /^Item Quantity:/m.test(map.rawText ?? ''))) continue;
+    const affixes = readAffixes(map.rawText ?? '');
+    const groups = affixes.map(group => group.candidates);
+    const reasons = new Map<string, Key[]>();
+    function flag(message: string, key: Key) {
+      blocked.add(key);
+      const keys = reasons.get(message) ?? [];
+      keys.push(key);
+      reasons.set(message, keys);
+    }
+    const localPercent = 100 + (map.corruptionModifiers?.explicitMagnitude ?? 0);
+    resolveRewardVariants(groups, map, settings.leagueName, localPercent);
+    const scale = computeMultiplier(settings, [map]);
+    const complete = !map.isUnidentified && map.explicitModCount != null && groups.length === map.explicitModCount;
+    const unrecognized = affixes.filter(group => !group.candidates.length).map(group => group.name);
+    const unmatched = 'Ledger could not match ' + unrecognized.join(', ') + '. Please report this map copy.';
+    const inputIssues = [
+      !calc && 'Sync the Atlas tree to read its bonuses.',
+      missingChoice && 'Select the missing Malignant Modifiers choice in Atlas Calc.',
+      map.isUnidentified ? 'This map is unidentified.' : !complete && 'The copy lacks full modifier details. Copy the item with its advanced details.',
+      map.corruptionModifiers?.atlasPassiveEffect && 'The effect of this map’s Atlas passive modifier is unverified.',
+      (map.corruptionModifiers?.randomNotables || calc?.randomNotables) && 'The random Atlas notables are unknown before entry.',
+      calc?.rerollsCorruptedRare && map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare') &&
+        'Twist of Fate can reroll this map on entry.',
+    ].filter((message): message is string => typeof message === 'string');
+    for (const key of covensRewardKeys) {
+      const base = printed(map, key);
+      if (base === undefined) {
+        flag('The copied item has no recorded value.', key);
+        continue;
+      }
+      const tile = tiles[key] ??= { count: 0, avg: 0, proj: 0 };
+      tile.count++;
+      tile.avg += base;
+      for (const message of inputIssues) flag(message, key);
+      if (inputIssues.length) continue;
+      if (key === 'rarity' && (rarityFromDrops || /Atlas Drops[^\n]*(?:also apply|also affect)[^\n]*Rarity/i.test(map.rawText ?? ''))) {
+        flag('The Atlas Drops interaction with Rarity is unverified.', key);
+        continue;
+      }
+      let item = itemFlat(map, key, settings.leagueName);
+      let projected = item;
+      let ambiguous = false;
+      for (const candidates of groups) {
+        const first = candidates[0];
+        if (!first) continue;
+        if (!candidates.every(row => reward(row, key) === reward(first, key))) {
+          flag('Several reward variants match ' + first.name + '. Please report this map copy.', key);
+          ambiguous = true;
+          break;
+        }
+        const share = floorPercent(reward(first, key), localPercent);
+        const side = first.side === 'Prefix' ? scale.prefixMultiplier : scale.suffixMultiplier;
+        item += share;
+        projected += floorPercent(share, Math.round(side * 100));
+      }
+      if (ambiguous) continue;
+      if (item !== base) {
+        if (unrecognized.length) {
+          flag(unmatched, key);
+          continue;
+        }
+        flag('Copied ' + base + '%, but Ledger accounts for ' + item + '%. Please report this map copy.', key);
+        continue;
+      }
+      const area = key === 'rarity' ? calc?.areaRarity ?? 0 : key === 'packSize' ? calc?.areaPackSize ?? 0 : 0;
+      tile.proj = (tile.proj ?? 0) + projected + area;
+    }
+    if (unrecognized.length && !reasons.has(unmatched)) issues.push(map.name + ' — ' + unmatched);
+    for (const [message, keys] of reasons) {
+      issues.push(map.name + ' · ' + keys.map(key => covensStatLabels[key]).join(', ') + ' — ' + message);
+    }
+  }
+  for (const key of covensRewardKeys) {
+    const tile = tiles[key];
+    if (!tile) continue;
+    tile.avg /= tile.count;
+    tile.proj = blocked.has(key) ? undefined : (tile.proj ?? 0) / tile.count;
+  }
+  return { tiles, issues };
+}

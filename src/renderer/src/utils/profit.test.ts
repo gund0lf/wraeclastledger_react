@@ -1,3 +1,5 @@
+import { covensProjectionTiles, covensRewardKeys } from './covensProjections';
+import { COVENS_AFFIXES } from '../../../shared/gameData/nightmareBuilderRewards';
 import { allocatedChoiceNodes } from './atlasChoices';
 import { parseMapClipboard, recoverExactModifierCount } from './mapParser';
 import { describeMapEffects } from './profit';
@@ -582,5 +584,115 @@ Corrupted`;
     expect(eight.prefixMultiplier).toBeCloseTo(1.78);
     expect(eight.suffixMultiplier).toBeCloseTo(1.53);
     expect(describeMapEffects(settings, { ...map, corruptionModifiers: { randomNotables: 8 } })).toEqual(['8 random unallocated notables · effects unknown']);
+  });
+});
+
+describe('Covens item-to-area reward projections', () => {
+  const url = 'https://pathofpathing.com/?v=3.30.0-atlas#AAAABgAABAMAbz1xdfECcXUAAA==';
+  const calc = deriveAtlasCalcSettingsSnapshot([{ title: 'Map modifiers', stats: [
+    '16% increased effect of Explicit Modifiers on your Maps',
+    '2% increased effect of Explicit Modifiers on your Maps per Explicit Modifier',
+    '5% increased effect of Explicit Modifiers on your Maps per different Thread used with Map',
+    '6% increased Rarity of Items found in your Maps', '7% increased Pack Size in your Maps',
+    'Your Maps have an additional random Modifier',
+  ] }]);
+  const settings = baseSettings({ ...calc, atlasTreeUrl: url, leagueName: 'Covens',
+    atlasStatsRead: { schemaVersion: 1, sourceUrl: url, leagueName: 'Covens', readAt: '', calc },
+    atlasChoiceAnswers: { sourceUrl: url, leagueName: 'Covens', effects: { '28477': '49076' } },
+    threadSlots: ['Expedition', 'Blight', 'Breach'].map(name => ({ name: name + ' Thread', count: 2, price: 0 })) });
+  function map(values: number[], affixes: string[]) {
+    const headers = ['Atlas Drops', 'Item Rarity', 'Monster Pack Size', 'More Maps', 'More Threads'];
+    const raw = ['Item Class: Maps', 'Rarity: Rare', 'Fixture', 'Nightmare Map', '--------',
+      ...values.map((n, i) => headers[i] + ': +' + n + '% (augmented)'), '--------', ...affixes].join('\n');
+    return { ...parseMapClipboard(raw)!, id: 'fixture' };
+  }
+  const mixed = map([96, 99, 33, 40, 36], [
+    '{ Prefix Modifier "Grasping" (Tier: 1) }', 'Monsters inflict 2 Grasping Vines on Hit',
+    '{ Prefix Modifier "Savage" — Damage }', '25(22-25)% increased Monster Damage',
+    '{ Prefix Modifier "Unwavering" — Life }', '28(25-30)% more Monster Life', 'Monsters cannot be Stunned — Unscalable Value',
+    '{ Suffix Modifier "of Splinters" (Tier: 1) }', '25% chance for Rare Monsters to Fracture on death',
+    '{ Suffix Modifier "of Deadliness" (Tier: 1) }', 'Monsters have 668(650-700)% increased Critical Strike Chance',
+    '+71(70-75)% to Monster Critical Strike Multiplier',
+    '{ Suffix Modifier "of Marking" (Tier: 1) }', 'Area contains patches of moving Marked Ground, inflicting random Marks',
+  ]);
+  const corrupted = map([84, 79, 31, 35, 113], [
+    '{ Prefix Modifier "Afflicting" (Tier: 1) }', 'All Monster Damage can Ignite, Freeze and Shock',
+    '(Ignite deals Fire Damage over time)', 'Monsters Ignite, Freeze and Shock on Hit',
+    '{ Prefix Modifier "Empowered" — Elemental, Fire, Cold, Lightning, Ailment }',
+    'Monsters have a 20% chance to Ignite, Freeze and Shock on Hit',
+    '{ Prefix Modifier "Volatile" (Tier: 1) }', 'Rare Monsters have Volatile Cores',
+    '{ Suffix Modifier "of Domination" (Tier: 1) }', 'Unique Monsters have a random Shrine Buff',
+    '{ Suffix Modifier "of Penetration" (Tier: 1) }', 'Monster Damage Penetrates 15% Elemental Resistances',
+    '{ Suffix Modifier "of Miring" — Attack }', 'Monsters have 50% increased Accuracy Rating',
+    'Players have -20% to amount of Suppressed Spell Damage Prevented', '--------', 'Corrupted',
+  ]);
+  it.each([[mixed, [144, 152, 56, 67, 51]], [corrupted, [126, 123, 53, 50, 189]]] as const)(
+    'reconciles all five item totals and floors each reward separately', (item, expected) => {
+      const { tiles, issues } = covensProjectionTiles(settings, [item]);
+      expect(issues).toEqual([]);
+      expect(covensRewardKeys.map(key => tiles[key]?.avg)).toEqual(covensRewardKeys.map(key => item[key]));
+      expect(covensRewardKeys.map(key => tiles[key]?.proj)).toEqual(expected);
+    });
+  it('reconciles the observed opening with one unscaled Magnifying roll', () => {
+    const { tiles } = covensProjectionTiles(settings, [corrupted]);
+    const opening = COVENS_AFFIXES.find(row => row.pool === 'uber' && row.name === 'Magnifying')!.rewards;
+    expect([opening.atlasDrops, opening.rarity, opening.pack, opening.maps ?? 0, opening.threads ?? 0]
+      .map((extra, i) => tiles[covensRewardKeys[i]]!.proj + extra)).toEqual([145, 179, 60, 50, 189]);
+  });
+  it('gives actionable diagnostics for unsupported copies, mismatched totals and stale trees', () => {
+    const incomplete = { ...mixed, rawText: mixed.rawText!.replace('"Savage"', '"Unknown"') };
+    const unknown = covensProjectionTiles(settings, [incomplete]);
+    expect(unknown.issues.join(' ')).toContain('Ledger could not match Unknown');
+    expect(unknown.tiles.moreThreads?.proj).toBe(51);
+    expect(unknown.tiles.atlasDrops).toMatchObject({ avg: 96, proj: undefined });
+    const mismatch = covensProjectionTiles(settings, [{ ...mixed, rarity: 98 }]);
+    expect(mismatch.issues).toEqual(['Fixture · Rarity — Copied 98%, but Ledger accounts for 99%. Please report this map copy.']);
+    expect(mismatch.tiles.rarity?.proj).toBeUndefined();
+    expect(mismatch.tiles.moreMaps?.proj).toBe(67);
+    const stale = covensProjectionTiles({ ...settings, atlasStatsRead: undefined }, [mixed]);
+    expect(stale.issues.join(' ')).toContain('Sync the Atlas');
+    expect(stale.tiles.moreMaps?.proj).toBeUndefined();
+    const hidden = covensProjectionTiles(settings, [{ ...mixed, isUnidentified: true, explicitModCount: undefined, rawText: '' }]);
+    expect(hidden.issues.join(' ')).toContain('unidentified');
+    expect(hidden.tiles.atlasDrops).toMatchObject({ avg: 96, proj: undefined });
+  });
+  it('counts readable zeroes, excludes missing observations, and averages after each map is projected', () => {
+    const plain = map([0, 0, 0, 0], []);
+    const normal = { ...plain, explicitModCount: 0, itemRarity: 'Normal' };
+    const missing = { ...plain, atlasDrops: undefined, moreThreads: undefined };
+    const { tiles } = covensProjectionTiles(settings, [mixed, normal, missing]);
+    expect(tiles.moreThreads).toMatchObject({ avg: 18, proj: undefined, count: 2 });
+    expect(covensProjectionTiles(settings, [missing]).tiles.moreThreads).toBeUndefined();
+    expect(covensProjectionTiles(settings, [{ ...mixed, atlasDrops: undefined, moreThreads: undefined, rawText: 'Item Quantity: +90%' }])).toEqual({ tiles: {}, issues: [] });
+  });
+  it('keeps recorded Thread quality out of affix scaling', () => {
+    const { tiles } = covensProjectionTiles(settings, [{ ...mixed, qualityType: 'Threads', quality: 20, moreThreads: 86 }]);
+    expect(tiles.moreThreads).toMatchObject({ avg: 86, proj: 101 });
+  });
+  it('distinguishes a missing header from an explicit zero in a partial copy', () => {
+    const partial = mixed.rawText!.split('{ Prefix Modifier')[0].replace(/^More Maps:.*\n/m, '');
+    const tiles = (raw: string) => covensProjectionTiles(settings, [{ ...parseMapClipboard(raw)!, id: 'partial' }]).tiles;
+    expect(tiles(partial).moreMaps).toBeUndefined();
+    expect(tiles(partial).moreThreads).toMatchObject({ avg: 36, proj: undefined });
+    expect(tiles(partial + '\nMore Maps: +0%').moreMaps).toMatchObject({ avg: 0, proj: undefined });
+  });
+  it('round-trips every top-tier and uber-tier record, including overlapping names and roll ranges', () => {
+    expect(COVENS_AFFIXES.filter(row => row.pool === 'top')).toHaveLength(87);
+    expect(COVENS_AFFIXES.filter(row => row.pool === 'uber')).toHaveLength(47);
+    for (const row of COVENS_AFFIXES) {
+      const r = row.rewards;
+      const values = [r.atlasDrops, r.rarity, r.pack, r.maps ?? 0, r.threads ?? 0];
+      const item = map(values, ['{ ' + row.side + ' Modifier "' + row.name + '" }',
+        ...row.stats.map(line => line.replace(/\((-?\d+)--?\d+\)/g, '$1$&'))]);
+      const { tiles, issues } = covensProjectionTiles(settings, [item]);
+      expect(issues).toEqual([]);
+      const scale = computeMultiplier(settings, [item]);
+      const percent = Math.round((row.side === 'Prefix' ? scale.prefixMultiplier : scale.suffixMultiplier) * 100);
+      for (const [index, key] of covensRewardKeys.entries()) {
+        const flat = key === 'rarity' ? 6 : key === 'packSize' ? 7 : 0;
+        expect(tiles[key], row.id).toMatchObject({ avg: values[index],
+          proj: Math.floor(values[index] * percent / 100) + flat });
+      }
+    }
   });
 });

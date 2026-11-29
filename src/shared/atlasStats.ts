@@ -85,6 +85,7 @@ export interface AtlasCalcSettingsSnapshot {
   surpassingChances?: SurpassingChances;
   areaPackSize?: number;
   areaRarity?: number;
+  atlasDropsToRarity?: true;
   increasedMapsFound?: number;
   increasedThreadsFound?: number;
   mapsFoundPerExplicit?: number;
@@ -169,6 +170,7 @@ export function deriveAtlasCalcSettingsSnapshot(
   const surpassingChances = readSurpassingChances(stats);
   return {
     ...(surpassingChances && { surpassingChances }),
+    ...(stats.some(stat => /Atlas Drops.*(?:also apply|also affect).*Rarity/i.test(stat)) && { atlasDropsToRarity: true as const }),
     ...(areaPackSize && { areaPackSize }), ...(areaRarity && { areaRarity }),
     ...(increasedMapsFound && { increasedMapsFound }), ...(mapsFoundPerExplicit && { mapsFoundPerExplicit }),
     ...(increasedThreadsFound && { increasedThreadsFound }),

@@ -14,6 +14,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '1.0.103',
     date: 'Unreleased',
     changes: [
+      'Covens Dashboard shows base and projected Atlas Drops, Rarity, Pack Size, More Maps and More Threads. It uses the same modifier rewards as Regex Builder and flags missing map or Atlas details. Unrecognized modifiers and mismatched totals can be copied into a report.',
       'Covens stash filters use a shorter Atlas Drops term. Atlas Calc and Share flag missing choices and show the saved and tree selections when they differ.',
       'Share previews the shorter Covens card and shows its Discord character budget. The paste code is created on Copy. Atlas setup flags missing choices, and the conflict tooltip identifies the saved choice in use and the tree selection.',
       'Run evidence shows paired Delirium levels and rewards, and identifies maps whose reward was not recorded alongside a known pair.',
