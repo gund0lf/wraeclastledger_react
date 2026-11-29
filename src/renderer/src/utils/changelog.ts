@@ -12,9 +12,9 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.104',
-    date: 'Unreleased',
+    date: '2026-11-29',
     changes: [
-      'Covens map projections recognise ground patches, Unstable Tentacle Fiends and rare-monster modifiers as they appear on copied maps. When modifiers have identical wording, Ledger uses the printed reward totals to distinguish them.',
+      'Covens Dashboard projections now work on maps with ground patches, Unstable Tentacle Fiends, Antagonist\'s, Fleet, Enthralled or Impotence, which showed a warning in 1.0.103.',
     ],
   },
   {
