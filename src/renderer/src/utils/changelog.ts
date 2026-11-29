@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.105',
-    date: 'Unreleased',
+    date: '2026-11-29',
     changes: [
       'Reopening an equivalent Atlas tree link keeps its synced bonuses and Thread savings. Changed trees show one Dashboard warning.',
       'The Regex panel has a Clear all button that removes every selected modifier at once.',
