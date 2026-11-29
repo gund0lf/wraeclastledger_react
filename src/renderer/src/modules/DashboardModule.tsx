@@ -196,7 +196,7 @@ export const DashboardModule = () => {
       result[key as string] = { avg, proj: (avg - qBonus) * multiplier + qBonus + atlasQFlat,
         hasChisel: !!(chiselInfo?.statKey === key as string) };
     }
-    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, issues: covens?.issues ?? [] };
+    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, issues: covens?.issues ?? [], report: covens?.report ?? '' };
   }, [maps, settings, usesThreads]);
   const mapModifierSource = useMemo(
     () => describeMapModifierSource(maps, settings.mapType),
@@ -1092,7 +1092,7 @@ export const DashboardModule = () => {
                     <summary>Show remaining details ({stats.issues.length - 1})</summary>
                     {stats.issues.slice(1).map((issue, index) => <Text size="xs" key={index}>{issue}</Text>)}
                   </details>}
-                  <CopyButton value={stats.issues.join('\n')}>{({ copied, copy }) =>
+                  <CopyButton value={stats.report}>{({ copied, copy }) =>
                     <Button size="compact-xs" variant="default" mt={4} onClick={copy}>{copied ? 'Copied' : 'Copy report details'}</Button>}
                   </CopyButton>
                 </Alert>

@@ -1,4 +1,6 @@
 import { COVENS_AFFIXES, type CovensAffix } from '../../../shared/gameData/nightmareBuilderRewards';
+import { version } from '../../../../package.json';
+import { getManifest } from './gameData';
 import type { MapData, SessionSettings } from '../types';
 import { chiselForLeague, QUALITY_STAT_EFFECTS } from './constants';
 import { computeMultiplier } from './profit';
@@ -99,6 +101,7 @@ function resolveRewardVariants(groups: CovensAffix[][], map: MapData, league: st
 export function covensProjectionTiles(settings: SessionSettings, maps: readonly MapData[]) {
   const tiles: Partial<Record<Key, RewardTile>> = {};
   const issues: string[] = [];
+  const reports: string[] = [];
   const blocked = new Set<Key>();
   const calc = hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead?.calc : undefined;
   const choices = currentChoiceEffects(settings);
@@ -175,9 +178,16 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
       const area = key === 'rarity' ? calc?.areaRarity ?? 0 : key === 'packSize' ? calc?.areaPackSize ?? 0 : 0;
       tile.proj = (tile.proj ?? 0) + projected + area;
     }
+    const firstIssue = issues.length;
     if (unrecognized.length && !reasons.has(unmatched)) issues.push(map.name + ' — ' + unmatched);
     for (const [message, keys] of reasons) {
       issues.push(map.name + ' · ' + keys.map(key => covensStatLabels[key]).join(', ') + ' — ' + message);
+    }
+    if (issues.length > firstIssue) {
+      // Only the item's clipboard text and its own diagnostics belong in a report.
+      const parts = issues.slice(firstIssue);
+      if (map.rawText?.trim()) parts.push('', map.rawText.trim());
+      reports.push(parts.join('\n'));
     }
   }
   for (const key of covensRewardKeys) {
@@ -186,5 +196,8 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
     tile.avg /= tile.count;
     tile.proj = blocked.has(key) ? undefined : (tile.proj ?? 0) / tile.count;
   }
-  return { tiles, issues };
+  const report = reports.length
+    ? [`WraeclastLedger ${version} · Game data r${getManifest().revision}`, ...reports].join('\n\n')
+    : '';
+  return { tiles, issues, report };
 }

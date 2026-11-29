@@ -15,9 +15,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: 'Unreleased',
     changes: [
       'New Covens shares report map averages across readable maps, including zero rolls, and show the Atlas quantity bonus when full completion was recorded. Previously published summaries keep their recorded values.',
-      'Covens Dashboard shows base and projected Atlas Drops, Rarity, Pack Size, More Maps and More Threads. It uses the same modifier rewards as Regex Builder and flags missing map or Atlas details. Unrecognized modifiers and mismatched totals can be copied into a report.',
+      'The Covens Dashboard shows base and projected Atlas Drops, Rarity, Pack Size, More Maps and More Threads. It uses the same modifier rewards as Regex Builder and flags missing map or Atlas details. Copy report details includes the Ledger version, game-data revision, diagnostic and affected item text.',
       'Covens stash filters use a shorter Atlas Drops term. Atlas Calc and Share flag missing choices and show the saved and tree selections when they differ.',
-      'Share previews the shorter Covens card and shows its Discord character budget. The paste code is created on Copy. Atlas setup flags missing choices, and the conflict tooltip identifies the saved choice in use and the tree selection.',
+      'Share previews the shorter Covens card and shows its Discord character budget. The paste code is created on Copy.',
       'Run evidence shows paired Delirium levels and rewards, and identifies maps whose reward was not recorded alongside a known pair.',
       'Share offers Retry when it cannot check Covens or cost breakdown support. A confirmed older sharing service can still accept your session without the breakdown.',
       'Covens shares pair observed Delirium levels with their rewards. Supported servers also receive the booked base map and rolling costs and the Thread cost after Atlas savings. Copy again checks the existing submission after a server rollback.',

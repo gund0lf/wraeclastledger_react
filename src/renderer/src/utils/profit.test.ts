@@ -1,4 +1,6 @@
 import { covensProjectionTiles, covensRewardKeys } from './covensProjections';
+import { version } from '../../../../package.json';
+import { getManifest } from './gameData';
 import { COVENS_AFFIXES } from '../../../shared/gameData/nightmareBuilderRewards';
 import { allocatedChoiceNodes } from './atlasChoices';
 import { parseMapClipboard, recoverExactModifierCount } from './mapParser';
@@ -642,6 +644,13 @@ describe('Covens item-to-area reward projections', () => {
   it('gives actionable diagnostics for unsupported copies, mismatched totals and stale trees', () => {
     const incomplete = { ...mixed, rawText: mixed.rawText!.replace('"Savage"', '"Unknown"') };
     const unknown = covensProjectionTiles(settings, [incomplete]);
+    const affected = { ...incomplete, name: 'Affected', id: 'private-session-file.json',
+      rawText: incomplete.rawText!.replace('Fixture', 'Affected') };
+    const report = covensProjectionTiles(settings, [mixed, affected]);
+    expect(report.report).toBe(`WraeclastLedger ${version} · Game data r${getManifest().revision}\n\n` + report.issues.join('\n') + '\n\n' + affected.rawText);
+    expect(report.report).not.toContain(affected.id);
+    expect(report.report).not.toContain(mixed.rawText!);
+    expect(covensProjectionTiles(settings, [mixed]).report).toBe('');
     expect(unknown.issues.join(' ')).toContain('Ledger could not match Unknown');
     expect(unknown.tiles.moreThreads?.proj).toBe(51);
     expect(unknown.tiles.atlasDrops).toMatchObject({ avg: 96, proj: undefined });
@@ -663,7 +672,7 @@ describe('Covens item-to-area reward projections', () => {
     const { tiles } = covensProjectionTiles(settings, [mixed, normal, missing]);
     expect(tiles.moreThreads).toMatchObject({ avg: 18, proj: undefined, count: 2 });
     expect(covensProjectionTiles(settings, [missing]).tiles.moreThreads).toBeUndefined();
-    expect(covensProjectionTiles(settings, [{ ...mixed, atlasDrops: undefined, moreThreads: undefined, rawText: 'Item Quantity: +90%' }])).toEqual({ tiles: {}, issues: [] });
+    expect(covensProjectionTiles(settings, [{ ...mixed, atlasDrops: undefined, moreThreads: undefined, rawText: 'Item Quantity: +90%' }])).toEqual({ tiles: {}, issues: [], report: '' });
   });
   it('keeps recorded Thread quality out of affix scaling', () => {
     const { tiles } = covensProjectionTiles(settings, [{ ...mixed, qualityType: 'Threads', quality: 20, moreThreads: 86 }]);
