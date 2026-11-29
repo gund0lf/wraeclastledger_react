@@ -1,6 +1,6 @@
 import { getCurrentLeague } from './league';
 import { MOD_TOKENS } from './modTokens';
-import { exactIntegerThresholdPattern } from './regexThreshold';
+import { ATLAS_DROPS_ANCHOR, exactIntegerThresholdPattern } from './regexThreshold';
 import {
   LEGACY_STRONG_PROFANE_TERM,
   brickExclusionMarker,
@@ -126,7 +126,7 @@ export const generateRunRegex = (
     // `m q` targets Item Quantity. Keep it distinct from the `ack` Pack Size
     // anchor: the previous `iz` anchor also matched Pack Size and therefore
     // turned the quantity gate into a second, stricter pack-size gate.
-    const quantityTerm = avg.atlasDrops ? 'atlas drops' : 'm q';
+    const quantityTerm = avg.atlasDrops ? ATLAS_DROPS_ANCHOR : 'm q';
     parts.push(`"${quantityTerm}.*(${thresholdPat(quantFloor)})%"`);
   }
   if (avg.avgRarity > 40) {
@@ -216,7 +216,7 @@ export function generateTradeRegex(
   // factor and a default Pack gate), which changes the user's Trade inputs.
   if (minCurr > 0) numericParts.push(`"urr.*(${exactIntegerThresholdPattern(minCurr)})%"`);
   if (minPack > 0) numericParts.push(`"ack.*(${exactIntegerThresholdPattern(minPack)})%"`);
-  if (minIIQ > 0) numericParts.push(`"${atlasDrops ? 'atlas drops' : 'm q'}.*(${exactIntegerThresholdPattern(minIIQ)})%"`);
+  if (minIIQ > 0) numericParts.push(`"${atlasDrops ? ATLAS_DROPS_ANCHOR : 'm q'}.*(${exactIntegerThresholdPattern(minIIQ)})%"`);
   if (minIIR > 0) numericParts.push(`"m rar.*(${exactIntegerThresholdPattern(minIIR)})%"`);
   if (minScarabs > 0) numericParts.push(`"${atlasDrops ? 'more threads:' : 'scarabs'}.*(${exactIntegerThresholdPattern(minScarabs)})%"`);
   if (minMaps > 0) numericParts.push(`"maps.*(${exactIntegerThresholdPattern(minMaps)})%"`);

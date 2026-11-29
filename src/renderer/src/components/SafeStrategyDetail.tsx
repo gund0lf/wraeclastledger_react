@@ -8,7 +8,7 @@ import { RegexLine } from './ui/RegexLine'
 import { PoeItemIcon, type PoeItemCategory } from './ui/PoeItemIcon'
 import { checkStrategyCompat } from '../utils/strategyCompat'
 import { getManifest } from '../utils/gameData'
-import { pooledAtlasDrops, safeNumber, safeDate, recordedQuantityPrice, safePooledCostComponents, safeCostEvidenceMessage, safeSetupUnavailableMessage, safeContinuationMessage } from '../utils/safeStrategyPresentation'
+import { pooledAtlasDrops, runDeliriumLines, safeNumber, safeDate, recordedQuantityPrice, safePooledCostComponents, safeCostEvidenceMessage, safeSetupUnavailableMessage, safeContinuationMessage } from '../utils/safeStrategyPresentation'
 import { PublicAuthorName } from './PublicAuthorName'
 import { COLOR, FONT } from '../utils/uiTokens'
 import { EconomicTile } from './StrategyCardPresentation'
@@ -43,6 +43,11 @@ function Costs({ value, maps, source }: { value: SafeRun['cost_breakdown']; maps
 function Loot({ loot, quote }: { loot: SafeDetail['loot']; quote?: number | null }) {
   return loot ? <LootEvidenceSummary summary={publicLootPresentation(loot)} divinePrice={quote} />
     : <Text size="xs" c="dimmed">Loot evidence is unrecorded.</Text>
+}
+function RunDelirium({ run }: { run: SafeRun }) {
+  const lines = runDeliriumLines(run)
+  return lines.length ? <Stack gap={2}><SectionLabel>Delirium</SectionLabel>
+    {lines.map(line => <Text key={line} size="xs">{line}</Text>)}</Stack> : null
 }
 function SetupItem({ name, value, color = 'orange', category = 'scarab' }: { name: string; value: string; color?: string; category?: PoeItemCategory }) {
   return <Group gap={6} wrap="nowrap" className="strategy-card-setup-item">
@@ -122,9 +127,10 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
     <div className="strategy-card-loot-panel" style={{ ...panelStyle, padding: 8, marginBottom: 12 }}><Loot loot={d.loot} quote={money.quote} /></div>
     {error && <Alert color="orange" p="xs">{error}<Button size="compact-xs" onClick={() => setRetry(v => v + 1)}>Retry evidence</Button></Alert>}
     {runs && <details className="strategy-card-runs-panel" style={{ ...panelStyle, marginBottom: 8 }}>
-      <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Recorded runs ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
+      <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Run evidence ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
       <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} withBorder p="xs"><Stack gap="xs">
         <Text size="sm" fw={600}>Run {r.ordinal} · {r.contributed_on ?? 'date unrecorded'}</Text>
+        <RunDelirium run={r} />
         <Metrics values={[[ 'Maps', r.observed.map_count ], ['Investment', r.economics.total_invest_chaos, 'c'], ['Net', r.economics.net_profit_chaos, 'c'], ['Divine at time', r.economics.divine_price_chaos, 'c'], ['Minutes', r.timing.reported_minutes]]} />
         <Costs value={r.cost_breakdown ?? r.display_cost_breakdown} maps={r.observed.map_count} source={r.cost_breakdown ? 'Exact recorded run prices' : 'Legacy display prices (not exact setup proof)'} /><Loot loot={r.loot} quote={r.economics.divine_price_chaos} />
       </Stack></Card>)}</Stack>
@@ -163,7 +169,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
           <CostLine name="Delirium orbs" value={pooled ? pooledCosts?.['Delirium orbs'] : breakdown?.deliriumOrbs} />
           <CostLine name="Astrolabe" value={pooled ? pooledCosts?.Astrolabe : breakdown?.astrolabe} />
           <CostLine name={pooled ? 'Map-weighted all-in' : '= All-in'} value={d.economics.all_in_cost_per_map_chaos} total />
-          {pooled && <Text size="xs" c="dimmed">{pooledView ? 'Map-weighted authored costs. Base map and rolling costs remain combined.' : pooledCosts ? 'Map-weighted components only. The complete base / rolling remainder is unrecorded.' : safeCostEvidenceMessage(runs, error, d.scope)} Exact run prices remain under Recorded runs.</Text>}
+          {pooled && <Text size="xs" c="dimmed">{pooledView ? 'Map-weighted authored costs. Base map and rolling costs remain combined.' : pooledCosts ? 'Map-weighted components only. The complete base / rolling remainder is unrecorded.' : safeCostEvidenceMessage(runs, error, d.scope)} Exact run prices are under Run evidence.</Text>}
         </Stack>
       </div>
       <div className="strategy-card-map-panel" style={panelStyle}>

@@ -6,21 +6,17 @@ function compactPrice(value) {
 export function covensExportLines(fields, maps, totalOrbCost, cardLabels) {
   const observed = metric => metric ? `${compactPrice(metric.sum / metric.count)}% (${metric.count} maps)` : 'unknown';
   const quote = value => value ? `${compactPrice(value.amount)}${value.unit === 'chaos' ? 'c' : 'd'}` : 'price unknown';
-  const lines = [`**Atlas Drops:** ${observed(fields.atlas_drops)} | **More Threads:** ${observed(fields.more_threads)}`];
+  const lines = [`**Atlas Drops:** ${observed(fields.atlas_drops)}${fields.more_threads?.sum > 0 ? ` | **More Threads:** ${observed(fields.more_threads)}` : ''}`];
+  if (fields.completion_objectives !== undefined) {
+    lines.push('**Atlas completion:** +' + Math.floor(fields.completion_objectives / 4) + '% item quantity');
+  }
   if (fields.threads?.length) {
     lines.push('\uD83E\uDDF5 **Threads:**');
     for (const row of fields.threads) {
-      lines.push(`• ${cardLabels.items[row.id]} · ${row.paid} paid + ${row.granted} granted${row.paused ? ' · paused' : ''} · ${quote(row.price_each)}`);
+      lines.push(`• ${cardLabels.items[row.id]} ×${row.paid}${row.granted ? ` + ${row.granted} granted` : ''}${row.paused ? ' · paused' : ''} · ${quote(row.price_each)}${row.price_each ? ' ea' : ''}`);
     }
   }
   if (fields.ember) lines.push(`\uD83D\uDD25 **Ember:** ${cardLabels.items[fields.ember.id]} (${quote(fields.ember.price_each)})`);
-  if (fields.atlas?.choices.length) {
-    lines.push('**Atlas choices:** ' + fields.atlas.choices.map(({node, option}) => {
-      const entry = cardLabels.choices[node];
-      const selection = entry.options.find(o => o.id === String(option));
-      return `${entry.name} — ${selection?.text ?? 'choice unknown'}`;
-    }).join(' · '));
-  }
   if (fields.orbs !== null) {
     const total = totalOrbCost;
     const cost = total === null ? 'cost unknown' : `${compactPrice(total)}c total${maps ? ` · ${compactPrice(total / maps)}c/map` : ''}`;
@@ -38,20 +34,18 @@ export function covensExportLines(fields, maps, totalOrbCost, cardLabels) {
   }
   if (fields.encounters) {
     const { readable, unknown, confirmed } = fields.encounters;
-    lines.push('**Confirmed encounters:** ' + Object.entries(confirmed).map(([family,count]) =>
-      `${family[0].toUpperCase() + family.slice(1)} ${count}/${readable}`).concat(`${unknown} unknown`).join(' · '));
+    const entries = Object.entries(confirmed).filter(([,count]) => count > 0)
+      .map(([family,count]) => family[0].toUpperCase() + family.slice(1) + ' ' + count + '/' + readable);
+    if (unknown) entries.push(unknown + ' unknown');
+    lines.push('**Confirmed encounters:** ' + (entries.join(' · ') || (readable ? 'None' : 'unknown')));
   }
   return lines;
 }
 
 // Keep the canonical text and structured measurements intact for later readers.
 export function compactCovensCard(text) {
-  if (!/^\*\*Atlas Drops:\*\* .* \| \*\*More Threads:\*\*/m.test(text)) return text;
-  const body = text.replace(/^\*\*Atlas choices:\*\* ([\s\S]*?)(?=\n(?:[^\w\s*]+ )?\*\*|(?![\s\S]))/m, (section, choices) => {
-    if (section.length <= 140) return section;
-    const names = choices.split(/ · (?=[^·—\n]{1,80} — )/).map(choice => choice.split(' — ')[0]);
-    return '**Atlas choices:** ' + (names.join(', ').length <= 100 ? names.join(', ') : names.length + ' allocated') + ' (details in Ledger)';
-  });
+  if (!/^\*\*Atlas Drops:\*\*/m.test(text)) return text;
+  const body = text.split('\n').filter(line => !line.startsWith('**Atlas choices:** ')).join('\n');
   return body.split('\n').map(line => {
     if (line.length <= 140) return line;
     if (line.startsWith('**Orb spend:** ')) {

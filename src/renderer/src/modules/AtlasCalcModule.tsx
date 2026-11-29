@@ -130,8 +130,11 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
   const mapSource = describeMapModifierSource(maps, settings.mapType);
   const syncState = atlasSyncState(settings, sessionLifecycle);
   const choiceNodes = syncState === 'current' ? atlasChoiceRows(settings) : [];
-  const syncStatus = choiceNodes.some(row => row.differs)
-    ? { color: 'orange', label: 'Choices differ', detail: 'Sync the Atlas tree to adopt its choices.' }
+  const conflicts = choiceNodes.flatMap(row => row.conflictHint ? [row.conflictHint] : []);
+  const syncStatus = conflicts.length
+    ? { color: 'orange', label: 'Choices differ', detail: conflicts.join('\n\n') + '\n\nThis session uses the saved choice. Sync to use the tree selection.' }
+    : choiceNodes.some(row => row.missing)
+    ? { color: 'orange', label: 'Choice missing', detail: 'An allocated Atlas node has no recorded selection.' }
     : atlasSyncPresentation(syncState);
   const hasTree = isPathofpathingTreeUrl(settings.atlasTreeUrl);
   const riskScarabs = scarabOfRiskMods / 2;
@@ -266,7 +269,8 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
     >
       <Stack gap={8}>
         <div className="atlas-calc-hero">
-          <Tooltip label={syncError ?? `${syncStatus.detail}${readDetail}`} multiline w={280} withArrow>
+          <Tooltip label={syncError ?? `${syncStatus.detail}${readDetail ? '\n' + readDetail.trim() : ''}`}
+            multiline w={300} withArrow style={{ whiteSpace: 'pre-line' }}>
             <Badge
               className="atlas-calc-hero-status"
               size="xs"
@@ -373,7 +377,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
           <AtlasCalcSectionBar title="Atlas choices" meta="Atlas Tree" open={surpassingOpen}
             onClick={() => setSurpassingOpen(open => !open)} />
           {surpassingOpen && <Stack gap="xs" className="atlas-calc-section-content">
-            {choiceNodes.map(node => <Group key={node.id} justify="space-between">
+            {choiceNodes.map(node => <Group key={node.id} justify="space-between" title={node.conflictHint}>
               <Text size="xs">{node.name}</Text><Text size="xs" fw={600}>
                 {node.value}
               </Text>

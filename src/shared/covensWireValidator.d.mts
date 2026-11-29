@@ -22,3 +22,4 @@ export interface CovensWire {
   } | null
 }
 export function validCovens(value: unknown, maps: number): value is CovensWire
+export function validRunCovens(value: unknown, maps: number): value is CovensWire

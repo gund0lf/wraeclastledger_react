@@ -1,5 +1,5 @@
 import type { ModGroupState } from './regexBuilderPresets';
-import { exactIntegerThresholdPattern } from './regexThreshold';
+import { ATLAS_DROPS_ANCHOR, exactIntegerThresholdPattern } from './regexThreshold';
 
 export const REGEX_CHAR_LIMIT = 250;
 export const OPEN_PREFIX_PATTERN = '^Map of';
@@ -127,7 +127,7 @@ export const MAGIC_MAP_STAT_LABELS: Record<MagicMapNumericStat, string> = {
 const MAGIC_MAP_STAT_ANCHORS: Record<MagicMapNumericStat, string> = {
   moreCurrency: 'curr',
   packSize: 'size',
-  atlasDrops: 'atlas drops',
+  atlasDrops: ATLAS_DROPS_ANCHOR,
   moreThreads: 'more threads',
   quantity: 'm q',
   rarity: 'm rar',

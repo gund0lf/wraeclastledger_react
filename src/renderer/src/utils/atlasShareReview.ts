@@ -17,8 +17,11 @@ export function atlasChoiceRows(settings: SessionSettings) {
   return allocatedChoiceNodes(read.sourceUrl, read.choiceNodeIds).map(node => {
     const selected = saved.get(node.id);
     const option = ledger ? node.options.find(item => item.id === tree.get(node.id)) : selected;
-    return { id: node.id, name: node.name, value: option?.text ?? '–', saved: selected?.text ?? '–',
-      differs: ledger && selected?.id !== option?.id };
+    const value = option?.text ?? 'No selection';
+    const savedValue = selected?.text ?? 'No selection';
+    const differs = ledger && selected?.id !== option?.id;
+    return { id: node.id, name: node.name, value, saved: savedValue, differs, missing: !option,
+      conflictHint: differs ? `${node.name}\nSaved: ${savedValue}\nTree: ${value}` : undefined };
   });
 }
 

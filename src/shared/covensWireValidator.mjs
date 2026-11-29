@@ -78,4 +78,13 @@ function validCovens(v,maps) {
     && c.readable+c.unknown === maps && shape(c.confirmed,families) && families.every(f => int(c.confirmed[f],c.readable)));
 }
 
+// Public evidence can include optional server-side observations alongside the share fields.
+export function validRunCovens(value, maps) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const { map_stats, completion_objectives, ...wire } = value;
+  return (!Object.hasOwn(value, 'completion_objectives') || int(completion_objectives, 100))
+    && (!Object.hasOwn(value, 'map_stats') || (shape(map_stats, ['rarity','pack','currency','more_maps','div_cards'])
+      && Object.values(map_stats).every(metric => observed(metric, maps))))
+    && validCovens(wire, maps);
+}
 export { validCovens };

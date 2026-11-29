@@ -147,7 +147,7 @@ function ShareAtlasGate({ opened, onClose, initialTags }: Props) {
   return <>
     {prompt && <Modal opened onClose={close} title="Review Atlas tree before sharing" size="sm">
       <Stack gap="sm">
-        {differences.length ? differences.map(row => <Text key={row.id} size="sm">
+        {differences.length ? differences.map(row => <Text key={row.id} size="sm" title={row.conflictHint}>
           {row.name} is saved as <strong>{row.saved}</strong>. Your tree selects <strong>{row.value}</strong>.
         </Text>) : <><Text size="sm">This tree has no matching, complete Atlas read for this league. Sync now to include its allocated choice nodes and any answers recorded for this tree.</Text>
         <Text size="sm">Share as recorded keeps the current tree link and omits Atlas choices. Your saved run keeps its recorded values.</Text></>}
@@ -511,6 +511,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
     try { return { fields: opened ? buildCovensShare(settings, maps, reviewedAtlas) : null, error: null }; }
     catch (error) { return { fields: null, error: error instanceof Error ? error.message : 'Cannot encode Covens setup.' }; }
   }, [opened, settings, maps, reviewedAtlas]);
+  const sharedAtlas = structured.fields?.atlas;
+  const missingChoices = sharedAtlas?.choices.filter(choice => choice.option === null)
+    .map(choice => activeManifest.atlasTrees?.[sharedAtlas.version]?.choices?.[choice.node]?.name ?? String(choice.node)) ?? [];
   const parsedDiscordExport = useMemo(() => {
     const parsed = discordExport && parseDiscordExport(discordExport);
     return parsed && structured.fields ? { ...parsed, covens: structured.fields } : parsed || null;
@@ -582,17 +585,6 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   const submissionLimit = budget.fitsDirectWire
     ? DISCORD_MSG_LIMIT
     : DISCORD_SHARE_COMMAND_MAX;
-  const budgetNearLimit = budget.wireLength >= submissionLimit * 0.9
-    || budget.postedCardLength >= DISCORD_MSG_LIMIT * 0.9
-    || budget.pooledPlainCardLength >= DISCORD_MSG_LIMIT * 0.9;
-  const showBudgetDetails = Boolean(
-    discordWireError
-    || !budget.fitsWire
-    || !budget.fitsPlain
-    || !budget.fitsDirectWire
-    || budget.decorationMode !== 'full'
-    || budgetNearLimit,
-  );
   const postedCardPreview = postedDetails?.preview ?? compactPostedCardPreview(
     visibleExport,
     parsedDiscordExport?.lootSummary ?? null,
@@ -684,11 +676,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
 
   return (
     <Modal opened={opened} onClose={manageNames ? () => setManageNames(false) : onClose}
-      title={manageNames ? 'Public names' : 'Share My Session'} size={440} yOffset={16}
+      title={manageNames ? 'Public names' : 'Share My Session'} size={500} yOffset={8}
       classNames={{ content: 'share-dialog' }}
       styles={{
-        content: { display: 'flex', flexDirection: 'column', height: contentSizedDialog ? 'auto' : 'min(820px, calc(100dvh - 32px))',
-          maxHeight: 'calc(100dvh - 32px)', overflow: 'hidden',
+        content: { display: 'flex', flexDirection: 'column', height: contentSizedDialog ? 'auto' : 'min(980px, calc(100dvh - 16px))',
+          maxHeight: 'calc(100dvh - 16px)', overflow: 'hidden',
           '--share-input-bg': COLOR.bgInset, '--share-input-text': COLOR.textSoft,
           '--share-input-border': COLOR.borderSoft, '--share-option-hover': COLOR.bgHover } as CSSProperties,
         header: { flexShrink: 0 },
@@ -854,6 +846,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
             <Text size="xs">No maps parsed yet — parse some maps in Map Log first for complete stats.</Text>
           </Alert>
         )}
+        {!sharePosted && missingChoices.length > 0 && <Alert color="orange" variant="light" p="xs" title="Atlas setup">
+          <Text size="xs">No selection recorded for {missingChoices.join(', ')}. You can still share this setup.</Text>
+        </Alert>}
         {impossibleAtlasPoints && (
           <Alert color="red" variant="light" p="xs">
             <Text size="xs">
@@ -994,27 +989,10 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
           )}
         </Stack>
         </div>
-        <Divider label="Posted card preview" labelPosition="left" />
-        {authorReview && !sharePosted && showBudgetDetails && <Text size="xs" c="dimmed">Posted Discord card · {budget.postedCardLength}/{DISCORD_MSG_LIMIT} characters</Text>}
-        {!authorReview && !sharePosted && (discordWireResult.pending || showBudgetDetails || discordWireError || !budget.fitsWire || !budget.fitsPlain) && <Text size="xs" c={discordWireError || !budget.fitsWire || !budget.fitsPlain ? 'red' : showBudgetDetails ? 'orange' : 'dimmed'} style={{ fontSize: FONT.small }}>
-          {discordWireResult.pending
-            ? 'Preparing compact submission...'
-            : showBudgetDetails
-              ? `Submission: ${budget.wireLength}/${submissionLimit} ${budget.fitsDirectWire ? 'message' : 'slash command'} | posted Discord card: ${budget.postedCardLength}/${DISCORD_MSG_LIMIT} ${budget.decorationMode === 'full' ? 'with app emotes' : budget.decorationMode === 'mixed' ? 'with mixed emotes' : 'with Unicode'} | future pooled card: ${budget.pooledPlainCardLength}/${DISCORD_MSG_LIMIT} — `
-              : ''}
-          {!discordWireResult.pending && (discordWireError
-            ? 'compact submission unavailable.'
-            : !budget.fitsWire
-            ? 'compact submission is too large even for /wledger-share; trim notes.'
-            : !budget.fitsPlain
-            ? 'posted card is too large; trim notes.'
-            : !budget.fitsDirectWire
-              ? 'copy it into the payload field of /wledger-share.'
-              : budget.decorationMode === 'full'
-                ? showBudgetDetails
-                  ? 'fits directly with app emotes.'
-                  : ''
-                : 'fits directly; only the emotes needed to stay under Discord\'s limit fall back.')}
+        <Divider label="Bot card preview" labelPosition="left" />
+        {!sharePosted && !previewWithheld && <Text size="xs" c={budget.fitsPlain ? 'dimmed' : 'red'}>
+          {budget.pooledPlainCardLength.toLocaleString('en-US')} of 2,000 Discord card characters, including space for the heading.
+          {!budget.fitsPlain && ' · Shorten your notes to share.'}
         </Text>}
         {!sharePosted && discordWireError && !previewWithheld && (
           <Alert color="red" variant="light" p="xs">
@@ -1082,6 +1060,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
           raw={discordExport} blocked={draftLoading || !!draftError || previewWithheld || !budget.fitsPlain}
           fieldContainer={authorFieldContainer}
           onManage={(initialAction) => { setManageNamesAction(initialAction); setManageNames(true); }} />}
+        {authorReview === false && <Text size="xs" c="dimmed" ta="center">Code to paste
+          {discordWire && ` · ${discordWire.length}/${submissionLimit} characters`}
+          {discordWireResult.pending && ' · Preparing…'}
+          {discordWire && !budget.fitsDirectWire && (budget.fitsWire ? ' · Use /wledger-share.' : ' · Shorten your notes to share.')}
+        </Text>}
         {authorReview === false && <CopyButton value={discordWire} timeout={2000}>
           {({ copied, copy }) => (
             <Button leftSection={copied ? <IconCheck size={14} /> : <IconBrandDiscord size={14} />} onClick={copy}

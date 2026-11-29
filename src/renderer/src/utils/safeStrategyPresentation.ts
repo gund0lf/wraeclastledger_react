@@ -11,6 +11,28 @@ export function recordedQuantityPrice(quantity: number | null | undefined, price
   return `${count} · ${price == null ? 'Unit price unrecorded' : `${safeNumber(price, 'c')} each`}`
 }
 export const ANONYMOUS_AUTHOR_TOOLTIP = 'No public author name displayed'
+
+export function runDeliriumLines(run: Pick<SafeRun, 'covens' | 'observed_delirium'>): string[] {
+  const data = run.covens?.delirium
+  const countLabel = (n: number) => `${n} ${n === 1 ? 'map' : 'maps'}`
+  const levelLabel = (n: number) => data?.resolution === 'bands' && n > 0 ? `${n - 9}–${n}%` : `${n}%`
+  const rewardLabel = (name: string) => name.replace(/\b\w/g, c => c.toUpperCase())
+  const remaining = new Map(data?.levels ?? run.observed_delirium?.levels.map(l => [l.percentage, l.count] as const))
+  const lines: string[] = []
+  for (const [level, reward, count] of data?.pairs ?? []) {
+    lines.push(`${levelLabel(level)} · ${rewardLabel(reward)} · ${countLabel(count)}`)
+    remaining.set(level, remaining.get(level)! - count)
+  }
+  for (const [level, count] of remaining) {
+    const missingReward = data?.pairs?.length ? ' · reward not recorded' : ''
+    if (count > 0) lines.push(`${levelLabel(level)}${missingReward} · ${countLabel(count)}`)
+  }
+  if (!data?.pairs?.length) {
+    const rewards = data?.rewards ?? run.observed_delirium?.rewards.map(r => [r.name, r.count] as const) ?? []
+    for (const [reward, count] of rewards) lines.push(`${rewardLabel(reward)} · ${countLabel(count)}`)
+  }
+  return lines
+}
 export const hasPublicAuthorName = (attribution: SafeRow['attribution']): boolean =>
   attribution?.status === 'active' && attribution.display_name !== null
 

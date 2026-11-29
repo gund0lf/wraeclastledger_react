@@ -1,4 +1,5 @@
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
+import { deliOrbItemName } from './itemIcons';
 /**
  * discordExport.ts - pure builder for the WraeclastLedger Discord export string (WP1).
  *
@@ -194,9 +195,10 @@ type DiscordExportPresentation = Omit<DiscordImport, 'slamRegex' | 'operation' |
   | 'observedModSampleSize' | 'lootSummaryInvalid'> & { chiselConfigured?: boolean };
 
 const cardLabels = {
-  items: Object.fromEntries([...(BUNDLED_MANIFEST.threads ?? []), ...(BUNDLED_MANIFEST.embers ?? []),
-    ...BUNDLED_MANIFEST.deliriumOrbs].map(item => [item.id, item.name])),
-  choices: BUNDLED_MANIFEST.atlasTrees?.['3.30.0-atlas']?.choices ?? {},
+  items: Object.fromEntries([
+    ...[...(BUNDLED_MANIFEST.threads ?? []), ...(BUNDLED_MANIFEST.embers ?? [])].map(item => [item.id, item.name]),
+    ...BUNDLED_MANIFEST.deliriumOrbs.map(item => [item.id, deliOrbItemName(item.name) ?? item.name]),
+  ]),
 };
 
 /** Use the same structured rows and display limits as the Discord bot. */

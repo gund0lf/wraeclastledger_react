@@ -9,7 +9,7 @@ import { shareCopyPresentation, shareStatusText, type DurableShareView } from '.
 import { invalidateAuthorEpoch } from '../../../shared/authorRecognition'
 import { normalizePublicAuthorName, PUBLIC_NAME_RETENTION_NOTICE, SHARE_STATUS_RETENTION_NOTICE } from '../../../shared/authorNames'
 import { DISCORD_MSG_LIMIT } from '../utils/exportBudget'
-import { discordPasteTarget } from '../utils/discordShareWire'
+import { discordPasteTarget, DISCORD_SHARE_COMMAND_MAX } from '../utils/discordShareWire'
 import { COLOR, FONT } from '../utils/uiTokens'
 import { useSessionStore } from '../store/useSessionStore'
 import { AuthorConfirmationPanel } from './AuthorConfirmationPanel'
@@ -349,8 +349,9 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         <ShareStatusHeading icon={<IconCopy size={19} />}>Copied</ShareStatusHeading>
         <Text size="xs" c="dimmed" maw={300}>{currentWire ? pasteTarget === 'command' ? 'Paste the code into the payload field of /wledger-share.' : 'Paste it in the sharing channel.' : 'Copy again to check where to paste this share.'}<br />You can close this window; the app keeps checking.</Text>
       </Stack> : null}
+    {showCopy && !currentWire && <Text size="xs" c="dimmed" ta="center">Code to paste · Created when you copy</Text>}
     {showCopy && currentWire && <Text size="xs" c="dimmed" ta="center">
-      {currentWire.token.length}/{DISCORD_MSG_LIMIT} characters · {pasteTarget === 'too-long' ? 'Shorten your notes to share.' :
+      Code to paste · {currentWire.token.length}/{pasteTarget === 'channel' ? DISCORD_MSG_LIMIT : DISCORD_SHARE_COMMAND_MAX} characters · {pasteTarget === 'too-long' ? 'Shorten your notes to share.' :
         pasteTarget === 'command' ? 'Use /wledger-share.' : 'Fits in the sharing channel.'}
     </Text>}
     {showCopy && <Button size="sm" variant={changed ? 'filled' : copy.pasteHint ? 'default' : 'filled'}

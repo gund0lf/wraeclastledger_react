@@ -255,15 +255,18 @@ export function computeCompactShareBudget(
   const visibleNoNotes = presentAuthoredTotals(visibleCardExport(exportTextNoNotes));
   const caption = lootCaption(summary);
   const currentBody = caption.length + visible.length;
-  const plainCardLength = CURRENT_CARD_HEADER_ALLOWANCE + currentBody;
-  const decoratedCardLength = CURRENT_CARD_HEADER_ALLOWANCE + caption.length + projectDecoratedLength(visible);
+  const sessionLabelLength = /^\*\*Atlas Drops:\*\*/m.test(visible) ? ' · 100 sessions'.length : 0;
+  const currentHeader = CURRENT_CARD_HEADER_ALLOWANCE + sessionLabelLength;
+  const reservedHeader = Math.max(currentHeader, POOLED_CARD_HEADER_ALLOWANCE);
+  const plainCardLength = currentHeader + currentBody;
+  const decoratedCardLength = currentHeader + caption.length + projectDecoratedLength(visible);
   const bestDecoration = projectBestDecoratedLength(
     visible,
-    DISCORD_MSG_LIMIT - CURRENT_CARD_HEADER_ALLOWANCE - caption.length,
+    DISCORD_MSG_LIMIT - currentHeader - caption.length,
   );
-  const pooledPlainCardLength = CARD_HEADER_ALLOWANCE + currentBody;
+  const pooledPlainCardLength = reservedHeader + currentBody;
   const budgetForNotes = DISCORD_MSG_LIMIT
-    - CARD_HEADER_ALLOWANCE
+    - reservedHeader
     - caption.length
     - visibleNoNotes.length
     - NOTES_LINE_OVERHEAD;
@@ -273,7 +276,7 @@ export function computeCompactShareBudget(
     fitsDirectWire: wireText.length <= DISCORD_MSG_LIMIT,
     plainCardLength,
     decoratedCardLength,
-    postedCardLength: CURRENT_CARD_HEADER_ALLOWANCE + caption.length + bestDecoration.length,
+    postedCardLength: currentHeader + caption.length + bestDecoration.length,
     decorationMode: bestDecoration.mode,
     pooledPlainCardLength,
     fitsPlain: pooledPlainCardLength <= DISCORD_MSG_LIMIT,

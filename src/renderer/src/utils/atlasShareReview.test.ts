@@ -5,7 +5,7 @@ import { parseMapClipboard } from './mapParser';
 import type { AtlasStatsReadResult } from '../../../shared/atlasStats';
 import { buildAtlasStatsSyncPatch } from './atlasStatsSync';
 import { buildCovensShare } from './covensShare';
-import { needsAtlasShareReview, reviewAtlasForShare } from './atlasShareReview';
+import { atlasChoiceRows, needsAtlasShareReview, reviewAtlasForShare } from './atlasShareReview';
 
 const tree = 'https://pathofpathing.com/?v=3.30.0-atlas#AAAABgAAAwIAYfNxdXF1AAA=';
 const oldTree = tree.replace('AwIA', 'AgIA');
@@ -16,6 +16,16 @@ const stale = {
   atlasChoiceAnswers: { sourceUrl: oldTree, leagueName: 'Covens', effects: { '36870': '1' } },
 };
 const allocation = { groups: [], allocatedNodeIds: [36870], error: null };
+it('flags allocated choices and identifies both sides of a conflict', () => {
+  const url = 'https://atlas.wraeclastledger.com/?v=3.30.0-atlas&choices=712-17864#AAAABgAAAwIAAshxdXF1AAA=';
+  const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', atlasTreeUrl: url,
+    ...buildAtlasStatsSyncPatch([], url, 'Covens', undefined, [712,36870], undefined, { '712': '17864' }) };
+  expect(atlasChoiceRows(settings).map(r => [r.id, r.missing, r.differs])).toEqual([['712', false, false], ['36870', true, false]]);
+  const [conflict] = atlasChoiceRows({ ...settings, atlasChoiceAnswers: { sourceUrl: url, leagueName: 'Covens', effects: { '712': '50999' } } });
+  expect(conflict.differs).toBe(true);
+  expect(conflict.saved).not.toBe(conflict.value);
+  expect(conflict.conflictHint?.split('\n')).toEqual([conflict.name, `Saved: ${conflict.saved}`, `Tree: ${conflict.value}`]);
+});
 afterEach(() => vi.unstubAllGlobals());
 
 it('reviews a changed, never-read or incomplete Covens tree, and skips a current tree or absent link', () => {

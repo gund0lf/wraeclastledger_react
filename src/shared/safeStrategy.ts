@@ -1,4 +1,4 @@
-import { validCovens, type CovensWire } from './covensWireValidator.mjs'
+import { validRunCovens, type CovensWire } from './covensWireValidator.mjs'
 import { AUTHOR_UUID } from './authorHandoff'
 import { normalizePublicAuthorName } from './authorNames'
 import { isStrategySetupCode, type StrategySetupCode } from './strategySetupCode'
@@ -107,7 +107,7 @@ export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { c
   const { covens, ...fields } = data
   const run = runFields(fields)
   if (covens === null) return { ...run, covens: null }
-  if (run.observed.map_count === null || !validCovens(covens, run.observed.map_count)) return bad()
+  if (run.observed.map_count === null || !validRunCovens(covens, run.observed.map_count)) return bad()
   return { ...run, covens }
 }
 export const parseSafeDetail = scoped(shape({ ...common, notes: nullable(string(16000)), setup, observed,

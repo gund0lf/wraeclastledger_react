@@ -77,17 +77,19 @@ it.each([[1839, 'channel'], [2000, 'channel'], [2001, 'command'], [6000, 'comman
   'routes a prepared token of %i characters to %s', (length, expected) => {
     expect(discordPasteTarget('a'.repeat(Number(length)))).toBe(expected);
   });
-it('budgets the observed distribution and the actual Atlas choice labels on a Covens card', () => {
+it('previews the observed distribution and omits Atlas choices and unobserved Thread drops on a Covens card', () => {
   const raw = build();
   const parsed = parseDiscordExport(raw)!;
   const card = postedCardExport(raw, { ...parsed, covens: {
-    version: 1, threads: null, ember: null, orbs: null, encounters: null,
+    version: 1, threads: null, ember: null, orbs: [{ id: 'deli-armoursmith', used: 1, price_each: { unit: 'chaos', amount: 7 } }], encounters: null,
     atlas_drops: { sum: 260, count: 5 }, more_threads: null,
     atlas: { version: '3.30.0-atlas', choices: [{ node: 712, option: 50999 }] },
     delirium: { resolution: 'exact', levels: Array.from({ length: 30 }, (_, i) => [5 + i, 1]), rewards: [['armour', 30]] },
   } });
   expect(card).toContain('52% (5 maps)');
-  expect(card).toContain('**Atlas choices:** Outside Entities');
+  expect(card).not.toContain('**Atlas choices:**');
+  expect(card).not.toContain('**More Threads:**');
+  expect(card).toContain("1 × Armoursmith's Delirium Orb @ 7c");
   expect(card).toContain('30 maps at 5–34% (distribution in Ledger)');
   expect(card).not.toContain('Avg Quant');
   expect(postedCardExport(raw, parsed)).toBe(raw);

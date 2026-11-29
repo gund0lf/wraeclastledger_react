@@ -14,6 +14,11 @@ import {
 } from './exportBudget';
 
 describe('exportBudget', () => {
+  it('reserves the bot session count in the Covens card heading', () => {
+    const raw = '**Atlas Drops:** 72% (6 maps)';
+    const budget = computeCompactShareBudget('', raw, raw, 0, null);
+    expect(budget.plainCardLength).toBe(raw.length + CURRENT_CARD_HEADER_ALLOWANCE + ' · 100 sessions'.length);
+  });
   it('omits the unsupported chisel glyph in the desktop preview without changing the export', () => {
     const raw = `${EXPORT_EMOJI.chisel.uni} **Chisel:** None\n${EXPORT_EMOJI.maps.uni} **Maps:** 12`
     expect(compactPostedCardPreview(raw, null)).toBe(`**Chisel:** None\n${EXPORT_EMOJI.maps.uni} **Maps:** 12`)

@@ -34,3 +34,5 @@ export function exactIntegerThresholdPattern(floor: number): string {
   }
   return `${range(f)}|[1-9].|\\d..`;
 }
+
+export const ATLAS_DROPS_ANCHOR = 'as d';

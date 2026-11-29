@@ -13,7 +13,7 @@ import { DEFAULT_SETTINGS } from '../store/useSessionStore'
 import { buildDiscordSharePayload, decodeDiscordSharePayload } from './discordShareWire'
 import { parseDiscordExport } from './parseDiscordExport'
 import { buildAuthorSubmission } from '../../../shared/authorSubmission'
-import { pooledAtlasDrops, safeNumber, safePooledCostComponents, safeCostEvidenceMessage } from './safeStrategyPresentation'
+import { pooledAtlasDrops, runDeliriumLines, safeNumber, safePooledCostComponents, safeCostEvidenceMessage } from './safeStrategyPresentation'
 const prefs = { ...emptyAuthorPreferences(), registrations: [{ registrationId: fixture.row.id, name: 'Fixture Author', confirmed: true, epoch: fixture.snapshot }] }
 const page = () => ({ schema_version: 2, scope: 'current', snapshot_key: null, read_version: fixture.row.read_version,
   total: 1, limit: 20, sort: 'activity', order: 'desc', strategies: [structuredClone(fixture.row)], next_cursor: null })
@@ -27,6 +27,19 @@ const attributionReaders = (attribution: unknown) => [
   () => parseSafeDetail({ ...fixture.frozen, attribution }).attribution
 ]
 describe('shared safe strategy reader contract', () => {
+  it('reads paired, partial, banded and legacy Delirium from each run independently', () => {
+    const read = (delirium: unknown, extra = {}) => parseSafeRun({ ...fixture.run, observed: { ...fixture.run.observed, map_count: 3 },
+      covens: { version: 1, threads: null, ember: null, atlas: null, orbs: null, encounters: null,
+        atlas_drops: null, more_threads: null, delirium, ...extra } })
+    const levels = [[80, 3]], rewards = [['armour', 2]], pairs = [[80, 'armour', 2]]
+    const metrics = { rarity: null, pack: null, currency: null, more_maps: null, div_cards: null }
+    expect(runDeliriumLines(read({ resolution: 'exact', levels, rewards, pairs }, { completion_objectives: 0, map_stats: metrics })))
+      .toEqual(['80% · Armour · 2 maps', '80% · reward not recorded · 1 map'])
+    expect(runDeliriumLines(read({ resolution: 'bands', levels, rewards }))).toEqual(['71–80% · 3 maps', 'Armour · 2 maps'])
+    expect(runDeliriumLines({ observed_delirium: { sample_size: 1, levels: [{ percentage: 20, count: 1 }], rewards: [] } })).toEqual(['20% · 1 map'])
+    expect(runDeliriumLines({ observed_delirium: null })).toEqual([])
+    expect(() => read({ resolution: 'exact', levels, rewards, pairs }, { map_stats: { ...metrics, rarity: { count: 4, sum: 1 } } })).toThrow()
+  })
   it.each([6, 7, 11, 12])('checks %i distinct Delirium levels in strategy and run responses', count => {
     const summary = { sample_size: count, rewards: [], levels: Array.from({ length: count },
       (_, i) => ({ percentage: 32 + i, count: 1 })) };

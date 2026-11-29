@@ -7,6 +7,5 @@ export function covensExportLines(
   totalOrbCost: number | null,
   labels: {
     items: Record<string, string>
-    choices: Record<string, { name: string; options: { id: string; text: string }[] }>
   }
 ): string[]
