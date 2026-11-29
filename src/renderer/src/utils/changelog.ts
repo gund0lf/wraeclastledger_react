@@ -15,6 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: 'Unreleased',
     changes: [
       'Reopening an equivalent Atlas tree link keeps its synced bonuses and Thread savings. Changed trees show one Dashboard warning.',
+      'The Regex panel has a Clear all button that removes every selected modifier at once.',
     ],
   },
   {

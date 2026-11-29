@@ -246,13 +246,13 @@ const FullscreenBrickModList = ({
 
 export const FromSessionTab = () => {
   const { settings, updateSetting,
-    setDefaultPreset,
+    setDefaultPreset, clearModifierSelections,
     exclusionPresets, saveExclusionPreset, updateExclusionPreset,
     loadExclusionPreset, setExclusionPresetDefault, deleteExclusionPreset,
     maps, loadedStrategyInfo,
   } = useSessionKeys(
     'settings', 'updateSetting',
-    'setDefaultPreset',
+    'setDefaultPreset', 'clearModifierSelections',
     'exclusionPresets', 'saveExclusionPreset', 'updateExclusionPreset',
     'loadExclusionPreset', 'setExclusionPresetDefault', 'deleteExclusionPreset',
     'maps', 'loadedStrategyInfo',
@@ -1030,7 +1030,7 @@ export const FromSessionTab = () => {
                   ))}
                 </Group>
               )}
-              {includedCatalogueMods.length > 0 && (
+              {(exclusions.length > 0 || inclusions.length > 0) && (
                 <Group className="regex-inclusion-chips" gap={4} wrap="wrap">
                   {includedCatalogueMods.map((mod) => (
                     <Tooltip key={mod.id}
@@ -1049,6 +1049,9 @@ export const FromSessionTab = () => {
                       </Badge>
                     </Tooltip>
                   ))}
+                  <Button type="button" size="compact-xs" variant="default" onClick={clearModifierSelections}>
+                    Clear all
+                  </Button>
                 </Group>
               )}
               <Text component="div" className="regex-exclusions-exact" size="xs" c="dimmed"

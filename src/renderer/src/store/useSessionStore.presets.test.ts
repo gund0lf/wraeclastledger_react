@@ -133,6 +133,19 @@ describe('named exclusion presets', () => {
 describe('default exclusion preset', () => {
   beforeEach(resetStore);
 
+  it('clears both active modifier lists while preserving other settings and saved presets', () => {
+    setExclusions(['brick:extra_fire_damage', 'custom']);
+    setInclusions(['brick:uber_rare_monsters_fracture_on_death']);
+    state().saveExclusionPreset('Mapping');
+    state().setDefaultPreset();
+    const before = state();
+    state().clearModifierSelections();
+    expect(state().settings).toEqual({ ...before.settings, regexExclusions: [], regexInclusions: [] });
+    expect(state().defaultExclusionPreset).toBe(before.defaultExclusionPreset);
+    expect(state().defaultInclusionPreset).toBe(before.defaultInclusionPreset);
+    expect(state().exclusionPresets).toBe(before.exclusionPresets);
+  });
+
   it('applies the default preset to a new session before any maps exist', () => {
     setExclusions(['deto', 'burn']);
     setInclusions(['brick:increased_magic_monsters']);

@@ -439,6 +439,7 @@ export interface SessionState {
   assignMissingSessionLeague: (league: string) => void;
   setDefaultPreset: () => void; // saves current modifier selections as persistent defaults
   clearDefaultPreset: () => void;
+  clearModifierSelections: () => void;
   saveExclusionPreset: (name: string, literalRegex?: string) => void;
   updateExclusionPreset: (id: string, name: string, literalRegex?: string) => void;
   loadExclusionPreset: (id: string) => void;
@@ -1165,6 +1166,9 @@ export const useSessionStore = create<SessionStoreState>()(
           defaultInclusionPreset: sanitizeBrickInclusionEntries(s.settings.regexInclusions),
         })),
       clearDefaultPreset: () => set({ defaultExclusionPreset: [], defaultInclusionPreset: [] }),
+      clearModifierSelections: () => set(s => ({
+        settings: { ...s.settings, regexExclusions: [], regexInclusions: [] },
+      })),
       saveExclusionPreset: (name, literalRegex) => {
         const literal = literalRegex?.trim();
         const p: ExclusionPreset = {

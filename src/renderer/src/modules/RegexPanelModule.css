@@ -95,6 +95,7 @@
 }
 
 .regex-inclusion-chips {
+  grid-column: 2;
   min-width: 0;
   justify-self: end;
   justify-content: flex-end;
