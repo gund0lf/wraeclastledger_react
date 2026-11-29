@@ -16,6 +16,7 @@ export const SETUP_SCHEMA_VERSION = 1 as const;
 export const SETUP_SCHEMA_VERSION_V2 = 2 as const;
 
 import { covensSetupIdentity, reusableCovens } from '../../../shared/covensImport';
+import { observedMean } from './covensObservations';
 import type { CovensWire } from '../../../shared/covensWireValidator.mjs';
 export interface EvidenceSetupSnapshotV1 {
   covens?: ReturnType<typeof covensSetupIdentity>;
@@ -65,9 +66,9 @@ export interface EvidenceAuthoredRollupV1 {
   covens?: CovensWire;
   mapCount: number;
   avgQuant: number | null;
-  avgRarity: number;
-  avgPack: number;
-  avgCurrency: number;
+  avgRarity: number | null;
+  avgPack: number | null;
+  avgCurrency: number | null;
   observedModAverage: number | null;
   observedModSampleSize: number | null;
   multiplier: number;
@@ -234,13 +235,14 @@ export function setupSnapshotFromDiscordImport(parsed: DiscordImport): EvidenceS
 }
 
 export function authoredRollupFromDiscordImport(parsed: DiscordImport): EvidenceAuthoredRollupV1 {
+  const stats = parsed.covens?.map_stats;
   return {
     ...(parsed.covens ? { covens: parsed.covens } : {}),
     mapCount: parsed.mapCount,
     avgQuant: parsed.covens ? null : parsed.avgQuant,
-    avgRarity: parsed.avgRarity,
-    avgPack: parsed.avgPack,
-    avgCurrency: parsed.avgCurr,
+    avgRarity: stats ? observedMean(stats.rarity) : parsed.avgRarity,
+    avgPack: stats ? observedMean(stats.pack) : parsed.avgPack,
+    avgCurrency: stats ? observedMean(stats.currency) : parsed.avgCurr,
     observedModAverage: parsed.observedModAverage,
     observedModSampleSize: parsed.observedModSampleSize,
     multiplier: parsed.multiplier,

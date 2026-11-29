@@ -1,5 +1,6 @@
 import type { MapData, SessionSettings } from '../types';
-import { getManifest } from './gameData';
+import { summarizeCovensRewards } from './covensObservations';
+import { getAtlasCompletionBonus, getManifest } from './gameData';
 import { recordedAtlasChoices } from './atlasShareReview';
 import { deviceInvestment } from './profit';
 import { summarizeConfirmedEncounters } from './runStatistics';
@@ -7,11 +8,6 @@ import { summarizeObservedDelirium } from './deliriumMetadata';
 import { validCovens, type CovensWire } from '../../../shared/covensWireValidator.mjs';
 
 const price = (amount: number | null) => amount === null ? null : { unit: 'chaos' as const, amount };
-
-function observed(maps: readonly MapData[], key: 'atlasDrops' | 'moreThreads') {
-  const values = maps.flatMap(map => map[key] == null ? [] : [map[key]!]);
-  return values.length ? { sum: values.reduce((a,b) => a+b, 0), count: values.length } : null;
-}
 
 export function buildCovensShare(settings: SessionSettings, maps: readonly MapData[], reviewedAtlas?: CovensWire['atlas']): CovensWire | null {
   const manifest = getManifest();
@@ -45,7 +41,8 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
   }
   const { readable, counts } = summarizeConfirmedEncounters(maps);
   const data: CovensWire = {
-    version: 1, atlas_drops: observed(maps, 'atlasDrops'), more_threads: observed(maps, 'moreThreads'),
+    version: 1, ...summarizeCovensRewards(maps),
+    ...(settings.atlasBonus ? { completion_objectives: getAtlasCompletionBonus().objectives } : {}),
     threads: settings.threadSlots?.flatMap((slot, i) => slot?.name ? [{
       slot: i+1, id: findId(manifest.threads, slot.name), paid: slot.count, granted: device.oneType && i === 0 ? device.atlasGrant : slot.granted ?? 0,
       paused: Boolean(slot.paused || (device.oneType && i > 0)), price_each: price(slot.price || null),

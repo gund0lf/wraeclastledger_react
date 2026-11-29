@@ -170,9 +170,9 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
     const observedDelirium = parseObservedDeliriumLine(text, mapCount);
     if (hasObservedDeliriumLine && !observedDelirium) return null;
     const avgQuant    = num([/Avg Quant:\s*(\d+)%/]);
-    const avgRarity   = num([/Avg Rarity:\s*(\d+)%/]);
-    const avgPack     = num([/Avg Pack:\s*(\d+)%/]);
-    const avgCurr     = num([/Avg Currency:\s*(\d+)%/]);
+    const avgRarity   = num([/Avg Rarity:\s*(\d+(?:\.\d+)?)%/]);
+    const avgPack     = num([/Avg Pack:\s*(\d+(?:\.\d+)?)%/]);
+    const avgCurr     = num([/Avg Currency:\s*(\d+(?:\.\d+)?)%/]);
     const divPrice    = num([/Divine Price:\s*([\d.]+)c/]);
     const approximateTotals = { totalInvest: false, netProfit: false };
     const authoredTotal = (label: string): number => {

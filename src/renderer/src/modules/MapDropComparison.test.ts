@@ -42,6 +42,20 @@ it('shows historical Quantity alongside the five Covens base and projected tiles
   expect(text).toContain('More Threads (copied)35.0%');
 });
 
+it('renders the same observed bases as a Covens share with seven readable maps and an unreadable copy', () => {
+  const readable = Array.from({ length: 7 }, (_, i) => ({ ...modern, explicitModCount: 6,
+    rarity: i ? 100 : 101, packSize: i ? 60 : 57, moreCurrency: i ? 0 : 64, moreDivCards: i ? 0 : 40 }));
+  for (const maps of [readable, [...readable, base]]) {
+    useSessionStore.setState({ settings: session.settings, maps });
+    const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
+      .replace(/<[^>]+>/g, '');
+    expect(text).toContain('Rarity (copied)100.1%');
+    expect(text).toContain('Pack Size (copied)59.6%');
+    expect(text).toContain('Currency9.1%');
+    expect(text).toContain('5.7%');
+  }
+});
+
 it('keeps the historical Dashboard multiplier and labels for a prior league', () => {
   useSessionStore.setState({
     settings: { ...session.settings, leagueName: 'Allflame', smallNodesAllocated: 5 },

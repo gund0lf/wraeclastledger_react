@@ -3,6 +3,7 @@ import type { MapData, SessionSettings } from '../types';
 import { chiselForLeague, QUALITY_STAT_EFFECTS } from './constants';
 import { computeMultiplier } from './profit';
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
+import { copiedReward, isHistoricalRewardMap } from './covensObservations';
 import { currentChoiceEffects, allocatedChoiceNodes } from './atlasChoices';
 
 export const covensRewardKeys = ['atlasDrops', 'rarity', 'packSize', 'moreMaps', 'moreThreads'] as const;
@@ -73,30 +74,12 @@ function itemFlat(map: MapData, key: Key, league: string) {
   return implicit + Math.floor(map.quality * (bonus === undefined ? quality.multiplier : bonus / 20));
 }
 
-const printedZero = {
-  rarity: /^Item Rarity:\s*\+0%/m,
-  packSize: /^Monster Pack Size:\s*\+0%/m,
-  moreMaps: /^More Maps:\s*\+0%/m,
-};
-
-function printed(map: MapData, key: Key) {
-  // The parser defaults these three counters to zero. On an incomplete copy,
-  // evidence for a different stat cannot establish that this stat was zero.
-  if (key !== 'atlasDrops' && key !== 'moreThreads' && map[key] === 0 &&
-    (map.explicitModCount == null || map.isUnidentified) &&
-    !printedZero[key].test(map.rawText ?? '')) return undefined;
-  if (map[key] !== undefined) return map[key];
-  // A readable Covens item omits the More Threads line when the bonus is zero.
-  if (key === 'moreThreads' && map.atlasDrops !== undefined && map.explicitModCount != null && !map.isUnidentified) return 0;
-  return undefined;
-}
-
 function resolveRewardVariants(groups: CovensAffix[][], map: MapData, league: string, localPercent: number) {
   // Some top and uber rolls have identical text. Use the printed budgets to
   // eliminate impossible variants only when all explicit groups were read.
   if (groups.length !== map.explicitModCount || groups.some(group => !group.length) || !groups.some(group => group.length > 1)) return;
   for (const key of covensRewardKeys) {
-    const amount = printed(map, key);
+    const amount = copiedReward(map, key);
     if (amount === undefined) continue;
     const shares = groups.map(group => group.map(row => floorPercent(reward(row, key), localPercent)));
     const minima = shares.map(values => Math.min(...values));
@@ -124,8 +107,7 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
   const missingChoice = calc && allocatedChoiceNodes(settings.atlasTreeUrl ?? '', read?.choiceNodeIds)
     .some(node => node.name === 'Malignant Modifiers' && !node.options.some(option => choices.includes(option.text)));
   for (const map of maps) {
-    if (map.atlasDrops === undefined && map.moreThreads === undefined &&
-      (map.quantity > 0 || map.moreScarabs > 0 || /^Item Quantity:/m.test(map.rawText ?? ''))) continue;
+    if (isHistoricalRewardMap(map)) continue;
     const affixes = readAffixes(map.rawText ?? '');
     const groups = affixes.map(group => group.candidates);
     const reasons = new Map<string, Key[]>();
@@ -151,7 +133,7 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
         'Twist of Fate can reroll this map on entry.',
     ].filter((message): message is string => typeof message === 'string');
     for (const key of covensRewardKeys) {
-      const base = printed(map, key);
+      const base = copiedReward(map, key);
       if (base === undefined) {
         flag('The copied item has no recorded value.', key);
         continue;

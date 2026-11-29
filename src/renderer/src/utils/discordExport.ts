@@ -18,6 +18,7 @@ import { deliOrbItemName } from './itemIcons';
  */
 import { SessionSettings, LootItem, ManualLootItem } from '../types';
 import { compactCovensCard, covensExportLines } from '../../../shared/covensCard.mjs';
+import { summarizeCovensRewards, observedMean } from './covensObservations';
 import { generateRunRegex, mapDropAverages, trimmedMean } from './priceUtils';
 import { computeProfit, computeMultiplier, resolveFragmentCount } from './profit';
 import { EXPORT_EMOJI as E } from './discordEmoji';
@@ -137,11 +138,14 @@ export function buildDiscordExport(input: DiscordExportInput): string {
   const gemNetPL = (settings.advGemCount * settings.advGemSellPrice) - (settings.advGemCount * settings.advGemBuyPrice);
   const league   = settings.leagueName;
 
+  const threadDevice = BUNDLED_MANIFEST.leagueRules?.[league]?.threadSlots;
+  const rewards = threadDevice ? summarizeCovensRewards(maps) : undefined;
+  const stats = rewards?.map_stats;
   const drops = mapDropAverages(maps);
   const avgQuant = drops.quantity;
-  const avgPack    = trimmedMean(maps.map((m) => m.packSize));
-  const avgCurr    = trimmedMean(maps.map((m) => m.moreCurrency));
-  const avgRarity  = trimmedMean(maps.map((m) => m.rarity));
+  const avgPack    = stats ? observedMean(stats.pack) ?? 0 : trimmedMean(maps.map((m) => m.packSize));
+  const avgCurr    = stats ? observedMean(stats.currency) ?? 0 : trimmedMean(maps.map((m) => m.moreCurrency));
+  const avgRarity  = stats ? observedMean(stats.rarity) ?? 0 : trimmedMean(maps.map((m) => m.rarity));
   const avgScarabs = trimmedMean(maps.map((m) => m.moreScarabs));
 
   const allInPerMap = n > 0 ? profit.totalInvest / n : profit.perMapBase;
@@ -152,7 +156,6 @@ export function buildDiscordExport(input: DiscordExportInput): string {
   const gameDataPatchVersion = input.gameDataPatchVersion?.trim() ?? '';
   const hasGameDataProvenance = Number.isInteger(gameDataRevision)
     && gameDataRevision! > 0 && gameDataPatchVersion.length > 0;
-  const threadDevice = BUNDLED_MANIFEST.leagueRules?.[league]?.threadSlots;
   return formatDiscordExport({
     mapCount: n, mapType: settings.mapType, multiplier,
     avgQuant, avgRarity, avgPack, avgCurr, perMapCost: allInPerMap,
@@ -177,8 +180,8 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     gemInfo: settings.advGemCount > 0 ? { count: settings.advGemCount,
       buy: settings.advGemCount * settings.advGemBuyPrice,
       sell: settings.advGemCount * settings.advGemSellPrice, net: gemNetPL } : null,
-    runRegex: n > 0 ? generateRunRegex({ avgQuant: drops.atlasCount ? drops.atlas : avgQuant, avgPack, avgCurr, avgRarity, avgScarabs,
-      atlasDrops: drops.atlasCount > 0, avgThreads: drops.threads }, []) : '',
+    runRegex: n > 0 ? generateRunRegex({ avgQuant: rewards ? observedMean(rewards.atlas_drops) ?? 0 : drops.atlasCount ? drops.atlas : avgQuant, avgPack, avgCurr, avgRarity, avgScarabs,
+      atlasDrops: drops.atlasCount > 0, avgThreads: rewards ? observedMean(rewards.more_threads) ?? 0 : drops.threads }, []) : '',
     observedModAverage: usesObservedMods ? observedModAverage : null,
     updateStrategyId: input.updateStrategyId ?? null,
     evidenceTargetStrategyId: input.evidence?.targetStrategyId ?? null,
@@ -188,7 +191,7 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     evidenceRunEndedAt: input.evidence?.runEndedAt ?? null,
     setupFingerprint: input.evidence?.setupFingerprint ?? null,
     lootSummary,
-  });
+  }, undefined, stats);
 }
 
 type DiscordExportPresentation = Omit<DiscordImport, 'slamRegex' | 'operation' | 'operationError'
@@ -221,7 +224,12 @@ export function postedCardExport(raw: string, parsed: DiscordImport | null): str
 
 /** Render recorded values directly. No session, catalogue or profit calculation
  * belongs here: the same formatter also displays the exact accepted payload. */
-export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: string[]): string {
+export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: string[], stats = p.covens?.map_stats): string {
+  const percent = (key: 'rarity' | 'pack' | 'currency', legacy: number) => {
+    if (!stats) return legacy.toFixed(0) + '%';
+    const mean = observedMean(stats[key]);
+    return mean === null ? 'unknown' : compactPrice(mean) + '%';
+  };
   const n = p.mapCount;
   const chiselLine = p.chiselConfigured ?? (!!p.chisel && p.chisel !== 'None')
     ? E.chisel.uni + ' **Chisel:** ' + p.chisel + ' (' + p.chiselPrice + 'c)'
@@ -289,7 +297,7 @@ export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: s
       ? [`**Observed Mods:** ${p.observedModAverage.toFixed(1)} avg`]
       : []),
     chiselLine,
-    `${E.stats.uni} ${covensRows ? '' : `**Avg Quant:** ${p.avgQuant.toFixed(0)}% | `}**Avg Rarity:** ${p.avgRarity.toFixed(0)}% | **Avg Pack:** ${p.avgPack.toFixed(0)}% | **Avg Currency:** ${p.avgCurr.toFixed(0)}%`,
+    `${E.stats.uni} ${covensRows ? '' : `**Avg Quant:** ${p.avgQuant.toFixed(0)}% | `}**Avg Rarity:** ${percent('rarity', p.avgRarity)} | **Avg Pack:** ${percent('pack', p.avgPack)} | **Avg Currency:** ${percent('currency', p.avgCurr)}`,
     ...(covensRows ?? []),
     `${E.cost.uni} **Per Map Cost:** ${p.perMapCost.toFixed(1)}c | **Total Invest:** ${p.totalInvest.toFixed(1)}c`,
     `${E.returns.uni} **Total Return:** ${p.totalReturn.toFixed(1)}c | **Net Profit:** ${p.netProfit >= 0 ? '+' : ''}${p.netProfit.toFixed(1)}c`,

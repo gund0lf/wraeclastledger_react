@@ -8,6 +8,7 @@
  */
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { buildAuthorSubmission, type AuthorSubmissionMetadata } from '../../../shared/authorSubmission';
+import { observedMean } from './covensObservations';
 import { validCovens, type CovensWire } from '../../../shared/covensWireValidator.mjs';
 import { compatibleShareCore, readBookedShareCosts, validBookedCosts, type BookedShareCosts } from '../../../shared/covensShareCosts';
 import type { DiscordImport } from './parseDiscordExport';
@@ -176,6 +177,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
   if (covens && (parsed.league !== 'Covens' || parsed.gameDataPatchVersion !== '3.30'
     || !validCovens(covens,parsed.mapCount) || parsed.scarabs.length || parsed.deliOrbQty))
     throw new TypeError('Incompatible Covens share fields');
+  const stats = covens?.map_stats;
   return JSON.stringify([
     costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
     encodeOperation(parsed),
@@ -184,7 +186,10 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
       parsed.mapType === '8-mod' ? 8 : 6,
       parsed.multiplier,
       parsed.observedModSampleSize === parsed.mapCount ? parsed.observedModAverage : null,
-      parsed.avgQuant, parsed.avgRarity, parsed.avgPack, parsed.avgCurr,
+      parsed.avgQuant,
+      stats ? observedMean(stats.rarity) ?? 0 : parsed.avgRarity,
+      stats ? observedMean(stats.pack) ?? 0 : parsed.avgPack,
+      stats ? observedMean(stats.currency) ?? 0 : parsed.avgCurr,
     ],
     [parsed.perMapCost, costs?.totalInvest ?? parsed.totalInvest, parsed.totalReturn, parsed.netProfit, parsed.divPerMap, parsed.divPrice],
     [

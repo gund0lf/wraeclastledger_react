@@ -14,6 +14,10 @@ import { fileURLToPath } from 'node:url';
 import { SessionSettings, LootItem } from '../types';
 import { buildDiscordExport, formatDiscordExport, postedCardExport, ExportMapStats, type DiscordExportInput } from './discordExport';
 import { parseDiscordExport } from './parseDiscordExport';
+import { summarizeCovensRewards } from './covensObservations';
+import { buildCovensShare } from './covensShare';
+import { authoredRollupFromDiscordImport } from './evidenceIdentity';
+import type { MapData } from '../types';
 import { EXPORT_EMOJI } from './discordEmoji';
 import { buildDiscordSharePayload, decodeDiscordSharePayload, discordPasteTarget } from './discordShareWire';
 import { shareCopyPresentation, type ActiveDurableShareView } from '../../../shared/durableShare';
@@ -93,6 +97,36 @@ it('previews the observed distribution and omits Atlas choices and unobserved Th
   expect(card).toContain('30 maps at 5–34% (distribution in Ledger)');
   expect(card).not.toContain('Avg Quant');
   expect(postedCardExport(raw, parsed)).toBe(raw);
+});
+
+it('keeps exact Covens means in evidence and rounds only the displayed card', () => {
+  const session = settings({ leagueName: 'Covens', atlasBonus: true, scarabs: [], advDeliOrbType: '' });
+  const copies = Array.from({length: 7}, (_, i) => ({
+    rarity: i ? 100 : 101, packSize: i ? 60 : 57, moreCurrency: i ? 0 : 64,
+    atlasDrops: 84, explicitModCount: 6, quantity: 0, moreScarabs: 0,
+  })) as MapData[];
+  const fields = buildCovensShare(session, copies, null)!;
+  expect(fields.completion_objectives).toBe(100);
+  expect(buildCovensShare({...session, atlasBonus: false}, copies, null)).not.toHaveProperty('completion_objectives');
+  expect(fields.map_stats).toEqual({rarity:{sum:701,count:7},pack:{sum:417,count:7},currency:{sum:64,count:7},
+    more_maps:{sum:0,count:7},div_cards:{sum:0,count:7}});
+  expect(fields.more_threads).toEqual({ sum: 0, count: 7 });
+  const raw = buildDiscordExport({ maps: copies, settings: session, lootItems: [], baselineTotal: 0,
+    investmentNeutralization: 0, gameDataRevision: 7, gameDataPatchVersion: '3.30' });
+  const parsed = { ...parseDiscordExport(raw)!, covens: fields };
+  expect(parsed.avgCurr).toBe(9.1);
+  const core = buildDiscordSharePayload(parsed);
+  expect(decodeDiscordSharePayload(core)).toMatchObject({avgRarity:701/7,avgPack:417/7,avgCurr:64/7});
+  expect(authoredRollupFromDiscordImport(parsed)).toMatchObject({avgRarity:701/7,avgPack:417/7,avgCurrency:64/7});
+  expect(postedCardExport(raw, parsed)).toContain('**Avg Rarity:** 100.1% | **Avg Pack:** 59.6% | **Avg Currency:** 9.1%');
+  expect(postedCardExport(raw, parsed)).toContain('**Atlas completion:** +25% item quantity');
+});
+
+it('counts readable zeroes and preserves missing measurements independently by stat', () => {
+  const partial = { atlasDrops: 17, packSize: 15, rarity: 0, moreCurrency: 0, moreMaps: 0, moreDivCards: 0 };
+  const stats = summarizeCovensRewards([partial, {...partial, moreCurrency: 64}, {...partial, rawText: 'More Currency: +0%'},
+    {quantity: 60, rarity: 100, moreCurrency: 50}]);
+  expect(stats.map_stats).toEqual({rarity:null,pack:{sum:45,count:3},currency:{sum:64,count:2},more_maps:null,div_cards:null});
 });
 
 // Reuse the established export inputs, but freeze the complete output from the

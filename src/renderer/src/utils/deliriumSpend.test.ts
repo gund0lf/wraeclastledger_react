@@ -61,7 +61,7 @@ it('projects measured maps and mixed orb spend with independent coverage and unk
   const wire = buildCovensShare({ ...settings, threadSlots: [{ name: 'Bestiary Thread', count: 1, price: 0 }] }, rows)!;
   expect(wire.encounters).toMatchObject({ readable: 4, unknown: 2, confirmed: { mirage: 4 } });
   expect(wire.atlas_drops).toEqual({ sum: 180, count: 4 });
-  expect(wire.more_threads).toEqual({ sum: 0, count: 1 });
+  expect(wire.more_threads).toEqual({ sum: 0, count: 4 });
   expect(wire.orbs!.reduce((sum, row) => sum + row.used * row.price_each!.amount, 0) / rows.length).toBe(17);
   expect(wire.threads![0].price_each).toBeNull();
 });

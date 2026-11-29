@@ -35,6 +35,7 @@ import { PoeItemIcon } from '../components/ui/PoeItemIcon';
 import { LootCategoryGlyph, LootCategoryIcon } from '../components/ui/LootCategoryIcon';
 import { computeProfit, computeMultiplier } from '../utils/profit';
 import { hasCurrentAtlasStatsRead } from '../utils/atlasStatsSync';
+import { copiedReward, isHistoricalRewardMap } from '../utils/covensObservations';
 import { covensProjectionTiles, covensRewardKeys } from '../utils/covensProjections';
 import { describeMapModifierSource } from '../utils/atlasCalcPresentation';
 import { fcSep } from '../utils/parseDiscordExport';
@@ -183,7 +184,9 @@ export const DashboardModule = () => {
         if (avg !== null) result[key] = { avg };
         continue;
       }
-      const sample = key === 'quantity' || key === 'moreScarabs' ? legacy : maps;
+      const sample = usesThreads && (key === 'moreCurrency' || key === 'moreDivCards')
+        ? maps.filter(map => !isHistoricalRewardMap(map) && copiedReward(map, key) !== undefined)
+        : key === 'quantity' || key === 'moreScarabs' ? legacy : maps;
       if (!sample.length) continue;
       const avg = sample.reduce((acc, m) => acc + ((m[key] as number) ?? 0), 0) / sample.length;
       const implicitKey = key === 'rarity' || key === 'packSize' ? key : undefined;

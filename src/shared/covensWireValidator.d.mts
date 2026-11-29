@@ -7,6 +7,8 @@ export interface CovensWire {
   ember: { id: string; price_each: Price } | null
   atlas: CovensImport['atlas']
   orbs: { id: string; used: number; price_each: Price }[] | null
+  completion_objectives?: number
+  map_stats?: Record<'rarity' | 'pack' | 'currency' | 'more_maps' | 'div_cards', Observation>
   atlas_drops: Observation
   more_threads: Observation
   delirium: {
