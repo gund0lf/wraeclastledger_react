@@ -11,6 +11,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.104',
+    date: 'Unreleased',
+    changes: [
+      'Covens map projections recognise ground patches, Unstable Tentacle Fiends and rare-monster modifiers as they appear on copied maps. When modifiers have identical wording, Ledger uses the printed reward totals to distinguish them.',
+    ],
+  },
+  {
     version: '1.0.103',
     date: '2026-11-29',
     changes: [

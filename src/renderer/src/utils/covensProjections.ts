@@ -17,7 +17,8 @@ export const covensStatLabels = { atlasDrops: 'Atlas Drops', rarity: 'Rarity', p
 function normalize(line: string) {
   return line.toLowerCase().replace(/[’‘]/g, "'").replace(/[–—]/g, '-')
     .replace(/\s*-\s*unscalable value$/i, '').replace(/(\d+)\(-?\d+--?\d+\)/g, '$1')
-    .replace(/(?:1|a) random shrine buffs?/, 'a random shrine buff').trim();
+    .replace(/(?:1|a) random shrine buffs?/, 'a random shrine buff')
+    .replace(/\b1 additional modifiers\b/g, '1 additional modifier').trim();
 }
 
 // Keep fixed values and validate rolled ranges, including signed resistance rolls.
@@ -40,7 +41,9 @@ const signatures = new Map<string, { affix: CovensAffix; matches: ReturnType<typ
 for (const affix of COVENS_AFFIXES) {
   const key = affix.side + ' ' + normalize(affix.name);
   const list = signatures.get(key) ?? [];
-  list.push({ affix, matches: affix.stats.map(statMatcher) });
+  // Internal PoEDB stats such as "map ground effect radius [18]" never appear on the item.
+  const visible = affix.stats.filter(line => !/^map [a-z\d_ %]+ \[-?\d+\]$/i.test(line));
+  if (visible.length) list.push({ affix, matches: visible.map(statMatcher) });
   signatures.set(key, list);
 }
 function readAffixes(raw: string) {
@@ -84,17 +87,27 @@ function resolveRewardVariants(groups: CovensAffix[][], map: MapData, league: st
     const amount = copiedReward(map, key);
     if (amount === undefined) continue;
     const shares = groups.map(group => group.map(row => floorPercent(reward(row, key), localPercent)));
-    const minima = shares.map(values => Math.min(...values));
-    const maxima = shares.map(values => Math.max(...values));
-    const low = minima.reduce((sum, n) => sum + n, 0);
-    const high = maxima.reduce((sum, n) => sum + n, 0);
     const budget = amount - itemFlat(map, key, league);
-    if (budget < low || budget > high) continue;
-    groups.forEach((group, index) => {
-      const possible = group.filter((_, i) => budget >= low - minima[index] + shares[index][i] &&
-        budget <= high - maxima[index] + shares[index][i]);
-      if (possible.length) groups[index] = possible;
-    });
+    // Only discrete sums of the other modifiers can explain the remaining budget.
+    function addGroup(sums: Set<number>, values: number[]) {
+      const next = new Set<number>();
+      for (const sum of sums) for (const value of values) {
+        if (sum + value <= budget) next.add(sum + value);
+      }
+      return next;
+    }
+    const before = [new Set([0])];
+    for (const values of shares) before.push(addGroup(before[before.length - 1], values));
+    if (!before[groups.length].has(budget)) continue;
+    let after = new Set([0]);
+    for (let index = groups.length - 1; index >= 0; index--) {
+      if (groups[index].length > 1) {
+        const prior = [...before[index]];
+        groups[index] = groups[index].filter((_, i) =>
+          prior.some(sum => after.has(budget - shares[index][i] - sum)));
+      }
+      after = addGroup(after, shares[index]);
+    }
   }
 }
 

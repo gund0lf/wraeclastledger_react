@@ -704,4 +704,35 @@ describe('Covens item-to-area reward projections', () => {
       }
     }
   });
+  it('matches the visible lines on an advanced item copy without requiring internal ground stats', () => {
+    const item = map([39, 25, 29, 0, 0], [
+      '{ Prefix Modifier "Antagonist\'s" (Tier: 1) }',
+      '39(35-45)% increased number of Rare Monsters', 'Rare Monsters each have 1 additional Modifier',
+      '{ Suffix Modifier "of Decaying" (Tier: 1) }', 'Area contains Unstable Tentacle Fiends',
+      '{ Suffix Modifier "of Ice" }', 'Area has patches of Chilled Ground',
+    ]);
+    const result = covensProjectionTiles(settings, [item]);
+    expect(result.issues).toEqual([]);
+    expect(covensRewardKeys.every(key => result.tiles[key]?.proj !== undefined)).toBe(true);
+    const unknown = { ...item, rawText: item.rawText!.replace('Area has patches of Chilled Ground', 'Unknown ground effect') };
+    expect(covensProjectionTiles(settings, [unknown]).report).toContain('could not match of Ice');
+  });
+  it('reconciles two overlapping variants using attainable rarity totals on both modifier sides', () => {
+    const lines = [
+      '{ Prefix Modifier "Fleet" }', '27% increased Monster Movement Speed',
+      '40% increased Monster Attack Speed', '40% increased Monster Cast Speed',
+      '{ Suffix Modifier "of Impotence" }', 'Players have 25% less Area of Effect',
+    ];
+    for (const [prefix, suffix] of [[11, 35], [28, 8]]) {
+      const item = map([32, prefix + suffix, 12, 0, 0], lines);
+      const { tiles, issues } = covensProjectionTiles(settings, [item]);
+      const scale = computeMultiplier(settings, [item]);
+      expect(issues).toEqual([]);
+      expect(tiles.rarity?.proj).toBe(6 + Math.floor(prefix * Math.round(scale.prefixMultiplier * 100) / 100)
+        + Math.floor(suffix * Math.round(scale.suffixMultiplier * 100) / 100));
+    }
+    const impossible = covensProjectionTiles(settings, [map([32, 45, 12, 0, 0], lines)]);
+    expect(impossible.issues.length).toBeGreaterThan(0);
+    expect(impossible.tiles.rarity?.proj).toBeUndefined();
+  });
 });
