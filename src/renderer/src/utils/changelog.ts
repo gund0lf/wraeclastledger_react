@@ -11,7 +11,9 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'Unreleased', date: '', changes: [
+    version: '1.0.107',
+    date: '2026-12-01',
+    changes: [
       'Importing a setup with None selected keeps that choice when enchanted maps are copied.',
       'Shares can record several Allflame Embers and their individual prices. Discord cards use shorter enchant names and preserve Div / Hour when enchant details need to be shortened.',
       'Map Multipliers aligns its badges on the left. Profit Overview shows Divine equivalents when the session has a quote. Strategy profit rounds small losses to 0c.',
