@@ -1,7 +1,9 @@
 import type { MapData, SessionSettings } from '../types';
+import { isDeifiedMap } from './mapParser';
 import { summarizeCovensRewards } from './covensObservations';
 import { getAtlasCompletionBonus, getManifest } from './gameData';
 import { recordedAtlasChoices } from './atlasShareReview';
+import { enchantInvestment, enchantSetup, isEmber } from './mapEnchants';
 import { deviceInvestment } from './profit';
 import { summarizeConfirmedEncounters } from './runStatistics';
 import { summarizeObservedDelirium } from './deliriumMetadata';
@@ -40,14 +42,26 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
     else pairCounts.set(key, [deliriousPct, reward, 1]);
   }
   const { readable, counts } = summarizeConfirmedEncounters(maps);
+  const deifiedMaps = maps.filter(isDeifiedMap).length;
+  const investment = enchantInvestment(settings, maps, maps.length);
+  if (investment.overallocated) throw new Error('Enchant usage exceeds the number of maps.');
+  const enchantId = (name: string) => name === 'Divine Vessel' ? 'divine-vessel' as const : 'royal-visage' as const;
+  const primary = enchantSetup(settings).primary;
+  const ember = investment.rows.find(row => isEmber(row.name));
+  const enchants = investment.rows.filter(row => !isEmber(row.name) && row.used > 0)
+    .map(row => ({ id: enchantId(row.name), used: row.used, price_each: price(row.price) }));
   const data: CovensWire = {
     version: 1, ...summarizeCovensRewards(maps),
+    ...(enchants.length ? { enchants } : {}),
+    ...(primary && !isEmber(primary) ? { primary_enchant: enchantId(primary) } : !primary && ember ? { primary_enchant: null } : {}),
+    ...(ember && ember.used !== maps.length ? { ember_used: ember.used } : {}),
+    ...(deifiedMaps > 0 && deifiedMaps === enchants.find(row => row.id === 'divine-vessel')?.used ? { deified_maps: deifiedMaps } : {}),
     ...(settings.atlasBonus ? { completion_objectives: getAtlasCompletionBonus().objectives } : {}),
     threads: settings.threadSlots?.flatMap((slot, i) => slot?.name ? [{
       slot: i+1, id: findId(manifest.threads, slot.name), paid: slot.count, granted: device.oneType && i === 0 ? device.atlasGrant : slot.granted ?? 0,
       paused: Boolean(slot.paused || (device.oneType && i > 0)), price_each: price(slot.price || null),
     }] : []) ?? null,
-    ember: settings.ember?.name ? {id: findId(manifest.embers,settings.ember.name), price_each: price(settings.ember.price || null)} : null,
+    ember: ember ? {id: findId(manifest.embers,ember.name), price_each: price(ember.price)} : null,
     atlas: reviewedAtlas === undefined ? recordedAtlasChoices(settings) : reviewedAtlas,
     orbs: settings.deliriumOrbSpend?.map(row => ({id: findId(manifest.deliriumOrbs,row.type), used: row.count, price_each: price(row.priceEach)})) ?? null,
     delirium: delirium ? {resolution:'exact', levels: delirium.levelCounts.map(v => [v.percentage,v.count]),

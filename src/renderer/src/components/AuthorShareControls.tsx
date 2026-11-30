@@ -159,8 +159,18 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         if (active.current !== context) return
         if (!response?.ok) throw new Error(COST_CHECK_FAILED)
         onCostSupport(response.value)
-        selectedCore = compatibleShareCore(core, response.value)
-        if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0])) value = null
+        const fields = JSON.parse(core)[12]
+        const extended = ['enchants','ember_used','primary_enchant','deified_maps'].some(key => Object.hasOwn(fields,key))
+        let enchantSupport = false
+        if (extended && response.value) {
+          const answer = await window.api.authorHandoff({ action: 'share-formats', format: 'covens-enchants-v1' }).catch(() => null)
+          if (active.current !== context) return
+          if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
+          enchantSupport = answer.value
+        }
+        selectedCore = compatibleShareCore(core, response.value, enchantSupport)
+        if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0]
+          || extended && JSON.stringify(JSON.parse(value.share.core)[12]) !== JSON.stringify(JSON.parse(selectedCore)[12]))) value = null
       }
       if (value?.share && [8,9].includes(JSON.parse(selectedCore)[0])) {
         const status = await window.api.authorHandoff({ action: 'share-result', context, sessionIdentity, targetGeneration, refresh: true })

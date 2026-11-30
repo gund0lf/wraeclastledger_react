@@ -34,6 +34,7 @@ import { useSessionKeys } from '../store/useSessionStore';
 import { useRepositorySessions } from '../repository/useRepositorySessions';
 import {
   ATLAS_ANOMALIES,
+  encounterCounterFields,
   MERCENARY_ARCHETYPES,
   hasManualStatistics,
   mercenaryProfile,
@@ -514,7 +515,7 @@ export const RunStatisticsModule = () => {
       <Modal opened={clearOpen} onClose={closeClear} title="Clear manual run statistics?" size="sm">
         <Stack gap="md">
           <Text size="sm" c="dimmed">
-            This removes the Starfall, Svalinn, Wildwood, Atlas anomaly, and Mercenary values from
+            This removes manual encounter counts, Starfall, Svalinn, Atlas anomaly, and Mercenary values from
             the current session. Loot-derived beast gains are unaffected. This cannot be undone.
           </Text>
           <Group justify="flex-end" gap="xs">
@@ -588,7 +589,7 @@ export const RunStatisticsModule = () => {
                 Confirmed map modifiers come from Map Capture. You can also record encounters manually.
                 Valuable beast gains come from Baseline and Return loot snapshots. All sessions is
                 read-only and combines each explicitly reported metric without treating missing values
-                as zero. Svalinn uses recorded Craters. Nothing here is included in Discord shares.
+                as zero. Svalinn uses recorded Craters. Manual counts stay in Ledger.
               </Text>
             </Alert>
           )}
@@ -621,6 +622,21 @@ export const RunStatisticsModule = () => {
             ) : (
               <Text size="xs" c="dimmed">{mapCount ? 'No readable map modifiers in these captures.' : 'Capture a map to see its encounter modifiers.'}</Text>
             )}
+            <Text size="xs" fw={600} mt="sm">Manually observed encounters</Text>
+            {Object.entries(encounterCounterFields).map(([family, field]) => {
+              const label = encounterFamilyLabels[family as EncounterFamily];
+              const metric = globalStatistics.counters[field];
+              return <Group key={field} gap="xs" justify="space-between" mt={4}>
+                <Text size="xs">{label}</Text>
+                {isGlobal ? <Text size="xs">{metric.sessionCount ? counterDescription(field) : 'Not recorded'}</Text>
+                  : <Group gap={4}><NumberInput aria-label={label + ' manually observed'} size="xs" w={75}
+                    placeholder="—" min={0} allowNegative={false} allowDecimal={false} hideControls
+                    value={manualStatistics[field] ?? ''} onChange={value => setManualStatistic(field,
+                      typeof value === 'number' && Number.isSafeInteger(value) ? value : null)} />
+                    <ActionIcon variant="default" size="sm" aria-label={'Add one ' + label}
+                      onClick={() => setManualStatistic(field, (manualStatistics[field] ?? 0) + 1)}><IconPlus size={14} /></ActionIcon></Group>}
+              </Group>;
+            })}
           </StatisticsSection>
           <StatisticsSection
             id="kalguuran"
@@ -725,45 +741,13 @@ export const RunStatisticsModule = () => {
             badge={(
               <Badge size="sm" variant="light" color="green" style={{ flexShrink: 0 }}>
                 {wildwoodReported
-                  ? formatCollapsedRate(wildwoodCount, wildwoodMapCount, 'Total')
+                  ? formatPercent(observedRatePercent(wildwoodCount, wildwoodMapCount))
                   : 'Not recorded'}
               </Badge>
             )}
             opened={openSections.wildwood}
             onToggle={toggleSection}
           >
-            <div className="run-statistics-observed">
-            <Text className="run-statistics-subheading" size="xs" fw={700} mb={4}>Observed</Text>
-            {isGlobal ? (
-              <Paper className="run-statistics-observed-panel" withBorder p="xs">
-                <Text size="xs" fw={600}>Wildwood encounters</Text>
-                <Text size="sm" fw={700}>
-                  {globalStatistics.counters.wildwoodEncounters.sessionCount > 0
-                    ? globalStatistics.counters.wildwoodEncounters.count.toLocaleString()
-                    : 'Not recorded'}
-                </Text>
-                <Text size="xs" c="dimmed">{counterDescription('wildwoodEncounters')}</Text>
-              </Paper>
-            ) : (
-              <NumberInput
-                size="xs"
-                label="Wildwood encounters"
-                description={counterDescription('wildwoodEncounters')}
-                value={manualStatistics.wildwoodEncounters ?? ''}
-                min={0}
-                step={1}
-                allowDecimal={false}
-                allowNegative={false}
-                thousandSeparator=","
-                onChange={(next) => {
-                  setManualStatistic(
-                    'wildwoodEncounters',
-                    typeof next === 'number' && Number.isSafeInteger(next) ? next : null,
-                  );
-                }}
-              />
-            )}
-            </div>
             <TechnicalDetails
               attribution={wildwoodSetup}
               category="wildwood"

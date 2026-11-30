@@ -520,9 +520,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   }, [discordExport,structured.fields]);
   const authorCore = useMemo(() => {
     try { return parsedDiscordExport ? buildDiscordSharePayload(parsedDiscordExport, structured.fields ?? undefined,
-      structured.fields ? computeCosts(settings, maps.length) : undefined) : ''; }
+      structured.fields ? computeCosts(settings, maps.length, maps) : undefined) : ''; }
     catch { return ''; } // The existing encoder reports the field/size error below.
-  }, [parsedDiscordExport, structured.fields, settings, maps.length]);
+  }, [parsedDiscordExport, structured.fields, settings, maps]);
   const [discordWireResult, setDiscordWireResult] = useState<{
     wire: string;
     error: string | null;
@@ -607,7 +607,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   const unsupportedOrbSpend = structured.error || formatIssue;
   const unsupportedOrbCount = !settings.deliriumOrbSpend && Boolean(settings.advDeliOrbType) && settings.advDeliOrbQtyPerMap > LEGACY_DELIRIUM_ORB_LIMIT;
   const shareIncomplete = !missingDivinePrice && shareMissingFields.length > 0;
-  const costCompleteness = useMemo(() => investmentCompleteness(settings), [settings]);
+  const costCompleteness = useMemo(() => investmentCompleteness(settings, maps), [settings, maps]);
   const costsIncomplete = costCompleteness.hasIncompleteCosts;
   const impossibleAtlasPoints = hasImpossibleAtlasPoints(settings.atlasPoints, settings.atlasPointsMax);
   // Preview is WITHHELD for invalid-content blocks (atlas, league); a size

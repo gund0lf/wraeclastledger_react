@@ -1,6 +1,9 @@
 import type { ModGroupState } from './regexBuilderPresets';
 import { ATLAS_DROPS_ANCHOR, exactIntegerThresholdPattern } from './regexThreshold';
 
+export const magicMapAffixToken = (side: string, name: string): string =>
+  (side === 'Prefix' ? `^${name} map` : `map ${name} \\(tier`).toLowerCase();
+
 export const REGEX_CHAR_LIMIT = 250;
 export const OPEN_PREFIX_PATTERN = '^Map of';
 export const OPEN_SUFFIX_PATTERN = 'Map \\(Tier';

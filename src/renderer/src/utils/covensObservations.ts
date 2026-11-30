@@ -19,8 +19,15 @@ export function isHistoricalRewardMap(map: Copy) {
 export function copiedReward(map: Copy, key: Key): number | undefined {
   const value = map[key];
   const readable = map.explicitModCount != null && !map.isUnidentified;
-  if (key === 'atlasDrops') return value;
-  if (key === 'moreThreads') return value ?? (map.atlasDrops !== undefined && readable ? 0 : undefined);
+  if (key === 'atlasDrops' || key === 'moreThreads') {
+    if (value !== undefined) return value;
+    if (key === 'moreThreads' && readable && map.atlasDrops !== undefined) return 0;
+    // A complete normal map has no explicit reward affixes. Older saves retain the copy.
+    const raw = map.rawText ?? '';
+    if (readable && map.explicitModCount === 0 && /^Rarity: Normal\s*$/m.test(raw) &&
+        /^Travel to a Map\b/m.test(raw) && !isHistoricalRewardMap(map)) return 0;
+    return undefined;
+  }
   if (value === 0 && !readable && !zeroLine[key].test(map.rawText ?? '')) return undefined;
   if (value == null && readable && map.atlasDrops !== undefined &&
       (key === 'moreCurrency' || key === 'moreMaps' || key === 'moreDivCards')) return 0;

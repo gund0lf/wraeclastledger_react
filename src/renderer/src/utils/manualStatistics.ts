@@ -15,10 +15,15 @@ import { isPathofpathingUrl } from './atlasUrl';
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceSelections } from './atlasChoices';
 
+export const encounterCounterFields = {
+  mirage: 'mirageEncounters', beyond: 'beyondEncounters', sentinel: 'sentinelEncounters',
+  wildwood: 'wildwoodEncounters', delirium: 'deliriumEncounters',
+} as const;
+
 export const MANUAL_STATISTIC_FIELDS = [
   'starfallCraters',
   'svalinnDrops',
-  'wildwoodEncounters',
+  ...Object.values(encounterCounterFields),
 ] as const;
 
 export type ManualStatisticField = typeof MANUAL_STATISTIC_FIELDS[number];

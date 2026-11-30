@@ -21,7 +21,7 @@ export interface CovensAffix {
 
 export const COVENS_AFFIXES: readonly CovensAffix[] = catalogue.mods;
 
-const presetAffixes: Record<string, string> = {
+export const presetAffixes: Readonly<Record<string, string>> = {
   hap: 'MapUberModShaperTouched',
   syn: 'MapUberModSynthMiniboss',
   rch: 'MapUberModExarch',

@@ -101,14 +101,20 @@ const reusable = (v: unknown): { status: 'available'; value: StrategySetupCode }
 }
 const runFields = shape({ schema_version: literal(2), ordinal: integer(100, 1), contributed_on: date, setup: shape(setupFields),
   observed: runObserved, economics: runEconomics, timing, cost_breakdown: costs, display_cost_breakdown: costs, observed_delirium: delirium, loot })
-export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { covens?: CovensWire | null } {
+const bookedSplit = shape({ map_and_rolling_chaos: num, threads_after_savings_chaos: num })
+export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { covens?: CovensWire | null; cost_split?: ReturnType<typeof bookedSplit> } {
   const data = object(value)
   if (!Object.hasOwn(data, 'covens')) return runFields(data)
-  const { covens, ...fields } = data
+  const { covens, cost_split, ...fields } = data
   const run = runFields(fields)
-  if (covens === null) return { ...run, covens: null }
+  if (covens === null && !Object.hasOwn(data, 'cost_split')) return { ...run, covens: null }
   if (run.observed.map_count === null || !validRunCovens(covens, run.observed.map_count)) return bad()
-  return { ...run, covens }
+  if (!Object.hasOwn(data, 'cost_split')) return { ...run, covens }
+  const split = bookedSplit(cost_split)
+  const total = run.economics.total_invest_chaos
+  if (total === null || split.map_and_rolling_chaos < 0 || split.threads_after_savings_chaos < 0 ||
+      split.map_and_rolling_chaos + split.threads_after_savings_chaos > total + 0.05 + Number.EPSILON * total) return bad()
+  return { ...run, covens, cost_split: split }
 }
 export const parseSafeDetail = scoped(shape({ ...common, notes: nullable(string(16000)), setup, observed,
   economics: shape({ all_in_cost_per_map_chaos: metric, recurring_cost_per_map_chaos: metric, net_per_map_divines: metric,

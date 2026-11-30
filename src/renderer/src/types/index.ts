@@ -116,6 +116,10 @@ export interface ManualSessionStatistics {
   starfallCraters?: number;
   svalinnDrops?: number;
   wildwoodEncounters?: number;
+  mirageEncounters?: number;
+  beyondEncounters?: number;
+  sentinelEncounters?: number;
+  deliriumEncounters?: number;
   atlasAnomalies?: ManualAtlasAnomalyCount[];
   mercenaries?: ManualMercenaryCount[];
   /** Per-category setup/source capture. It is local session evidence and is
@@ -193,6 +197,11 @@ export interface ThreadSlot {
 export interface SessionSettings {
   threadSlots?: ThreadSlot[];
   ember?: { name: string; price: number };
+  mapEnchants?: {
+    primary: string;
+    additional: string[];
+    values: Record<string, { price?: number; maps?: number }>;
+  };
   strategyTarget?: import('../../../shared/strategyTarget').StrategyTarget | null;
   strategySourceParty?: { group: boolean | null; size: number | null } | null;
   divinePrice: number;

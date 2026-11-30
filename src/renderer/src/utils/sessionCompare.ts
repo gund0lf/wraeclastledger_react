@@ -98,7 +98,7 @@ export function buildCompareColumn(session: SavedSession): CompareColumn {
   const { multiplier } = computeMultiplier(session.settings, session.maps);
   const p = computeProfit({
     settings: session.settings,
-    mapCount: n,
+    mapCount: n, maps: session.maps,
     lootItems: session.lootItems,
     manualLootItems: session.manualLootItems ?? [],
     baselineTotal: session.baselineTotal,

@@ -16,6 +16,7 @@ import { LootEvidenceSummary } from './LootEvidenceSummary'
 import { SectionLabel } from './ui/SectionLabel'
 import { StatTile } from './ui/StatTile'
 import { publicLootPresentation } from '../utils/strategyLootPresentation'
+import { bookedDeviceCosts, enchantNames } from '../utils/covensCardCosts'
 import { detailMoney, recordedCostBreakdown, recordedCount, publishedChiselName, safePooledPresentation } from '../utils/safeStrategyCardPresentation'
 import { formatDivineValue } from '../utils/currencyDisplay'
 import { formatRelativeAge } from '../utils/relativeTime'
@@ -49,15 +50,33 @@ function RunDelirium({ run }: { run: SafeRun }) {
   return lines.length ? <Stack gap={2}><SectionLabel>Delirium</SectionLabel>
     {lines.map(line => <Text key={line} size="xs">{line}</Text>)}</Stack> : null
 }
-function SetupItem({ name, value, color = 'orange', category = 'scarab' }: { name: string; value: string; color?: string; category?: PoeItemCategory }) {
+function SetupItem({ name, coverage, value, color = 'orange', category = 'scarab' }: { name: string; coverage?: string; value: string; color?: string; category?: PoeItemCategory }) {
   return <Group gap={6} wrap="nowrap" className="strategy-card-setup-item">
-    <PoeItemIcon name={name} size={20} category={category} /><Text size="xs" c={color} fw={600} style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{name}</Text>
+    <PoeItemIcon name={name} size={20} category={category} /><Text size="xs" c={color} fw={600} style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{name}{coverage}</Text>
     <Text size="xs" c="dimmed" style={{ flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>{value}</Text>
   </Group>
 }
+function DeviceItems({ run, part = 'all' }: { run: SafeRun | null; part?: 'threads' | 'enchant' | 'all' }) {
+  if (!run?.covens) return null
+  const data = run.covens
+  const mapCount = run.observed.map_count
+  const manifest = getManifest()
+  const price = (p: NonNullable<typeof data.ember>['price_each']) => p ? Number(p.amount.toFixed(2)) + (p.unit === 'chaos' ? 'c' : 'd') + ' each' : 'Price unknown'
+  return <>{part !== 'enchant' && data.threads?.map(slot => <SetupItem key={slot.slot} category="thread"
+    name={manifest.threads?.find(t => t.id === slot.id)?.name ?? slot.id}
+    value={`×${slot.paid}${slot.granted ? ' + ' + slot.granted + ' granted' : ''} · ${price(slot.price_each)}${slot.paused ? ' · paused' : ''}`} />)}
+    {part !== 'threads' && data.ember && <SetupItem category="ember" name={manifest.embers?.find(e => e.id === data.ember?.id)?.name ?? data.ember.id}
+      coverage={data.ember_used != null && mapCount != null && data.ember_used < mapCount ? ` · ${data.ember_used}/${mapCount} maps` : undefined}
+      value={price(data.ember.price_each)} />}
+    {part !== 'threads' && data.enchants?.map(row => <SetupItem key={row.id}
+      name={enchantNames[row.id]} category="orb" coverage={mapCount !== null && row.used < mapCount ? ` · ${row.used}/${mapCount} maps` : undefined}
+      value={price(row.price_each)} />)}
+    {part !== 'threads' && !data.enchants && !!data.deified_maps && <SetupItem name="Divine Vessel" category="orb"
+      coverage={mapCount !== null && data.deified_maps < mapCount ? ` · ${data.deified_maps}/${mapCount} maps` : undefined} value="" />}</>
+}
 function CostLine({ name, value, total = false }: { name: string; value: number | null | undefined; total?: boolean }) {
-  return <Group gap="md" justify="space-between" wrap="nowrap" pt={total ? 5 : undefined} style={total ? { borderTop: `1px solid ${COLOR.border}` } : undefined}>
-    <Text size="xs" c="dimmed">{name}</Text><Text size="xs" fw={total ? 700 : undefined} c={total ? 'yellow' : undefined}>{safeNumber(value, 'c')}</Text>
+  return <Group gap={4} justify="space-between" wrap="nowrap" pt={total ? 5 : undefined} style={total ? { borderTop: `1px solid ${COLOR.border}` } : undefined}>
+    <Text size="xs" c="dimmed">{name}</Text><Text size="xs" fw={total ? 700 : undefined} c={total ? 'yellow' : undefined}>{value == null ? '–' : value.toLocaleString('en-US', { maximumFractionDigits: 2 }) + 'c'}</Text>
   </Group>
 }
 const panelStyle = { background: COLOR.surfaceSectionBg, border: `1px solid ${COLOR.border}`, borderRadius: 6, padding: 10 };
@@ -85,6 +104,12 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
     { ...d.setup, scarabs: d.setup.scarabs.map(s => s.name) },
     authored?.setup_display?.authored_map_count ?? null, d.economics.all_in_cost_per_map_chaos) : null
   const usesThreads = !!getManifest().leagueRules?.[d.league ?? '']?.threadSlots
+  const deviceCosts = usesThreads ? bookedDeviceCosts(runs, d.coverage.map_count) : null
+  const singleRun = !pooled && runs?.length === 1 ? runs[0] : null
+  const extraTiles = usesThreads ? ([
+    ['More Maps', pooledAtlasDrops(runs, 'more_maps')], ['More Threads', pooledAtlasDrops(runs, 'more_threads')],
+    ['Divination cards', pooledAtlasDrops(runs, 'div_cards')],
+  ] as const).filter(([label, value]) => value !== null && (label !== 'Divination cards' || value > 0)) : []
   const scarabs = costs?.scarabs ?? d.setup.scarabs
   const chisel = costs?.chisel?.name ?? d.setup.chisel
   const deli = costs?.delirium ?? d.setup.delirium
@@ -130,7 +155,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
       <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Run evidence ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
       <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} withBorder p="xs"><Stack gap="xs">
         <Text size="sm" fw={600}>Run {r.ordinal} · {r.contributed_on ?? 'date unrecorded'}</Text>
-        <RunDelirium run={r} />
+        <RunDelirium run={r} /><DeviceItems run={r} />
         <Metrics values={[[ 'Maps', r.observed.map_count ], ['Investment', r.economics.total_invest_chaos, 'c'], ['Net', r.economics.net_profit_chaos, 'c'], ['Divine at time', r.economics.divine_price_chaos, 'c'], ['Minutes', r.timing.reported_minutes]]} />
         <Costs value={r.cost_breakdown ?? r.display_cost_breakdown} maps={r.observed.map_count} source={r.cost_breakdown ? 'Exact recorded run prices' : 'Legacy display prices (not exact setup proof)'} /><Loot loot={r.loot} quote={r.economics.divine_price_chaos} />
       </Stack></Card>)}</Stack>
@@ -139,50 +164,66 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
     {compatibility.level !== 'ok' && <Alert color={compatibility.level === 'removed' ? 'red' : 'yellow'} p="xs" mb="xs" title="Historical setup compatibility">
       {compatibility.issues.map(issue => <Text key={`${issue.kind}:${issue.storedName}`} size="xs">{issue.detail}</Text>)}
     </Alert>}
-    <div className="strategy-card-lower-grid">
-      <div className="strategy-card-lower-panel" style={panelStyle} />
-      <Stack gap={3} className="strategy-card-setup-scarabs">
-        <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'} · {pooledView ? 'map-weighted costs' : 'published setup prices'}</SectionLabel>
-        <div className="strategy-card-scarab-list">{pooledView?.scarabItems.length ? pooledView.scarabItems.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.perMap, 'c/map')} />)
-          : scarabs.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.price_each_chaos, 'c')} />)}</div>
-        {!scarabs.length && !pooledView?.scarabItems.length && <Text size="xs" c="dimmed">{usesThreads ? 'Thread and Ember details may be recorded in the strategy notes.' : 'No recorded scarabs'}</Text>}
-      </Stack>
-      <Stack gap={3} className="strategy-card-setup-chisel"><SectionLabel>Chisel</SectionLabel>
-        {pooledView?.chiselItems.length ? pooledView.chiselItems.map(s => <SetupItem key={s.name} category="chisel" name={publishedChiselName(s.name)!} color="yellow" value={safeNumber(s.perMap, 'c/map')} />)
-          : chisel && chisel.toLowerCase() !== 'none' ? <SetupItem category="chisel" name={publishedChiselName(chisel)!} color="yellow" value={safeNumber(costs?.chisel?.price_each_chaos, 'c/map')} /> : <Text size="xs" c="dimmed">{chisel ? 'None' : '–'}</Text>}
-      </Stack>
-      <Stack gap={3} className="strategy-card-setup-deli"><SectionLabel>Delirium orbs</SectionLabel>
-        {pooledView?.deliriumItems.length ? pooledView.deliriumItems.map(s => <SetupItem key={s.name} category="orb" name={deliOrbItemName(s.name) ?? s.name} color="grape" value={safeNumber(s.perMap, 'c/map')} />)
-          : deli?.type ? <SetupItem category="orb" name={deliOrbItemName(deli.type) ?? deli.type} color="grape" value={recordedQuantityPrice(deli.count_per_map, costs?.delirium?.price_each_chaos, true)} /> : <Text size="xs" c="dimmed">{deli ? 'None' : '–'}</Text>}
-      </Stack>
-      <Stack gap={3} className="strategy-card-setup-astro"><SectionLabel>Astrolabe</SectionLabel>
-        {pooledView?.astrolabeItems.length ? pooledView.astrolabeItems.map(s => <SetupItem key={s.name} category="astrolabe" name={s.name} color="teal" value={safeNumber(s.perMap, 'c/map')} />)
-          : astro?.type || d.setup.astrolabe ? <SetupItem category="astrolabe" name={astro?.type ?? d.setup.astrolabe!} color="teal" value={recordedQuantityPrice(astro?.count, astro?.price_each_chaos)} /> : <Text size="xs" c="dimmed">–</Text>}
-        {authored?.setup_display?.source === 'legacy_display' && <Text size="xs" c="dimmed">Legacy display prices; not exact setup proof.</Text>}
-      </Stack>
+    <div className="strategy-card-lower-grid strategy-detail-setup-grid">
+      <div className="strategy-detail-investment" style={panelStyle}>
+        <Stack gap={3} className="strategy-card-setup-scarabs">
+          <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'} · {pooledView ? 'map-weighted costs' : 'published setup prices'}</SectionLabel>
+          {usesThreads && <DeviceItems run={singleRun} part="threads" />}
+          <div className="strategy-card-scarab-list">{pooledView?.scarabItems.length ? pooledView.scarabItems.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.perMap, 'c/map')} />)
+            : scarabs.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.price_each_chaos, 'c')} />)}</div>
+          {!usesThreads && !scarabs.length && !pooledView?.scarabItems.length && <Text size="xs" c="dimmed">No recorded scarabs</Text>}
+          {usesThreads && pooled && <Text size="xs" c="dimmed">Thread and Ember prices are listed by run.</Text>}
+        </Stack>
+        <Stack gap={3} className="strategy-card-setup-chisel"><SectionLabel>Chisel</SectionLabel>
+          {pooledView?.chiselItems.length ? pooledView.chiselItems.map(s => <SetupItem key={s.name} category="chisel" name={publishedChiselName(s.name)!} color="yellow" value={safeNumber(s.perMap, 'c/map')} />)
+            : chisel && chisel.toLowerCase() !== 'none' ? <SetupItem category="chisel" name={publishedChiselName(chisel)!} color="yellow" value={safeNumber(costs?.chisel?.price_each_chaos, 'c/map')} /> : <Text size="xs" c="dimmed">{chisel ? 'None' : '–'}</Text>}
+        </Stack>
+        <Stack gap={3} className="strategy-card-setup-deli"><SectionLabel>Delirium orbs</SectionLabel>
+          {pooledView?.deliriumItems.length ? pooledView.deliriumItems.map(s => <SetupItem key={s.name} category="orb" name={deliOrbItemName(s.name) ?? s.name} color="grape" value={safeNumber(s.perMap, 'c/map')} />)
+            : deli?.type ? <SetupItem category="orb" name={deliOrbItemName(deli.type) ?? deli.type} color="grape" value={recordedQuantityPrice(deli.count_per_map, costs?.delirium?.price_each_chaos, true)} /> : <Text size="xs" c="dimmed">{deli ? 'None' : '–'}</Text>}
+        </Stack>
+        <Stack gap={3} className="strategy-card-setup-astro"><SectionLabel>Astrolabe</SectionLabel>
+          {pooledView?.astrolabeItems.length ? pooledView.astrolabeItems.map(s => <SetupItem key={s.name} category="astrolabe" name={s.name} color="teal" value={safeNumber(s.perMap, 'c/map')} />)
+            : astro?.type || d.setup.astrolabe ? <SetupItem category="astrolabe" name={astro?.type ?? d.setup.astrolabe!} color="teal" value={recordedQuantityPrice(astro?.count, astro?.price_each_chaos)} /> : <Text size="xs" c="dimmed">–</Text>}
+          {!usesThreads && authored?.setup_display?.source === 'legacy_display' && <Text size="xs" c="dimmed">Legacy display prices; not exact setup proof.</Text>}
+        </Stack>
+        {usesThreads && <Stack gap={3}><SectionLabel>Enchant</SectionLabel>
+          {singleRun?.covens?.ember || singleRun?.covens?.enchants?.length || singleRun?.covens?.deified_maps ? <DeviceItems run={singleRun} part="enchant" />
+            : pooled && runs?.some(r => r.covens?.ember || r.covens?.enchants?.length || r.covens?.deified_maps) ? <Text size="xs" c="dimmed">See run evidence</Text> : <Text size="xs" c="dimmed">–</Text>}
+        </Stack>}
+      </div>
       <div className="strategy-card-cost-panel" style={panelStyle}>
         <SectionLabel mb={3}>{pooled ? 'Historical cost breakdown / map' : 'Cost breakdown / map'}</SectionLabel>
         <Stack gap={6} className="strategy-card-cost-list">
+          {usesThreads ? <>
+            <CostLine name="Base map + rolling costs" value={deviceCosts?.base} />
+            {runs?.some(r => r.covens?.threads?.some(t => t.paid > 0 && !t.paused)) && <CostLine name="Threads" value={deviceCosts?.threads} />}
+            {runs?.some(r => r.covens?.ember) && <CostLine name="Allflame Ember" value={deviceCosts?.ember} />}
+            {deviceCosts?.enchants.map(row => <CostLine key={row.id} name={enchantNames[row.id]} value={row.perMap} />)}
+            {runs?.some(r => r.setup.chisel && r.setup.chisel.toLowerCase() !== 'none') && <CostLine name="Chisels" value={deviceCosts?.chisel} />}
+          </> : <>
           <CostLine name="Base map + rolling costs" value={pooled ? pooledView?.baseAndRolling : authored?.setup_display?.combined_map_rolling_cost_per_map_chaos ?? breakdown?.baseAndRolling} />
           <CostLine name={publishedChiselName(chisel) ?? 'Chisels'} value={pooled ? pooledCosts?.Chisel : breakdown?.chisel} />
           <CostLine name="Scarabs" value={pooled ? pooledCosts?.Scarabs : breakdown?.scarabs} />
           <CostLine name="Delirium orbs" value={pooled ? pooledCosts?.['Delirium orbs'] : breakdown?.deliriumOrbs} />
           <CostLine name="Astrolabe" value={pooled ? pooledCosts?.Astrolabe : breakdown?.astrolabe} />
+          </>}
           <CostLine name={pooled ? 'Map-weighted all-in' : '= All-in'} value={d.economics.all_in_cost_per_map_chaos} total />
-          {pooled && <Text size="xs" c="dimmed">{pooledView ? 'Map-weighted authored costs. Base map and rolling costs remain combined.' : pooledCosts ? 'Map-weighted components only. The complete base / rolling remainder is unrecorded.' : safeCostEvidenceMessage(runs, error, d.scope)} Exact run prices are under Run evidence.</Text>}
+          {pooled && !usesThreads && <Text size="xs" c="dimmed">{pooledView ? 'Map-weighted authored costs. Base map and rolling costs remain combined.' : pooledCosts ? 'Map-weighted components only. The complete base / rolling remainder is unrecorded.' : safeCostEvidenceMessage(runs, error, d.scope)} Exact run prices are under Run evidence.</Text>}
         </Stack>
       </div>
       <div className="strategy-card-map-panel" style={panelStyle}>
-        <Group justify="space-between" mb={6}><SectionLabel>Map requirements</SectionLabel>
+        <Group justify="space-between" mb={6}><SectionLabel>Map averages</SectionLabel>
           {observedDeli && <Badge size="xs" color="grape" variant="outline">Observed Delirium · {observedDeli.sample_size} maps</Badge>}</Group>
-        <div className="strategy-card-map-stats">
+        <div className={usesThreads ? 'strategy-card-map-stats strategy-detail-map-averages' : 'strategy-card-map-stats'}>
           <StatTile boxed centered label={usesThreads ? "Atlas Drops" : "Quantity"} value={safeNumber(usesThreads ? pooledAtlasDrops(runs) : d.observed.quantity_average, '%')} color={COLOR.accent} />
           <StatTile boxed centered label="Rarity" value={safeNumber(d.observed.rarity_average, '%')} color={COLOR.accent} />
           <StatTile boxed centered label="Pack size" value={safeNumber(d.observed.pack_size_average, '%')} color={COLOR.accent} />
           <StatTile boxed centered label="Currency" value={safeNumber(d.observed.currency_average, '%')} color={COLOR.accent} />
+          {extraTiles.map(([label, value]) => <StatTile key={label} boxed centered label={label} value={safeNumber(value, '%')} color={COLOR.accent} />)}
         </div>
         <Stack gap={4} mt="xs"><Text size="xs" c="dimmed">{d.setup.map_type ?? 'Map setup unrecorded'} · Party {d.setup.party_size ?? 'unrecorded'}</Text>
-          <Text size="xs" c="dimmed">Multiplying Modifiers: {d.setup.multiplying_modifiers?.allocated == null ? '–' : d.setup.multiplying_modifiers.allocated ? `allocated · ${safeNumber(d.setup.multiplying_modifiers.fragment_count)} fragments` : 'not allocated'}</Text>
+          {!usesThreads && <Text size="xs" c="dimmed">Multiplying Modifiers: {d.setup.multiplying_modifiers?.allocated == null ? '–' : d.setup.multiplying_modifiers.allocated ? `allocated · ${safeNumber(d.setup.multiplying_modifiers.fragment_count)} fragments` : 'not allocated'}</Text>}
           {observedDeli && <Text size="xs" c="dimmed">{observedDeli.levels.map(l => `${l.percentage}% on ${l.count} maps`).join(', ')}{observedDeli.rewards.length > 0 && ` · ${observedDeli.rewards.map(r => `${r.name}: ${r.count}`).join(', ')}`}</Text>}
         </Stack>
       </div>

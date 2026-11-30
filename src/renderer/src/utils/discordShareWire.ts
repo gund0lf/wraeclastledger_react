@@ -233,7 +233,7 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
     if (tuple(payload,14) && payload[0] === 9) {
       const costs = readBookedShareCosts(payload);
       if (!costs) return null;
-      const decoded = decodeDiscordSharePayload(compatibleShareCore(JSON.stringify(payload), false));
+      const decoded = decodeDiscordSharePayload(compatibleShareCore(JSON.stringify(payload), false, true));
       return decoded ? { ...decoded, bookedCosts: costs } : null;
     }
     if (tuple(payload,13) && payload[0] === 8) {

@@ -32,6 +32,7 @@ import {
 
 /** Minimal structural map shape - keeps tests free of full MapData fixtures. */
 export interface ExportMapStats {
+  rawText?: string;
   quantity: number; rarity: number; packSize: number;
   moreCurrency: number; moreScarabs: number;
   atlasDrops?: number; moreThreads?: number;
@@ -118,7 +119,7 @@ export function buildDiscordExport(input: DiscordExportInput): string {
 
   const n = maps.length;
   const profit = computeProfit({
-    settings, mapCount: n, lootItems, manualLootItems, baselineTotal, investmentNeutralization,
+    settings, maps, mapCount: n, lootItems, manualLootItems, baselineTotal, investmentNeutralization,
   });
   const lootSummary = buildLootSummary({
     baselineItems,

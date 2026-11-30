@@ -348,9 +348,17 @@ async function fetchCategory(family: 'exchange' | 'stash', type: string, league:
 }
 
 // ─── Cache ────────────────────────────────────────────────────────────────────
+export function fixedEnchantIcon(name: string): string | undefined {
+  switch (name.trim().toLowerCase()) {
+    case 'divine vessel': return 'https://web.poecdn.com/image/Art/2DItems/Maps/SinFlaskEmpty.png';
+    case 'royal visage': return 'https://web.poecdn.com/image/Art/2DItems/Maps/UberVaalComplete.png';
+    default: return undefined;
+  }
+}
+
 const deviceMarketPrices = new Map<string, Map<string, number>>();
 const priceReads = new Map<string, Promise<void>>();
-export async function getDeviceMarketPrice(league: string, name: string, type: 'Thread' | 'AllflameEmber', retry = false): Promise<number | undefined> {
+export async function getDeviceMarketPrice(league: string, name: string, type: 'Thread' | 'AllflameEmber' | 'Fragment', retry = false): Promise<number | undefined> {
   await getItemIcons();
   const key = JSON.stringify([league, type]);
   const price = deviceMarketPrices.get(league)?.get(name);
@@ -715,7 +723,8 @@ export async function getItemIcons(): Promise<{
       return gemPreviewIcons.get(norm(name));
     },
     resolve(name: string): string | undefined {
-      if (!exactMap || !normMap) return undefined;
+      const fixed = fixedEnchantIcon(name);
+      if (fixed || !exactMap || !normMap) return fixed;
 
       const n = norm(name);
 
@@ -736,6 +745,12 @@ export async function getItemIcons(): Promise<{
       // 2. Normalised exact (diacritics, apostrophes stripped)
       const byNorm = normMap.get(n);
       if (byNorm) return byNorm;
+      if (n === 'the black barya') return 'https://web.poecdn.com/image/Art/2DItems/Currency/Faridun/FaridunBossKey.png';
+      const wombgift = /^(.+ wombgift) \(\d+\)$/i.exec(name.trim());
+      if (wombgift) {
+        const base = normMap.get(norm(wombgift[1]));
+        if (base) return base;
+      }
 
       // Do not silently turn an untraded Blighted tier into a normal map. A
       // live exact URL above keeps its fungus marker; otherwise use the glyph.

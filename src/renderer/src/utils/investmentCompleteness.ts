@@ -1,3 +1,4 @@
+import { enchantInvestment } from './mapEnchants';
 import { deviceInvestment } from './profit';
 import type { SessionSettings } from '../types';
 
@@ -31,7 +32,7 @@ const status = (configured: boolean, complete: boolean): InvestmentSectionStatus
  * the Share gate. A selected item with a zero price is incomplete: the current
  * persisted shape cannot distinguish "free" from "not entered".
  */
-export function investmentCompleteness(settings: SessionSettings): InvestmentCompleteness {
+export function investmentCompleteness(settings: SessionSettings, maps: readonly { rawText?: string }[] = []): InvestmentCompleteness {
   const baseMap: InvestmentSectionStatus = positive(settings.baseMapCost) ? 'filled' : 'empty';
 
   const chiselConfigured = settings.chiselUsed
@@ -102,7 +103,9 @@ export function investmentCompleteness(settings: SessionSettings): InvestmentCom
   for (const slot of deviceInvestment(settings).activeSlots) {
     if (slot?.name && (!positive(slot.price) || !positive(slot.count))) incompleteCostLabels.push(slot.name);
   }
-  if (settings.ember?.name && !positive(settings.ember.price)) incompleteCostLabels.push(settings.ember.name);
+  const enchant = enchantInvestment(settings, maps, maps.length);
+  for (const row of enchant.rows) if (row.missingUsage || row.missingPrice || enchant.overallocated) incompleteCostLabels.push(row.name);
+  if (enchant.unassignedCopies) incompleteCostLabels.push('Map enchantment on unreadable maps');
   if (chisel === 'incomplete') incompleteCostLabels.push('Chisel');
   if (rolling === 'incomplete') incompleteCostLabels.push('Rolling costs');
   if (delirium === 'incomplete') incompleteCostLabels.push('Delirium Orbs');

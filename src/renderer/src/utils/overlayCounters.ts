@@ -1,11 +1,14 @@
 import type { OverlayCounterSnapshot } from '../../../shared/overlay';
 import type { ManualSessionStatistics } from '../types';
-import { ATLAS_ANOMALIES, MERCENARY_ARCHETYPES, type ManualStatisticField } from './manualStatistics';
+import { ATLAS_ANOMALIES, MERCENARY_ARCHETYPES, encounterCounterFields, type ManualStatisticField } from './manualStatistics';
+
+import { encounterFamilyLabels } from './mapParser';
+import type { EncounterFamily } from '../types';
 
 const SCALAR_COUNTERS: ReadonlyArray<{ field: ManualStatisticField; label: string }> = [
   { field: 'starfallCraters', label: 'Starfall Craters' },
   { field: 'svalinnDrops', label: 'Svalinn drops' },
-  { field: 'wildwoodEncounters', label: 'Wildwood encounters' },
+  ...Object.entries(encounterCounterFields).map(([family, field]) => ({ field, label: encounterFamilyLabels[family as EncounterFamily] })),
 ];
 
 export const OVERLAY_COUNTER_OPTIONS = [

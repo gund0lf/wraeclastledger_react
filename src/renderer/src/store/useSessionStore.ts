@@ -645,6 +645,7 @@ export const useSessionStore = create<SessionStoreState>()(
           const previous = s.manualStatistics[field];
           const category = field === 'wildwoodEncounters' ? 'wildwood' : 'kalguuran';
           const next = setManualStatisticValue(s.manualStatistics, field, value);
+          if (field !== 'wildwoodEncounters' && field !== 'starfallCraters' && field !== 'svalinnDrops') return { manualStatistics: next };
           const addsObservation = value !== null && (previous === undefined || value > previous);
           if (!categoryHasRunStatisticsObservation(next, category)) {
             return { manualStatistics: clearRunStatisticsSetupCategory(next, category) };

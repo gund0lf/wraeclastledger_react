@@ -208,9 +208,9 @@ export const DashboardModule = () => {
   // session total is derived LIVE from settings + map count (the stored
   // settings.rollingCostPerMap was stale and is removed in migration v16).
   const profit = useMemo(() => computeProfit({
-    settings, mapCount: maps.length, lootItems, baselineTotal, investmentNeutralization,
+    settings, maps, mapCount: maps.length, lootItems, baselineTotal, investmentNeutralization,
     manualLootItems,
-  }), [maps.length, settings, lootItems, baselineTotal, investmentNeutralization, manualLootItems]);
+  }), [maps, settings, lootItems, baselineTotal, investmentNeutralization, manualLootItems]);
 
   // WP9 Tier 1: local pace estimate from parsedAt gaps. Null until >= 5
   // timestamped maps; never persisted, never shared, never load-bearing.
@@ -355,8 +355,8 @@ export const DashboardModule = () => {
         return investItems.some((inv) => normName(inv.name) === normName(r.name));
       })
       .map((r) => ({ name: r.name, value: Math.abs(r.delta) }));
-    return legacyMatches.concat(deviceInvestmentLosses(settings, maps.length, baselineItems, lootItems));
-  }, [hasBoth, losses, settings, maps.length, baselineItems, lootItems]);
+    return legacyMatches.concat(deviceInvestmentLosses(settings, maps.length, baselineItems, lootItems, maps));
+  }, [hasBoth, losses, settings, maps, baselineItems, lootItems]);
 
   const detectedTotal = detectedMatches.reduce((a, m) => a + m.value, 0);
 

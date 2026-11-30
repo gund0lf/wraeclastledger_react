@@ -14,6 +14,12 @@ export const CHANGELOG: ChangelogEntry[] = [
     version: '1.0.106',
     date: 'Unreleased',
     changes: [
+      'Run Statistics and overlay counters can record Mirage, Beyond, Buried Sentinel, Viridian Wildwood and Mirror of Delirium encounters alongside captured modifier counts. Enter Viridian Wildwood once in the encounter list and see its rate in the Wildwood section.',
+      'Investment prices Divine Vessel and Royal Visage. The Map Log adds a row for each enchant it finds. Use + Add enchant to plan a mixed run. Unreadable maps in a mixed run flag incomplete costs.',
+      'Covens strategy details show recorded Thread and Ember prices to two decimal places, Divine Vessel and Royal Visage item art, booked costs and Map averages. Timed Share previews include Div / Hour when it fits on the card.',
+      'Thread and Ember pickers start with an empty search. Atlas Calc aligns tree bonuses and keeps chisel bonuses on normal maps when projecting rewards.',
+      'The Covens Regex Builder can roll rare maps for two selected prefixes or suffixes and find keepers with three. Long keeper searches split into two copy buttons. Magic suffix searches match the name before the map tier.',
+      'Loot rows recognize The Black Barya and numbered Wombgifts.',
       'The Share preview and card length include up to two decimal places for Thread prices below 1 chaos.',
     ],
   },

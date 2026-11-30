@@ -1,4 +1,19 @@
 // Shared by Discord card presentation and the desktop size preview.
+export function authoredHourlyRate(text) {
+  const body = text.split(/\n[^\n]*\*\*Notes:\*\*/i, 1)[0];
+  const net = body.match(/\*\*Net Profit:\*\* ([+-]?[\d.]+)c(?:\s|$)/)?.[1];
+  const price = Number(body.match(/\*\*Divine Price:\*\* ([\d.]+)c/)?.[1]);
+  const minutes = Number(body.match(/\*\*Session Time:\*\* ([\d.]+) min/)?.[1]);
+  if (net === undefined || !(price > 0 && minutes > 0)) return null;
+  const rate = Number(net) / price * 60 / minutes;
+  return Number.isFinite(rate) ? rate : null;
+}
+
+export function withHourlyRate(text, rate) {
+  return Number.isFinite(rate) ? text.replace(/(\*\*Div \/ Map:\*\* [+-]?[\d.]+d)( \| \*\*Divine Price:\*\*)/,
+    (_, perMap, quote) => perMap + ' | **Div / Hour:** ' + rate.toFixed(1) + 'd' + quote) : text;
+}
+
 function compactPrice(value) {
   return value.toFixed(1).replace(/\.0+$/, '');
 }
@@ -49,8 +64,13 @@ export function covensExportLines(fields, maps, totalOrbCost, cardLabels) {
 // Keep the canonical text and structured measurements intact for later readers.
 export function compactCovensCard(text) {
   if (!/^\*\*Atlas Drops:\*\*/m.test(text)) return text;
+  const maps = text.match(/\*\*Maps:\*\* (\d+) \| \*\*Type:\*\*/)?.[1];
   const body = text.split('\n').filter(line => !line.startsWith('**Atlas choices:** ')).join('\n');
   return body.split('\n').map(line => {
+    if (maps && line.startsWith('**Atlas Drops:**')) {
+      return line.replace(/(\d+(?:\.\d+)?%) \((\d+) maps?\)/g,
+        (full, value, count) => count === maps ? value : full);
+    }
     if (line.length <= 140) return line;
     if (line.startsWith('**Orb spend:** ')) {
       const parts = line.slice('**Orb spend:** '.length).split(' · ');

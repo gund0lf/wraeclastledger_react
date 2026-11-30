@@ -5,7 +5,7 @@ import { parseSafeCatalogue, parseSafeDetail, parseSafeEvidence, parseSafeList, 
 export type SafeRead = (path: string) => Promise<unknown>
 const bridge: SafeRead = async path => {
   const r = await window.api.authorHandoff({ action: 'read', path })
-  if (!r.ok) throw new Error(r.error)
+  if (!r.ok) throw Object.assign(new Error(r.error), { status: r.status })
   return r.value
 }
 export const safeDetailPath = (i: Pick<SafeIdentity, 'scope' | 'snapshot_key' | 'id'>) => i.scope === 'frozen'
@@ -26,7 +26,12 @@ export class SafeStrategyReader {
     return page
   }
   async detail(identity: SafeIdentity, fresh = false): Promise<SafeDetail> {
-    const d = parseSafeDetail(await this.read(safeDetailPath(identity) + '?format=covens-v1'))
+    const path = safeDetailPath(identity)
+    const payload = await this.read(path + '?format=covens-enchants-v1').catch(error => {
+      if (error?.status !== 400) throw error
+      return this.read(path + '?format=covens-v1')
+    })
+    const d = parseSafeDetail(payload)
     if (d.id !== identity.id || d.scope !== identity.scope || d.snapshot_key !== identity.snapshot_key ||
       (!fresh && !sameSafeIdentity(d, identity))) throw new Error('The strategy changed. Refresh its card to continue.')
     if (d.lifecycle.state !== d.scope || (d.scope === 'frozen' && (d.continuation_setup.status !== 'unavailable' || d.continuation_setup.reason !== 'frozen')))
@@ -45,12 +50,20 @@ export class SafeStrategyReader {
   }
   private async readEvidence(d: SafeDetail): Promise<SafeRun[]> {
     const runs: SafeRun[] = [], cursors = new Set<string>()
+    let format = getManifest().leagueRules?.[d.league ?? '']?.threadSlots ? 'covens-enchants-v1' : ''
     let cursor: string | null = null
     do {
       const params = new URLSearchParams({ revision: String(d.revision), read_version: d.read_version, limit: '20' })
-      if (getManifest().leagueRules?.[d.league ?? '']?.threadSlots) params.set('format', 'covens-v1')
+      if (format) params.set('format', format)
       if (cursor) params.set('cursor', cursor)
-      const page = parseSafeEvidence(await this.read(`${safeDetailPath(d)}/evidence?${params}`))
+      const readPage = () => this.read(`${safeDetailPath(d)}/evidence?${params}`)
+      const body = await readPage().catch(error => {
+        if (cursor || format !== 'covens-enchants-v1' || error?.status !== 400) throw error
+        format = 'covens-costs-v1'
+        params.set('format', format)
+        return readPage()
+      })
+      const page = parseSafeEvidence(body)
       if (page.strategy_id !== d.id || page.revision !== d.revision || page.read_version !== d.read_version ||
         page.runs.some((r, i) => r.ordinal !== runs.length + i + 1) || runs.length + page.runs.length > 100)
         throw new Error('Historical evidence changed or is incomplete. Refresh the strategy.')

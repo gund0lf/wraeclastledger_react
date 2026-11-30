@@ -33,6 +33,7 @@ import {
   generateBuilderRegex,
   generateMagicMapRegex,
   getAvailablePresetIds,
+  magicMapAffixToken,
   MAGIC_MAP_STAT_LABELS,
   REGEX_CHAR_LIMIT,
 } from '../utils/regexBuilder';
@@ -40,6 +41,8 @@ import { ALLFLAME_MANIFEST } from '../../../shared/gameData/manifest';
 import { CURRENT_LEAGUE, currentLeagueSync } from '../utils/league';
 import { activeChiselTypes, getManifest } from '../utils/gameData';
 import { COLOR, FONT } from '../utils/uiTokens';
+import { RareMapWorkflow } from './RareMapWorkflow';
+import { rareMapChoices } from '../utils/rareMapSearch';
 
 // ─── POS Algorithm ────────────────────────────────────────────────────────────
 
@@ -333,13 +336,22 @@ const ModGroupEditor = ({
 
 // ─── Magic-map workflow ───────────────────────────────────────────────────────
 
-type EditableMagicMapPredicate = MagicMapPredicate & { id: string };
+type EditableMagicMapPredicate = MagicMapPredicate & { id: string; namedOption?: string };
+
+// Magic item names expose the affix name even when different tiers share stat text.
+const magicAffixNames = rareMapChoices.filter(row => !row.token).map(({ affix }) => ({
+  value: 'name:' + affix.id,
+  label: affix.name,
+  disabled: affix.name === 'Enthralled' || affix.name === 'Fleet',
+  token: magicMapAffixToken(affix.side, affix.name),
+}));
 
 const magicMapConditionOptions = (atlasDrops: boolean) => [
   ...Object.entries(MAGIC_MAP_STAT_LABELS)
   .filter(([stat]) => !(atlasDrops ? ['quantity', 'moreScarabs'] : ['atlasDrops', 'moreThreads']).includes(stat))
   .map(([value, label]) => ({ value: `stat:${value}`, label: `${label} threshold` })),
   { value: 'token', label: 'Text / regex token' },
+  ...(atlasDrops ? magicAffixNames.map(({ value, label, disabled }) => ({ value, label, disabled })) : []),
   { value: 'open:either', label: 'Either open affix' },
   { value: 'open:prefix', label: 'Open prefix' },
   { value: 'open:suffix', label: 'Open suffix' },
@@ -348,13 +360,16 @@ const magicMapConditionOptions = (atlasDrops: boolean) => [
 const conditionTypeValue = (condition: EditableMagicMapPredicate): string => {
   if (condition.kind === 'stat') return `stat:${condition.stat}`;
   if (condition.kind === 'open-affix') return `open:${condition.side}`;
-  return 'token';
+  return condition.namedOption ?? 'token';
 };
 
 const replaceConditionType = (
   condition: EditableMagicMapPredicate,
   value: string,
 ): EditableMagicMapPredicate => {
+  const named = magicAffixNames.find(option => option.value === value);
+  if (named?.disabled) return condition;
+  if (named) return { id: condition.id, kind: 'token', token: named.token, namedOption: named.value };
   if (value.startsWith('stat:')) {
     return {
       id: condition.id,
@@ -377,7 +392,7 @@ const replaceConditionType = (
   };
 };
 
-const predicateWithoutId = ({ id: _id, ...predicate }: EditableMagicMapPredicate): MagicMapPredicate =>
+const predicateWithoutId = ({ id: _id, namedOption: _option, ...predicate }: EditableMagicMapPredicate): MagicMapPredicate =>
   predicate as MagicMapPredicate;
 
 const conditionDescription = (condition: EditableMagicMapPredicate): string => {
@@ -405,6 +420,7 @@ const MagicMapConditionEditor = ({
       size="xs"
       label="Condition"
       data={options}
+      renderOption={({ option }) => <span title={option.disabled ? `${option.label} can't be told apart from similar modifiers in stash search.` : undefined}>{option.label}</span>}
       value={conditionTypeValue(condition)}
       allowDeselect={false}
       style={{ flex: 1.15, minWidth: 150 }}
@@ -426,7 +442,7 @@ const MagicMapConditionEditor = ({
         })}
       />
     )}
-    {condition.kind === 'token' && (
+    {condition.kind === 'token' && !condition.namedOption && (
       <TextInput
         size="xs"
         label="Token"
@@ -728,6 +744,7 @@ export const BuilderTab = () => {
   const groups = regexBuilderGroups;
   const rootRef = useRef<HTMLDivElement>(null);
   const [craftingOpen, setCraftingOpen] = useState(true);
+  const [rareOpen, setRareOpen] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [howOpen, setHowOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
@@ -838,6 +855,11 @@ export const BuilderTab = () => {
               K-of-N groups remain available for symmetric mod-count rules.
             </Text>
           </Alert>
+          {atlasDrops && <Stack gap={0}>
+            <SectionBar open={rareOpen} title="Rare Map Workflow" description="" meta=""
+              onToggle={() => setRareOpen(open => !open)} />
+            <Collapse in={rareOpen}><RareMapWorkflow /></Collapse>
+          </Stack>}
           <Stack gap={0}>
             <SectionBar
               open={craftingOpen}

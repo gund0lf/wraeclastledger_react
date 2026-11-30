@@ -8,6 +8,10 @@ export interface CovensWire {
   atlas: CovensImport['atlas']
   orbs: { id: string; used: number; price_each: Price }[] | null
   completion_objectives?: number
+  deified_maps?: number
+  enchants?: { id: 'divine-vessel' | 'royal-visage'; used: number; price_each: Price }[]
+  ember_used?: number
+  primary_enchant?: 'divine-vessel' | 'royal-visage' | null
   map_stats?: Record<'rarity' | 'pack' | 'currency' | 'more_maps' | 'div_cards', Observation>
   atlas_drops: Observation
   more_threads: Observation

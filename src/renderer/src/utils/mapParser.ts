@@ -37,6 +37,18 @@ function readEncounterFamilies(lines: readonly string[]): EncounterFamily[] | un
   return readable ? [...families] : undefined;
 }
 
+export function copiedMapEnchant(map: { rawText?: string }): 'Divine Vessel' | 'Royal Visage' | null | undefined {
+  if (!map.rawText) return undefined;
+  const text = stripMapColors(map.rawText);
+  if (/^Deified \(enchant\)\r?$/m.test(text)) return 'Divine Vessel';
+  if (/^Temporal Incursions in Area are Alluring \(enchant\)\r?$/m.test(text)) return 'Royal Visage';
+  return /^Item Class: Maps\r?$/m.test(text) && /^Travel to a Map of this tier or lower/m.test(text) && !/^Unidentified\r?$/m.test(text) ? null : undefined;
+}
+
+export function isDeifiedMap(map: Pick<MapData, 'rawText'>): boolean {
+  return copiedMapEnchant(map) === 'Divine Vessel';
+}
+
 type EncounterMap = Pick<MapData, 'confirmedEncounters' | 'rawText'>;
 
 export function confirmedMapEncounters(map: EncounterMap): EncounterFamily[] | undefined {

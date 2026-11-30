@@ -1,5 +1,7 @@
 import type { CovensWire } from './covensWireValidator.mjs'
 
+export function authoredHourlyRate(text: string): number | null
+export function withHourlyRate(text: string, rate: number | null): string
 export function compactCovensCard(text: string): string
 export function covensExportLines(
   fields: CovensWire,

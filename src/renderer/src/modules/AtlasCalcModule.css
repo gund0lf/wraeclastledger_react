@@ -81,6 +81,11 @@
   padding: 7px 8px;
 }
 
+.atlas-tree-bonus-rows { margin: 6px 0 0; font-size: var(--mantine-font-size-xs); }
+.atlas-tree-bonus-rows > div { display: flex; justify-content: space-between; gap: 8px; padding-block: 2px; }
+.atlas-tree-bonus-rows dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.atlas-tree-bonus-rows + p { border-top: 1px solid var(--mantine-color-default-border); padding-top: 6px; }
+
 .atlas-calc-guidance.is-attention {
   background: rgba(250, 176, 5, 0.045);
   border-color: rgba(250, 176, 5, 0.18);

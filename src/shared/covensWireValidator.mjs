@@ -80,8 +80,17 @@ function validBaseFields(v,maps) {
 
 export function validCovens(value, maps) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const { map_stats, completion_objectives, ...wire } = value;
+  const { map_stats, completion_objectives, deified_maps, enchants, ember_used, primary_enchant, ...wire } = value;
   return (!Object.hasOwn(value, 'completion_objectives') || int(completion_objectives, 100))
+    && (!Object.hasOwn(value, 'deified_maps') || int(deified_maps, maps) && deified_maps > 0)
+    && (!Object.hasOwn(value, 'primary_enchant') || primary_enchant === null || ['divine-vessel','royal-visage'].includes(primary_enchant))
+    && (!Object.hasOwn(value, 'ember_used') || wire.ember != null && int(ember_used, maps))
+    && (!Object.hasOwn(value, 'enchants') || (Array.isArray(enchants) && enchants.length > 0 && enchants.length <= 2
+      && enchants.every(row => shape(row, ['id','used','price_each']) && ['divine-vessel','royal-visage'].includes(row.id)
+        && int(row.used, maps) && row.used > 0 && price(row.price_each))
+      && unique(enchants, row => row.id)
+      && enchants.reduce((sum, row) => sum + row.used, 0) + (wire.ember ? ember_used ?? maps : 0) <= maps
+      && (deified_maps === undefined || deified_maps === enchants.find(row => row.id === 'divine-vessel')?.used)))
     && (!Object.hasOwn(value, 'map_stats') || (shape(map_stats, ['rarity','pack','currency','more_maps','div_cards'])
       && Object.values(map_stats).every(metric => observed(metric, maps))))
     && validBaseFields(wire, maps);

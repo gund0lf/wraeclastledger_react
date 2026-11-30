@@ -14,7 +14,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Image } from '@mantine/core';
 import { IconFlame, IconNeedleThread, IconBug, IconCircleDashed, IconDiamond, IconTool, IconWorld } from '@tabler/icons-react';
-import { useIconCatalogueVersion, getItemIcons } from '../../utils/itemIcons';
+import { useIconCatalogueVersion, getItemIcons, fixedEnchantIcon } from '../../utils/itemIcons';
 import { useSessionStore } from '../../store/useSessionStore';
 import { COLOR } from '../../utils/uiTokens';
 import type { LootCategory } from '../../types';
@@ -71,7 +71,7 @@ export const PoeItemIcon = ({
   const url = representativeCategory
     ? resolvers?.resolveCategoryIcon(representativeCategory)
     : name
-      ? (gemPreview ? resolvers?.resolveGemPreview(name) : resolvers?.resolve(name))
+      ? (gemPreview ? resolvers?.resolveGemPreview(name) : fixedEnchantIcon(name) ?? resolvers?.resolve(name))
       : undefined;
   useEffect(() => setImageFailed(false), [url]);
 

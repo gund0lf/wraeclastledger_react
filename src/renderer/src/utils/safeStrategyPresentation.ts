@@ -65,10 +65,10 @@ export function safeSetupUnavailableMessage(reason: string): string {
   return Object.hasOwn(messages, reason) ? messages[reason] : 'The reusable setup is unavailable.'
 }
 
-export function pooledAtlasDrops(runs: readonly SafeRun[] | null) {
+export function pooledAtlasDrops(runs: readonly SafeRun[] | null, key: 'atlas_drops' | 'more_threads' | 'more_maps' | 'div_cards' = 'atlas_drops') {
   let sum = 0, count = 0
   for (const run of runs ?? []) {
-    const sample = run.covens?.atlas_drops
+    const sample = key === 'atlas_drops' || key === 'more_threads' ? run.covens?.[key] : run.covens?.map_stats?.[key]
     if (sample) { sum += sample.sum; count += sample.count }
   }
   return count ? sum / count : null

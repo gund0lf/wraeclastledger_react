@@ -209,11 +209,12 @@ export class AuthorHandoffService {
     const outcome = r.outcome === null ? null : parseAuthorOutcome(r.outcome)
     return { ...r, outcome } as AuthorStatus
   }
-  async handle(input: unknown): Promise<{ ok: true; value: unknown } | { ok: false; error: string; terminal?: boolean;
+  async handle(input: unknown): Promise<{ ok: true; value: unknown } | { ok: false; error: string; status?: number; terminal?: boolean;
     storageCode?: ShareStorageCode; recoveryConfirmationRequired?: true }> {
     try { return { ok: true, value: await this.dispatch(input) } }
     catch (e) { return { ok: false, error: e instanceof AuthorExchangeError || e instanceof ShareIntentError || e instanceof ProtectedShareStorageError || e instanceof ShareRecoveryConfirmationError || e instanceof PendingNameRequestError ? e.message :
       'Author confirmation could not be completed. Check the selected operation and try again.',
+      ...(exact(input, ['action','path']) && input.action === 'read' && e instanceof AuthorExchangeError && e.status === 400 ? { status: 400 } : {}),
       ...(e instanceof ProtectedShareStorageError ? { storageCode: e.code } : {}),
       ...(e instanceof ShareRecoveryConfirmationError ? { recoveryConfirmationRequired: true as const } : {}),
       ...(e instanceof AuthorExchangeError && e.terminal ? { terminal: true } : {}) } }
@@ -221,8 +222,8 @@ export class AuthorHandoffService {
   private async dispatch(input: unknown): Promise<unknown> {
     if (exact(input, ['action']) && input.action === 'available') return this.options.origin !== null
     if (!this.options.origin) throw new Error('Disabled')
-    if ((exact(input, ['action']) || exact(input, ['action','format']) && input.format === 'covens-costs-v1') && input.action === 'share-formats') {
-      const format = 'format' in input ? 'covens-costs-v1' : 'covens-v1'
+    if ((exact(input, ['action']) || exact(input, ['action','format']) && (input.format === 'covens-costs-v1' || input.format === 'covens-enchants-v1')) && input.action === 'share-formats') {
+      const format = 'format' in input ? input.format === 'covens-enchants-v1' ? 'covens-enchants-v1' : 'covens-costs-v1' : 'covens-v1'
       const state = await this.call('/state?format=' + format).catch(() => null)
       const support = covensFormatSupport(state, format)
       if (support === null) throw new AuthorExchangeError(format === 'covens-v1' ? COVENS_CHECK_FAILED : COST_CHECK_FAILED)
@@ -376,7 +377,8 @@ export class AuthorHandoffService {
         throw new AuthorExchangeError(error instanceof AuthorExchangeError && error.status !== undefined
           ? error.status === 429 ? rateLimitMessage(error.retryAfterSeconds, 'strategy')
             : publicReadMessages[error.status] ?? 'Could not load the public strategy data. Refresh and retry.'
-          : 'Could not reach online strategies. Retry later. Local tracking and saved sessions are still available.')
+          : 'Could not reach online strategies. Retry later. Local tracking and saved sessions are still available.', false,
+          error instanceof AuthorExchangeError && error.status === 400 && url.searchParams.get('format') === 'covens-enchants-v1' ? 400 : undefined)
       }
     }
     if (exact(input, ['action']) && input.action === 'state') {
@@ -443,8 +445,12 @@ export class AuthorHandoffService {
         !await this.options.vault.durableForSession(sessionIdentity, null))
         throw new ShareRecoveryConfirmationError()
       this.options.vault.requireEncryptionAvailable()
-      if (JSON.parse(core)[0] === 9) {
-        core = compatibleShareCore(core, await this.dispatch({ action: 'share-formats', format: 'covens-costs-v1' }) === true)
+      const parsedCore = JSON.parse(core)
+      if (parsedCore[0] === 9 || parsedCore[0] === 8) {
+        const costs = parsedCore[0] === 9 && await this.dispatch({ action: 'share-formats', format: 'covens-costs-v1' }) === true
+        const needsEnchants = ['deified_maps','enchants','primary_enchant','ember_used'].some(key => Object.hasOwn(parsedCore[12], key))
+        const enchants = costs && needsEnchants && await this.dispatch({ action: 'share-formats', format: 'covens-enchants-v1' }) === true
+        core = compatibleShareCore(core, costs, enchants)
       }
       if ([8,9].includes(JSON.parse(core)[0])) {
         const previous = await this.dispatch({ action: 'share-result', context: c, sessionIdentity, targetGeneration, refresh: true }) as AuthorResults['share-result']

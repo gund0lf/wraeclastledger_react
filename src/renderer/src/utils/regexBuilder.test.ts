@@ -5,6 +5,7 @@ import {
   generateBuilderRegex,
   generateMagicMapRegex,
   generatePosRegex,
+  magicMapAffixToken,
   getAvailablePresetIds,
   OPEN_EITHER_PATTERN,
   OPEN_PREFIX_PATTERN,
@@ -12,6 +13,17 @@ import {
   REGEX_CHAR_LIMIT,
 } from './regexBuilder';
 import { ATLAS_PRESET_GROUPS, PRESET_GROUPS, type ModGroupState } from './regexBuilderPresets';
+
+it('matches magic suffixes before the tier with or without a prefix', () => {
+  const options = ['of Curses', 'of the Juggernaut'].map(name =>
+    ({ kind: 'token' as const, token: magicMapAffixToken('Suffix', name) }));
+  const { regex } = generateMagicMapRegex({ required: [], alternatives: options });
+  const match = new RegExp(regex.slice(1, -1), 'i');
+  expect(match.test('Map of Curses (Tier 16)')).toBe(true);
+  expect(match.test('Fleet Map of the Juggernaut (Tier 15)')).toBe(true);
+  expect(match.test('Magnifying Map of Miring (Tier 16)')).toBe(false);
+  expect(match.test('Map (Tier 16) of Curses')).toBe(false);
+});
 
 const group = (
   id: string,

@@ -169,6 +169,13 @@
 .device-grid > * { min-width: 0; }
 .device-grid > p { text-align: right; }
 .device-grid > p:first-child, .device-grid .device-ember p { text-align: left; }
+.device-grid > .device-observed-enchant {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-start: 4px;
+  text-align: start;
+}
 .device-grid .mantine-NumberInput-input { padding-inline: 4px; }
 .device-grid .mantine-NumberInput-input { text-align: right; }
 .device-total { font-variant-numeric: tabular-nums; white-space: nowrap; }

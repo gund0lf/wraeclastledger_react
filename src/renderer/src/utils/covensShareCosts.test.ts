@@ -35,6 +35,24 @@ describe('booked Covens share costs', () => {
     assert.equal(compatibleShareCore(JSON.stringify(legacy),false), JSON.stringify(legacy))
   })
 
+  it('keeps the legacy Ember identity and moves mixed enchant spend into the booked base exactly once', () => {
+    const ember = { id: 'allflame-ember-of-flesh', price_each: { unit: 'divine', amount: 0.25 } }
+    const fields = { ember, ember_used: 1, enchants: [
+      { id:'divine-vessel', used: 8, price_each: { unit:'chaos', amount:4 } },
+      { id:'royal-visage', used: 1, price_each: { unit:'chaos', amount:25 } },
+    ] }
+    const core: unknown[] = [9, 0, [10], [20.2,202,210,8,1,100], [], [], [], [], [], '', null, null, fields, [100,10]]
+    const json = JSON.stringify(core)
+    const projected = JSON.parse(compatibleShareCore(json, true))
+    assert.deepEqual(projected[12], {ember:{id:ember.id,price_each:null}})
+    assert.deepEqual(projected[13], [182,10])
+    assert.deepEqual(projected[3], core[3])
+    assert.equal(compatibleShareCore(json,true,true), json)
+    assert.deepEqual(JSON.parse(compatibleShareCore(JSON.stringify(projected),true)), projected)
+    core[12] = {ember}
+    assert.equal(compatibleShareCore(JSON.stringify(core),true), JSON.stringify(core))
+  })
+
   it('pairs rewards only when their level and reward were observed together', () => {
     const map = parseMapClipboard(['Item Class: Maps','Rarity: Rare','Fixture','Map (Tier 16)','--------',
       'Travel to a Map of this tier or lower by using this in a personal Map Device.'].join('\n'))!

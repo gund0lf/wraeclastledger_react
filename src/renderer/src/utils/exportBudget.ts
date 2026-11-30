@@ -25,6 +25,7 @@
 import { EXPORT_EMOJI } from './discordEmoji';
 import { DISCORD_SHARE_COMMAND_MAX } from './discordShareWire';
 import { LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
+import { authoredHourlyRate, compactCovensCard, withHourlyRate } from '../../../shared/covensCard.mjs';
 
 export const DISCORD_MSG_LIMIT = 2000;
 
@@ -162,12 +163,14 @@ const visibleCardExport = (exportText: string): string => exportText
  * card (and its desktop preview/budget) changes units. Per-map cost and Divine
  * price intentionally stay in Chaos, while the three session totals switch at
  * one Divine. */
-export function presentAuthoredTotals(exportText: string): string {
+export function presentAuthoredTotals(exportText: string, bodyLimit = Infinity): string {
+  const rate = authoredHourlyRate(exportText);
+  exportText = compactCovensCard(exportText);
   const divinePriceMatch = exportText.match(/Divine Price:\*{0,2}\s*([\d.]+)c/i);
   const divinePrice = divinePriceMatch ? Number(divinePriceMatch[1]) : 0;
   if (!Number.isFinite(divinePrice) || divinePrice <= 0) return exportText;
 
-  return exportText.replace(
+  const plain = exportText.replace(
     /(Total Invest|Total Return|Net Profit):(\*{0,2}\s*)([+-]?[\d.]+)c/gi,
     (matched, label: string, separator: string, rawAmount: string) => {
       const chaos = Number(rawAmount);
@@ -177,7 +180,12 @@ export function presentAuthoredTotals(exportText: string): string {
       return `${label}:${separator}${explicitPlus}${divines.toFixed(1)}d`;
     },
   );
+  const rated = withHourlyRate(plain, rate);
+  return rated.length <= bodyLimit ? rated : plain;
 }
+
+const currentHeaderLength = (text: string): number => CURRENT_CARD_HEADER_ALLOWANCE
+  + (/^\*\*Atlas Drops:\*\*/m.test(text) ? ' · 100 sessions'.length : 0);
 
 const lootCaption = (summary: LootSummary | null): string => {
   if (!summary) return '';
@@ -197,7 +205,8 @@ export function compactPostedCardPreview(
   const caption = lootCaption(summary);
   // Preview-only fallback for a glyph missing in some desktop emoji fonts.
   // The submission bytes and Discord decoration contract remain unchanged.
-  const visible = presentAuthoredTotals(visibleCardExport(exportText))
+  const raw = visibleCardExport(exportText);
+  const visible = presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - currentHeaderLength(raw) - caption.length)
     .replace(/^\uD83E\uDEA8\s*(?=\*\*Chisel:)/gm, '');
   return `${caption}${caption ? '\n' : ''}${visible}`;
 }
@@ -212,15 +221,15 @@ export function computeShareBudget(
   exportTextNoNotes: string,
   notesLength: number,
 ): ShareBudget {
-  const presented = presentAuthoredTotals(exportText);
-  const presentedNoNotes = presentAuthoredTotals(exportTextNoNotes);
+  const presented = presentAuthoredTotals(exportText, DISCORD_MSG_LIMIT - CURRENT_CARD_HEADER_ALLOWANCE);
+  const presentedNoNotes = presentAuthoredTotals(exportTextNoNotes, 0);
   const plainCardLength = CURRENT_CARD_HEADER_ALLOWANCE + presented.length;
   const decoratedCardLength = CURRENT_CARD_HEADER_ALLOWANCE + projectDecoratedLength(presented);
   const bestDecoration = projectBestDecoratedLength(
     presented,
     DISCORD_MSG_LIMIT - CURRENT_CARD_HEADER_ALLOWANCE,
   );
-  const pooledPlainCardLength = CARD_HEADER_ALLOWANCE + presented.length;
+  const pooledPlainCardLength = CARD_HEADER_ALLOWANCE + presentAuthoredTotals(exportText, DISCORD_MSG_LIMIT - CARD_HEADER_ALLOWANCE).length;
   const budgetForNotes = DISCORD_MSG_LIMIT
     - CARD_HEADER_ALLOWANCE
     - presentedNoNotes.length
@@ -251,12 +260,12 @@ export function computeCompactShareBudget(
   notesLength: number,
   summary: LootSummary | null,
 ): ShareBudget {
-  const visible = presentAuthoredTotals(visibleCardExport(exportText));
-  const visibleNoNotes = presentAuthoredTotals(visibleCardExport(exportTextNoNotes));
+  const raw = visibleCardExport(exportText);
   const caption = lootCaption(summary);
+  const currentHeader = currentHeaderLength(raw);
+  const visible = presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - currentHeader - caption.length);
+  const visibleNoNotes = presentAuthoredTotals(visibleCardExport(exportTextNoNotes), 0);
   const currentBody = caption.length + visible.length;
-  const sessionLabelLength = /^\*\*Atlas Drops:\*\*/m.test(visible) ? ' · 100 sessions'.length : 0;
-  const currentHeader = CURRENT_CARD_HEADER_ALLOWANCE + sessionLabelLength;
   const reservedHeader = Math.max(currentHeader, POOLED_CARD_HEADER_ALLOWANCE);
   const plainCardLength = currentHeader + currentBody;
   const decoratedCardLength = currentHeader + caption.length + projectDecoratedLength(visible);
@@ -264,7 +273,8 @@ export function computeCompactShareBudget(
     visible,
     DISCORD_MSG_LIMIT - currentHeader - caption.length,
   );
-  const pooledPlainCardLength = reservedHeader + currentBody;
+  const pooledPlainCardLength = reservedHeader + caption.length
+    + presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - reservedHeader - caption.length).length;
   const budgetForNotes = DISCORD_MSG_LIMIT
     - reservedHeader
     - caption.length

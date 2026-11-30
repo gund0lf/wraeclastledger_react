@@ -14,6 +14,20 @@ import {
 } from './exportBudget';
 
 describe('exportBudget', () => {
+  it('drops the hourly rate only when the rated card would exceed 2,000 characters', () => {
+    const raw = '**Net Profit:** +100c\n**Session Time:** 60 min\n**Div / Map:** 1d | **Divine Price:** 100c';
+    const rated = presentAuthoredTotals(raw);
+    expect(rated).toContain('**Div / Hour:** 1.0d');
+    const atLimit = raw + 'x'.repeat(DISCORD_MSG_LIMIT - CURRENT_CARD_HEADER_ALLOWANCE - rated.length);
+    expect(computeCompactShareBudget('', atLimit, atLimit, 0, null).postedCardLength).toBe(2000);
+    expect(compactPostedCardPreview(atLimit, null)).toContain('**Div / Hour:**');
+    const overflow = atLimit + 'x';
+    expect(compactPostedCardPreview(overflow, null)).not.toContain('**Div / Hour:**');
+    const budget = computeCompactShareBudget('', overflow, overflow, 0, null);
+    expect(budget.fitsPlain).toBe(true);
+    expect(budget.postedCardLength).toBe(CURRENT_CARD_HEADER_ALLOWANCE + compactPostedCardPreview(overflow, null).length);
+  });
+
   it('reserves the bot session count in the Covens card heading', () => {
     const raw = '**Atlas Drops:** 72% (6 maps)';
     const budget = computeCompactShareBudget('', raw, raw, 0, null);

@@ -1,5 +1,6 @@
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
+import { enchantInvestment } from './mapEnchants';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 /**
  * profit.ts — single source of truth for ALL profit / cost / multiplier math (WP1).
@@ -117,7 +118,7 @@ export function deviceInvestment(settings: DeviceSettings) {
   };
 }
 
-export function computeCosts(settings: SessionSettings, mapCount: number): CostBreakdown {
+export function computeCosts(settings: SessionSettings, mapCount: number, maps: readonly { rawText?: string }[] = []): CostBreakdown {
   const chiselCost = settings.chiselType && settings.chiselPrice > 0 ? settings.chiselPrice : 0;
   const hasPreservation = settings.scarabs.some((s) => isPreservationScarab(s.name));
   const perMapScarabs = hasPreservation
@@ -129,11 +130,13 @@ export function computeCosts(settings: SessionSettings, mapCount: number): CostB
   const isSplit = settings.advSplitPrice > 0;
   // Split sessions: each run consumes half a (map + chisel + split op); scarabs are per-run.
   const device = deviceInvestment(settings);
-  const perMapBase = device.threadCost + device.emberCost + (isSplit
+  const enchant = enchantInvestment(settings, maps, mapCount);
+  const base = device.threadCost + (isSplit
     ? (settings.baseMapCost + chiselCost + settings.advSplitPrice) / 2 + perMapScarabs
     : settings.baseMapCost + chiselCost + perMapScarabs);
   const rollingSessionTotal = computeRollingSessionTotal(settings, mapCount);
-  const totalInvest = perMapBase * mapCount + rollingSessionTotal + oneTimeScarabs;
+  const perMapBase = base + (mapCount ? enchant.total / mapCount : device.emberCost);
+  const totalInvest = base * mapCount + (mapCount ? enchant.total : 0) + rollingSessionTotal + oneTimeScarabs;
   const mapAndRollingChaos = (isSplit ? (settings.baseMapCost + settings.advSplitPrice) / 2 : settings.baseMapCost) * mapCount + rollingSessionTotal;
   const threadsAfterSavingsChaos = device.threadCost * mapCount;
   return { chiselCost, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
@@ -150,6 +153,7 @@ export function hasInvestmentCosts(settings: SessionSettings, mapCount: number):
 /* ------------------------------------------------------------------ */
 
 export interface ProfitInputs {
+  maps?: readonly { rawText?: string }[];
   settings: SessionSettings;
   mapCount: number;
   lootItems: LootItem[];
@@ -179,7 +183,7 @@ export interface ProfitResult extends CostBreakdown {
 export function computeProfit(input: ProfitInputs): ProfitResult {
   const { settings, mapCount, lootItems, baselineTotal } = input;
   const neutralization = input.investmentNeutralization ?? 0;
-  const costs = computeCosts(settings, mapCount);
+  const costs = computeCosts(settings, mapCount, input.maps);
 
   const rawReturn = lootItems.filter((l) => !l.excluded).reduce((a, b) => a + b.total, 0);
   const hasReturn = lootItems.length > 0;

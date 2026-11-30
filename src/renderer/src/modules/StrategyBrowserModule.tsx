@@ -284,6 +284,7 @@ const StrategyBrowserContent = ({ safe }: { safe: boolean }) => {
       if (plan.device && setup.league === useSessionStore.getState().settings.leagueName) {
         updateSetting('threadSlots', plan.device.threadSlots);
         updateSetting('ember', plan.device.ember);
+        updateSetting('mapEnchants', plan.device.mapEnchants);
         if (plan.atlasTreeUrl) updateSetting('atlasChoiceAnswers', {
           sourceUrl: plan.atlasTreeUrl, leagueName: setup.league, effects: plan.device.choices,
         });

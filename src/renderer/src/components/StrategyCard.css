@@ -304,3 +304,45 @@
     justify-content: center;
   }
 }
+
+.strategy-card-expanded.strategy-card-triptych .strategy-detail-setup-grid {
+  grid-template-columns: minmax(190px, 1.1fr) minmax(150px, .75fr) minmax(212px, 1fr);
+  overflow-x: auto;
+}
+
+.strategy-detail-investment {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.strategy-detail-investment > div {
+  margin: 0;
+  padding: 0;
+}
+
+.strategy-detail-setup-grid > .strategy-card-cost-panel {
+  grid-area: 1 / 2;
+}
+
+.strategy-detail-setup-grid > .strategy-card-map-panel {
+  grid-area: 1 / 3;
+}
+
+.strategy-detail-setup-grid > .strategy-card-supporting-note,
+.strategy-detail-setup-grid > .strategy-card-supporting-evidence {
+  grid-column: 1 / -1;
+  grid-row: auto;
+}
+
+.strategy-detail-map-averages {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@container (max-width: 850px) {
+  .strategy-detail-map-averages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -232,12 +232,14 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
   const bonusLabel = `+${completion.itemQuantity}% item quantity`;
   const typeLabel = threads?.types === 1 ? 'Thread type' : 'Thread types';
   const currentCalc = syncState === 'current' ? settings.atlasStatsRead?.calc : undefined;
-  const treeBonuses = currentCalc ? [
-    currentCalc.areaPackSize && `+${currentCalc.areaPackSize}% area pack size`,
-    currentCalc.areaRarity && `+${currentCalc.areaRarity}% area item rarity`,
-    currentCalc.increasedThreadsFound && `${currentCalc.increasedThreadsFound}% increased Threads found`,
-    currentCalc.increasedMapsFound && `${currentCalc.increasedMapsFound}% increased Maps found`,
-    currentCalc.mapsFoundPerExplicit && `${currentCalc.mapsFoundPerExplicit}% increased Maps found per explicit modifier`,
+  const treeBonuses = currentCalc ? ([
+    ['Area pack size', currentCalc.areaPackSize],
+    ['Area item rarity', currentCalc.areaRarity],
+    ['Threads found', currentCalc.increasedThreadsFound],
+    ['Maps found', currentCalc.increasedMapsFound],
+    ['Maps found per explicit modifier', currentCalc.mapsFoundPerExplicit],
+  ] as const).filter(([, value]) => value) : [];
+  const treeNotes = currentCalc ? [
     currentCalc.additionalRandomModifier && 'Shaping the Valleys adds a random modifier when the map opens. Mounting Modifiers counts the modifiers on the map item.',
     currentCalc.randomNotables && `${currentCalc.randomNotables} additional random notables · area effects unknown`,
     currentCalc.rerollsCorruptedRare && 'Twist of Fate · corrupted rare maps can change when opened',
@@ -288,9 +290,11 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
           </div>
         </div>
 
-        {treeBonuses.length > 0 && <section aria-label="Atlas tree bonuses" className="atlas-calc-guidance">
+        {(treeBonuses.length > 0 || treeNotes.length > 0) && <section aria-label="Atlas tree bonuses" className="atlas-calc-guidance">
           <Text size="xs" fw={600}>Atlas tree bonuses</Text>
-          {treeBonuses.map(line => <Text key={line} size="xs">{line}</Text>)}
+          {treeBonuses.length > 0 && <dl className="atlas-tree-bonus-rows">{treeBonuses.map(([name, value]) =>
+            <div key={name}><dt>{name}</dt><dd>+{value}%</dd></div>)}</dl>}
+          {treeNotes.map(line => <Text key={line} size="xs" c="dimmed" mt={6}>{line}</Text>)}
         </section>}
         {syncState === 'current' && settings.atlasStatsRead?.choiceNodeIds === undefined &&
           getManifest().atlasTrees?.[atlasVersionOf(settings.atlasTreeUrl)]?.choices &&

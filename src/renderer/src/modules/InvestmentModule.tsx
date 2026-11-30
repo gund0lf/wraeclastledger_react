@@ -260,8 +260,8 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
   // stale (froze at the map count of the last Advanced Costs edit) and is
   // removed in store migration v16.
   const mapCount = maps.length || 1;
-  const costs = computeCosts(settings, mapCount);
-  const completeness = investmentCompleteness(settings);
+  const costs = computeCosts(settings, mapCount, maps);
+  const completeness = investmentCompleteness(settings, maps);
   const { hasPreservation, oneTimeScarabs, rollingSessionTotal } = costs;
   const isSplit         = settings.advSplitPrice > 0;
   // ALL-IN cost per map: total investment (incl. one-time scarabs and session
@@ -727,6 +727,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                     setHoveredReset(false);
                     updateSetting('threadSlots', []);
                     updateSetting('ember', undefined);
+                    updateSetting('mapEnchants', undefined);
                     updateSetting('baseMapCost', 0);
                     updateSetting('chiselUsed', false);
                     updateSetting('chiselType', '');
@@ -803,7 +804,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             </Group>
           )}
 
-          {deviceRules && <DeviceInvestmentInputs settings={settings} update={updateSetting}
+          {deviceRules && <DeviceInvestmentInputs maps={maps} settings={settings} update={updateSetting}
             league={deviceLeague} historical={historical} readOnly={crossLeague} rules={deviceRules} />}
           {(!deviceRules || settings.scarabs.some(slot => slot.name)) && <>
           <div className="investment-scarab-header">

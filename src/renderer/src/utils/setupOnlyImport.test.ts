@@ -28,6 +28,11 @@ it('round-trips price-free Covens settings, including granted and paused slots a
     expect(buildCovensShare(reopened.settings, reopened.maps)?.threads).toEqual(threads);
     expect(reopened.maps).toEqual([]);
   }
+  for (const [id, name] of [['divine-vessel','Divine Vessel'], ['royal-visage','Royal Visage']] as const) {
+    const selected = { ...decoded, covens: { ...decoded.covens!, primary_enchant: id, ember: null } };
+    const restored = decodeStrategySetupCode(encodeStrategySetupCode(selected))!;
+    expect(buildSetupOnlyImportPlan(restored).device?.mapEnchants).toEqual({primary:name, additional:[], values:{}});
+  }
   const invalid = JSON.parse(JSON.stringify(code));
   invalid.covens.threads[0].price_each = 80;
   expect(() => encodeStrategySetupCode(invalid)).toThrow();

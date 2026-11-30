@@ -19,7 +19,7 @@ export type AuthorManagement =
   | { kind: 'unregister'; intent: { registration_id: string } }
 export type AuthorRequest =
   | { action: 'available' }
-  | { action: 'share-formats'; format?: 'covens-costs-v1' }
+  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' }
   | { action: 'read'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
@@ -78,7 +78,7 @@ export interface AuthorResults {
 }
 export type AuthorResult<K extends keyof AuthorResults> =
   | { ok: true; value: AuthorResults[K] }
-  | { ok: false; error: string; terminal?: boolean; storageCode?: ShareStorageCode; recoveryConfirmationRequired?: true }
+  | { ok: false; error: string; status?: number; terminal?: boolean; storageCode?: ShareStorageCode; recoveryConfirmationRequired?: true }
 export type AuthorBridge = <T extends AuthorRequest>(request: T) => Promise<AuthorResult<T['action']>>
 
 export function closedAuthorObject(value: unknown, keys: string[]): value is Record<string, unknown> {
@@ -86,13 +86,14 @@ export function closedAuthorObject(value: unknown, keys: string[]): value is Rec
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 // Older servers return their ordinary state document for an unrecognised format.
-export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1'): boolean | null {
+export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1'): boolean | null {
   const fields = ['schema_version', 'epoch', 'author_actions_available']
   if (!closedAuthorObject(state, fields) && !closedAuthorObject(state, [...fields, 'share_formats'])) return null
   if (state.schema_version !== 1 || typeof state.epoch !== 'string' || !AUTHOR_UUID.test(state.epoch)
     || typeof state.author_actions_available !== 'boolean') return null
   if (!Object.hasOwn(state, 'share_formats')) return false
   if (!Array.isArray(state.share_formats) || !state.share_formats.every(f => typeof f === 'string')) return null
+  if (state.share_formats.includes('covens-enchants-v1') && !state.share_formats.includes('covens-costs-v1')) return null
   if (state.share_formats.includes('covens-costs-v1') && !state.share_formats.includes('covens-v1')) return null
   return state.author_actions_available && state.share_formats.includes(format)
 }

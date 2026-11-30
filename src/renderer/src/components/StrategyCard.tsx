@@ -798,7 +798,7 @@ export const StrategyCard = ({
           <Stack gap={6} className="strategy-card-map-panel"
             style={{ background: COLOR.surfaceSectionBg, border: `1px solid ${COLOR.border}`, borderRadius: 6, padding: 10 }}>
             <Group justify="space-between" gap="sm" wrap="wrap">
-              <SectionLabel>Map requirements</SectionLabel>
+              <SectionLabel>Map averages</SectionLabel>
               {observedDelirium && (
                 <Tooltip label={observedDeliriumTooltip} multiline withArrow style={{ whiteSpace: 'pre-line' }}>
                   <Badge size="sm" color="grape" variant="outline" style={{ cursor: 'help' }}>

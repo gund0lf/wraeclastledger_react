@@ -136,6 +136,9 @@ beforeAll(() => {
           { name: 'Headhunter', icon: HEADHUNTER_URL },
           { name: 'Blackheart', icon: BLACKHEART_URL },
         ], slugs: [] };
+        if (type === 'Wombgift') return { icons: [
+          { name: 'Ancient Wombgift', icon: 'https://web.poecdn.com/image/ancient-test.png' },
+        ], slugs: [] };
         if (type === 'UniqueFlask') return { icons: [
           { name: 'Progenesis', icon: PROGENESIS_URL },
         ], slugs: [] };
@@ -486,6 +489,10 @@ describe('itemIcons resolve()', () => {
     // WealthyExile exports "Baran Map" (no tier); poe.ninja's key is
     // "Baran Map (Tier 16)". The tier probe must find the REAL icon — this
     // used to fall to the order-arbitrary generic (Vaal Temple art, live).
+    expect(resolve('Ancient Wombgift (75)')).toBe('https://web.poecdn.com/image/ancient-test.png');
+    expect(resolve('Divine Vessel')).toBe('https://web.poecdn.com/image/Art/2DItems/Maps/SinFlaskEmpty.png');
+    expect(resolve('Royal Visage')).toBe('https://web.poecdn.com/image/Art/2DItems/Maps/UberVaalComplete.png');
+    expect(resolve('The Black Barya')).toBe('https://web.poecdn.com/image/Art/2DItems/Currency/Faridun/FaridunBossKey.png');
     expect(resolve('Baran Map')).toBe(BARAN16_URL);
     expect(resolve('Baran Map')).not.toBe(VAALTEMPLE_URL);
   });
