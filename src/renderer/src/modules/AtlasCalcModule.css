@@ -29,9 +29,6 @@
 .atlas-calc-hero-context {
   font-size: 10px;
   margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .atlas-calc-hero-status {

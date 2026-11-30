@@ -213,8 +213,11 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
         </Stack>
       </div>
       <div className="strategy-card-map-panel" style={panelStyle}>
-        <Group justify="space-between" mb={6}><SectionLabel>Map averages</SectionLabel>
-          {observedDeli && <Badge size="xs" color="grape" variant="outline">Observed Delirium · {observedDeli.sample_size} maps</Badge>}</Group>
+        <Group justify="space-between" align="baseline" gap="xs" mb={6}>
+          <SectionLabel>Map averages</SectionLabel>
+          <Text size="xs" c="dimmed" ml="auto" ta="right">{d.setup.map_type ?? 'Map setup unrecorded'} · Party {d.setup.party_size ?? 'unrecorded'}</Text>
+        </Group>
+        {observedDeli && <Badge size="xs" color="grape" variant="outline" mb={6}>Observed Delirium · {observedDeli.sample_size} maps</Badge>}
         <div className={usesThreads ? 'strategy-card-map-stats strategy-detail-map-averages' : 'strategy-card-map-stats'}>
           <StatTile boxed centered label={usesThreads ? "Atlas Drops" : "Quantity"} value={safeNumber(usesThreads ? pooledAtlasDrops(runs) : d.observed.quantity_average, '%')} color={COLOR.accent} />
           <StatTile boxed centered label="Rarity" value={safeNumber(d.observed.rarity_average, '%')} color={COLOR.accent} />
@@ -222,10 +225,10 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
           <StatTile boxed centered label="Currency" value={safeNumber(d.observed.currency_average, '%')} color={COLOR.accent} />
           {extraTiles.map(([label, value]) => <StatTile key={label} boxed centered label={label} value={safeNumber(value, '%')} color={COLOR.accent} />)}
         </div>
-        <Stack gap={4} mt="xs"><Text size="xs" c="dimmed">{d.setup.map_type ?? 'Map setup unrecorded'} · Party {d.setup.party_size ?? 'unrecorded'}</Text>
+        {(!usesThreads || observedDeli) && <Stack gap={4} mt="xs">
           {!usesThreads && <Text size="xs" c="dimmed">Multiplying Modifiers: {d.setup.multiplying_modifiers?.allocated == null ? '–' : d.setup.multiplying_modifiers.allocated ? `allocated · ${safeNumber(d.setup.multiplying_modifiers.fragment_count)} fragments` : 'not allocated'}</Text>}
           {observedDeli && <Text size="xs" c="dimmed">{observedDeli.levels.map(l => `${l.percentage}% on ${l.count} maps`).join(', ')}{observedDeli.rewards.length > 0 && ` · ${observedDeli.rewards.map(r => `${r.name}: ${r.count}`).join(', ')}`}</Text>}
-        </Stack>
+        </Stack>}
       </div>
       {d.notes && <div className="strategy-card-supporting-note" style={panelStyle}><SectionLabel>Notes</SectionLabel><Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{d.notes}</Text></div>}
       <Stack gap={5} className="strategy-card-supporting-evidence">
