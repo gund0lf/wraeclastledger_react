@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.106',
-    date: 'Unreleased',
+    date: '2026-11-30',
     changes: [
       'Run Statistics and overlay counters can record Mirage, Beyond, Buried Sentinel, Viridian Wildwood and Mirror of Delirium encounters alongside captured modifier counts. Enter Viridian Wildwood once in the encounter list and see its rate in the Wildwood section.',
       'Investment prices Divine Vessel and Royal Visage. The Map Log adds a row for each enchant it finds. Use + Add enchant to plan a mixed run. Unreadable maps in a mixed run flag incomplete costs.',
