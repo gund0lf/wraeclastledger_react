@@ -4,7 +4,7 @@ export interface CovensImport {
   version: 1;
   threads: { slot: number; id: string; paid: number; granted: number; paused: boolean }[] | null;
   ember: string | null;
-  primary_enchant?: 'divine-vessel' | 'royal-visage';
+  primary_enchant?: 'divine-vessel' | 'royal-visage' | 'none';
   atlas: { version: string; choices: { node: number; option: number | null }[] } | null;
 }
 
@@ -19,7 +19,7 @@ export function validCovensImport(value: unknown, league: string, tree: string |
   const keys = ['version', 'threads', 'ember', 'atlas'];
   if (!rules?.threadSlots || !(shape(value, keys) || shape(value, [...keys, 'primary_enchant'])) || value.version !== 1) return false;
   if (Object.hasOwn(value, 'primary_enchant') &&
-    (value.ember !== null || (value.primary_enchant !== 'divine-vessel' && value.primary_enchant !== 'royal-visage'))) return false;
+    (value.ember !== null || (value.primary_enchant !== 'divine-vessel' && value.primary_enchant !== 'royal-visage' && value.primary_enchant !== 'none'))) return false;
   const { threads, ember, atlas } = value;
   if (ember !== null && !BUNDLED_MANIFEST.embers?.some(e => e.id === ember)) return false;
   if (threads !== null && (!Array.isArray(threads) || threads.length > rules.threadSlots
@@ -37,7 +37,7 @@ export function validCovensImport(value: unknown, league: string, tree: string |
     && new Set(atlas.choices.map(c => c.node)).size === atlas.choices.length;
 }
 
-export function reusableCovens(fields: import('./covensWireValidator.mjs').CovensWire & {
+export function reusableCovens(fields: Omit<import('./covensWireValidator.mjs').CovensWire, 'primary_enchant'> & {
   primary_enchant?: CovensImport['primary_enchant'] | null;
 }): CovensImport {
   return { version: 1, atlas: fields.atlas, ember: fields.primary_enchant !== undefined ? null : fields.ember?.id ?? null,
@@ -48,5 +48,5 @@ export function reusableCovens(fields: import('./covensWireValidator.mjs').Coven
 export function covensSetupIdentity(setup: CovensImport) {
   return { atlas: setup.atlas && {version: setup.atlas.version, choices: [...setup.atlas.choices].sort((a,b) => a.node-b.node)},
     threads: setup.threads && setup.threads.filter(row => !row.paused).map(({slot,id,paid,granted}) =>
-      ({slot,id,paid,granted})).sort((a,b) => a.slot-b.slot), ember: setup.ember, ...(setup.primary_enchant ? { primary_enchant: setup.primary_enchant } : {}) };
+      ({slot,id,paid,granted})).sort((a,b) => a.slot-b.slot), ember: setup.ember, ...(setup.primary_enchant && setup.primary_enchant !== 'none' ? { primary_enchant: setup.primary_enchant } : {}) };
 }
