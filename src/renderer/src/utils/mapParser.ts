@@ -37,12 +37,43 @@ function readEncounterFamilies(lines: readonly string[]): EncounterFamily[] | un
   return readable ? [...families] : undefined;
 }
 
-export function copiedMapEnchant(map: { rawText?: string }): 'Divine Vessel' | 'Royal Visage' | null | undefined {
+const enchantSignatures = {
+  'Divine Vessel': ['Deified'],
+  'Royal Visage': ['Temporal Incursions in Area are Alluring'],
+  'Allflame Ember of Resplendence': [
+    '15 Monster Packs in Area are substituted with Packs that do not drop items',
+    'Pack Monsters grant increased Item Rarity when slain, up to 400%, decaying over time',
+  ],
+  'Allflame Ember of the Wildwood': [
+    '11 Monster Packs in Area are substituted with Wildwood Fiends',
+    'Pack Leaders Empower Map Bosses with Wildwood Wisps when slain',
+  ],
+};
+export const hasVerifiedEnchant = (name: string) => Object.hasOwn(enchantSignatures, name);
+
+export function readCopiedEnchant(map: { rawText?: string }) {
   if (!map.rawText) return undefined;
   const text = stripMapColors(map.rawText);
-  if (/^Deified \(enchant\)\r?$/m.test(text)) return 'Divine Vessel';
-  if (/^Temporal Incursions in Area are Alluring \(enchant\)\r?$/m.test(text)) return 'Royal Visage';
+  const lines = text.split(/\r?\n/).map(line => line.trim())
+    .filter(line => line.endsWith(' (enchant)') && !/^(?:Delirium Reward Type:|Players in Area are \d+% Delirious \(enchant\)$)/i.test(line))
+    .map(line => line.slice(0, -' (enchant)'.length));
+  if (lines.length) {
+    const distinct = new Set(lines);
+    const matches = Object.entries(enchantSignatures).filter(([, signature]) =>
+      signature.length === distinct.size && signature.every(line => distinct.has(line)));
+    return { name: matches.length === 1 ? matches[0][0] : null, lines };
+  }
   return /^Item Class: Maps\r?$/m.test(text) && /^Travel to a Map of this tier or lower/m.test(text) && !/^Unidentified\r?$/m.test(text) ? null : undefined;
+}
+
+export function copiedMapEnchant(map: { rawText?: string }) {
+  const enchant = readCopiedEnchant(map);
+  return enchant ? enchant.name ?? undefined : enchant;
+}
+
+export function unknownEnchantReport(name: string, lines: readonly string[]) {
+  const issue = name + ' — Unrecognised enchant. Please report the enchant lines.';
+  return { issue, report: [issue, ...lines.map(line => line + ' (enchant)')].join('\n') };
 }
 
 export function isDeifiedMap(map: Pick<MapData, 'rawText'>): boolean {

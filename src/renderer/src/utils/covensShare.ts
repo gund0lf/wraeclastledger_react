@@ -3,7 +3,7 @@ import { isDeifiedMap } from './mapParser';
 import { summarizeCovensRewards } from './covensObservations';
 import { getAtlasCompletionBonus, getManifest } from './gameData';
 import { recordedAtlasChoices } from './atlasShareReview';
-import { enchantInvestment, enchantSetup, isEmber } from './mapEnchants';
+import { enchantInvestment, isEmber } from './mapEnchants';
 import { deviceInvestment } from './profit';
 import { summarizeConfirmedEncounters } from './runStatistics';
 import { summarizeObservedDelirium } from './deliriumMetadata';
@@ -46,8 +46,10 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
   const investment = enchantInvestment(settings, maps, maps.length);
   if (investment.overallocated) throw new Error('Enchant usage exceeds the number of maps.');
   const enchantId = (name: string) => name === 'Divine Vessel' ? 'divine-vessel' as const : 'royal-visage' as const;
-  const primary = enchantSetup(settings).primary;
-  const ember = investment.rows.find(row => isEmber(row.name));
+  const primary = investment.primary;
+  if (investment.rows.filter(row => isEmber(row.name) && (row.used > 0 || row.name === primary)).length > 1)
+    throw new Error('This run used two different Allflame Embers. Both are included in your local investment. Sharing currently supports one Ember type per run.');
+  const ember = investment.rows.find(row => isEmber(row.name) && (row.used > 0 || row.name === primary));
   const enchants = investment.rows.filter(row => !isEmber(row.name) && row.used > 0)
     .map(row => ({ id: enchantId(row.name), used: row.used, price_each: price(row.price) }));
   const data: CovensWire = {
@@ -59,7 +61,7 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
     ...(settings.atlasBonus ? { completion_objectives: getAtlasCompletionBonus().objectives } : {}),
     threads: settings.threadSlots?.flatMap((slot, i) => slot?.name ? [{
       slot: i+1, id: findId(manifest.threads, slot.name), paid: slot.count, granted: device.oneType && i === 0 ? device.atlasGrant : slot.granted ?? 0,
-      paused: Boolean(slot.paused || (device.oneType && i > 0)), price_each: price(slot.price || null),
+      paused: Boolean(slot.paused || (device.oneType && i > 0)), price_each: price(slot.free ? 0 : slot.price || null),
     }] : []) ?? null,
     ember: ember ? {id: findId(manifest.embers,ember.name), price_each: price(ember.price)} : null,
     atlas: reviewedAtlas === undefined ? recordedAtlasChoices(settings) : reviewedAtlas,

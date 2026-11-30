@@ -15,7 +15,7 @@ import { parseLootCsv, diffLootItems } from '../utils/lootUtils';
 import { deviceInvestmentLosses } from '../utils/deviceInvestmentLosses';
 import {
   IconCoins, IconFileImport, IconPencil, IconPlus, IconPackage,
-  IconSearch, IconTrash,
+  IconSearch, IconTrash, IconInfoCircle,
 } from '@tabler/icons-react';
 import { legacyDropMaps, observedDropAverage } from '../utils/mapParser';
 import { useIconCatalogueVersion, getItemIcons, chiselItemName } from '../utils/itemIcons';
@@ -156,7 +156,7 @@ export const DashboardModule = () => {
   const stats = useMemo(() => {
     const count = maps.length;
     if (count === 0) return null;
-    const { multiplier, usesObservedMods, observedModAverage } = computeMultiplier(settings, maps);
+    const { multiplier, prefixMultiplier, suffixMultiplier, usesObservedMods, observedModAverage } = computeMultiplier(settings, maps);
     const legacy = legacyDropMaps(maps, settings.leagueName, getManifest().leagueRules);
     const legacySet = new Set(legacy);
     const qualBonuses: Record<string, number> = {};
@@ -196,7 +196,7 @@ export const DashboardModule = () => {
       result[key as string] = { avg, proj: usesThreads && !atlasCalc && (key === 'moreCurrency' || key === 'moreDivCards') ? undefined : (avg - qBonus) * multiplier + qBonus + atlasQFlat,
         hasChisel: !!(chiselInfo?.statKey === key as string) };
     }
-    return { count, multiplier, usesObservedMods, observedModAverage, stats: result, setupWarning: covens?.setupWarning, issues: covens?.issues ?? [], report: covens?.report ?? '' };
+    return { count, multiplier, prefixMultiplier, suffixMultiplier, usesObservedMods, observedModAverage, stats: result, setupWarning: covens?.setupWarning, issues: covens?.issues ?? [], report: covens?.report ?? '' };
   }, [maps, settings, usesThreads, atlasCalc]);
   const mapModifierSource = useMemo(
     () => describeMapModifierSource(maps, settings.mapType),
@@ -1005,12 +1005,12 @@ export const DashboardModule = () => {
               <div style={{ background: profit.net >= 0 ? 'rgba(81,207,102,0.08)' : 'rgba(255,107,107,0.10)', border: `1px solid ${profit.net >= 0 ? 'rgba(81,207,102,0.3)' : 'rgba(255,107,107,0.3)'}`, borderRadius: 8, padding: '8px', textAlign: 'center' }}>
                 <Text size="xs" c="dimmed" mb={2}>Total Net Profit</Text>
                 <Text style={{ fontSize: FONT.xl, fontWeight: 800, color: pc(profit.net), fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{fcSep(profit.net, true)}</Text>
-                <Text size="xs" c="dimmed">({(profit.net / profit.div).toFixed(2)}d)</Text>
+                {divPrice !== null && <Text size="xs" c="dimmed">({(profit.net / divPrice).toFixed(2)}d)</Text>}
               </div>
               <div style={{ background: profit.cPerMap >= 0 ? 'rgba(81,207,102,0.08)' : 'rgba(255,107,107,0.10)', border: `1px solid ${profit.cPerMap >= 0 ? 'rgba(81,207,102,0.3)' : 'rgba(255,107,107,0.3)'}`, borderRadius: 8, padding: '8px', textAlign: 'center' }}>
                 <Text size="xs" c="dimmed" mb={2}>Per Map</Text>
                 <Text style={{ fontSize: FONT.xl, fontWeight: 800, color: pc(profit.cPerMap), fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{fcSep(profit.cPerMap, true)}</Text>
-                <Text size="xs" c="dimmed">({profit.divPerMap.toFixed(3)}d)</Text>
+                {divPrice !== null && <Text size="xs" c="dimmed">({profit.divPerMap.toFixed(3)}d)</Text>}
               </div>
             </SimpleGrid>
             {/* session-17 experiment: Investment + Loot gain as a second,
@@ -1021,7 +1021,7 @@ export const DashboardModule = () => {
                 <Text size="xs" c="dimmed" mb={1}>Investment</Text>
                 <Group gap={4} justify="center" align="baseline" wrap="nowrap">
                   <Text size="sm" fw={600} style={{ fontVariantNumeric: 'tabular-nums' }}>{fcSep(profit.totalInvest)}</Text>
-                  <Text size="xs" c="dimmed">({(profit.totalInvest / profit.div).toFixed(2)}d)</Text>
+                  {divPrice !== null && <Text size="xs" c="dimmed">({(profit.totalInvest / divPrice).toFixed(2)}d)</Text>}
                 </Group>
               </div>
               {profit.hasBl && (
@@ -1029,7 +1029,7 @@ export const DashboardModule = () => {
                   <Text size="xs" c="dimmed" mb={1}>Loot gain (vs baseline)</Text>
                   <Group gap={4} justify="center" align="baseline" wrap="nowrap">
                     <Text size="sm" fw={600} c={profit.lootGain >= 0 ? 'teal' : 'red'} style={{ fontVariantNumeric: 'tabular-nums' }}>{fcSep(profit.lootGain, true)}</Text>
-                    <Text size="xs" c="dimmed">({(profit.lootGain / profit.div).toFixed(2)}d)</Text>
+                    {divPrice !== null && <Text size="xs" c="dimmed">({(profit.lootGain / divPrice).toFixed(2)}d)</Text>}
                   </Group>
                 </div>
               )}
@@ -1063,14 +1063,16 @@ export const DashboardModule = () => {
           <Divider my={4} />
 
           {stats && (
-            <Section title="Map Multipliers"
+            <Section title="Map Multipliers" headerClassName="dashboard-multiplier-header"
               right={
-                <Group gap={4} wrap="nowrap">
-                  <Badge color="gray" variant="outline" size="sm">{stats.count} maps</Badge>
+                <>
+                <Group gap={4} className="dashboard-multiplier-badges">
+                  <Badge color="gray" variant="outline" size="sm">{stats.count} {stats.count === 1 ? 'map' : 'maps'}</Badge>
                   {(!usesThreads || (atlasCalc && (!settings.mountingModifiers || stats.usesObservedMods))) && <Tooltip label={stats.usesObservedMods && stats.observedModAverage != null
                     ? `Multiplier uses ${stats.observedModAverage.toFixed(1)} observed explicit mods per map`
                     : mapModifierSource.detail}>
-                    <Badge color="blue" variant="outline" size="sm">{stats.multiplier.toFixed(3)}×</Badge>
+                    <Badge color="blue" variant="outline" size="sm">{stats.prefixMultiplier === stats.suffixMultiplier ? stats.prefixMultiplier.toFixed(3)+'×'
+                      : 'Prefixes '+stats.prefixMultiplier.toFixed(3)+'× · Suffixes '+stats.suffixMultiplier.toFixed(3)+'×'}</Badge>
                   </Tooltip>}
                   {settings.chiselType && (
                     <Badge size="sm" color="yellow" variant="light"
@@ -1079,12 +1081,18 @@ export const DashboardModule = () => {
                     </Badge>
                   )}
                 </Group>
-              }>
+                  <Tooltip multiline w={265} events={{ hover: true, focus: true, touch: true }} label={<>
+                    <Text size="xs">Rewards show the copied average and its projected value.</Text>
               {atlasCalc?.additionalRandomModifier && <Text size="xs" c="dimmed">Projections exclude the random modifier from Shaping the Valleys.</Text>}
               {!usesThreads && !!atlasCalc?.randomNotables && <Text size="xs" c="dimmed">Projections exclude {atlasCalc.randomNotables} random notables.</Text>}
               {!usesThreads && atlasCalc?.rerollsCorruptedRare && maps.some(map => map.isCorrupted && (!map.itemRarity || map.itemRarity === 'Rare')) &&
                 <Text size="xs" c="dimmed">Twist of Fate can change copied map values when a corrupted rare map opens.</Text>}
               {usesThreads && settings.atlasBonus && <Text size="xs" c="dimmed">Atlas completion · +{getAtlasCompletionBonus().itemQuantity}% item quantity</Text>}
+                  </>}>
+                    <ActionIcon size="xs" variant="subtle" color="gray" aria-label="About map projections"><IconInfoCircle size={14} /></ActionIcon>
+                  </Tooltip>
+                </>
+              }>
               {stats.setupWarning && <Alert color="yellow" title={stats.setupWarning.title} role="status">
                 <Text size="xs">{stats.setupWarning.detail}</Text>
               </Alert>}
@@ -1105,8 +1113,7 @@ export const DashboardModule = () => {
                   const d = stats.stats[key as string];
                   const rewardTile = usesThreads && covensRewardKeys.some(stat => stat === key);
                   const label = usesThreads && key === 'moreMaps' ? 'More Maps' : STAT_LABELS[key];
-                  if (!d) return rewardTile ? <StatTile key={key} boxed label={label} value="Missing" centered /> : null;
-                  if (!rewardTile && key !== 'quantity' && d.avg === 0 && (d.proj === 0 || d.proj === undefined)) return null;
+                  if (!d || (!d.avg && !d.proj)) return null;
                   return (
                     <StatTile
                       key={key as string}

@@ -109,7 +109,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
   const extraTiles = usesThreads ? ([
     ['More Maps', pooledAtlasDrops(runs, 'more_maps')], ['More Threads', pooledAtlasDrops(runs, 'more_threads')],
     ['Divination cards', pooledAtlasDrops(runs, 'div_cards')],
-  ] as const).filter(([label, value]) => value !== null && (label !== 'Divination cards' || value > 0)) : []
+  ] as const) : []
   const scarabs = costs?.scarabs ?? d.setup.scarabs
   const chisel = costs?.chisel?.name ?? d.setup.chisel
   const deli = costs?.delirium ?? d.setup.delirium
@@ -219,11 +219,12 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
         </Group>
         {observedDeli && <Badge size="xs" color="grape" variant="outline" mb={6}>Observed Delirium · {observedDeli.sample_size} maps</Badge>}
         <div className={usesThreads ? 'strategy-card-map-stats strategy-detail-map-averages' : 'strategy-card-map-stats'}>
-          <StatTile boxed centered label={usesThreads ? "Atlas Drops" : "Quantity"} value={safeNumber(usesThreads ? pooledAtlasDrops(runs) : d.observed.quantity_average, '%')} color={COLOR.accent} />
-          <StatTile boxed centered label="Rarity" value={safeNumber(d.observed.rarity_average, '%')} color={COLOR.accent} />
-          <StatTile boxed centered label="Pack size" value={safeNumber(d.observed.pack_size_average, '%')} color={COLOR.accent} />
-          <StatTile boxed centered label="Currency" value={safeNumber(d.observed.currency_average, '%')} color={COLOR.accent} />
-          {extraTiles.map(([label, value]) => <StatTile key={label} boxed centered label={label} value={safeNumber(value, '%')} color={COLOR.accent} />)}
+          {([
+            [usesThreads ? 'Atlas Drops' : 'Quantity', usesThreads ? pooledAtlasDrops(runs) : d.observed.quantity_average],
+            ['Rarity', d.observed.rarity_average], ['Pack size', d.observed.pack_size_average],
+            ['Currency', d.observed.currency_average], ...extraTiles,
+          ] as const).map(([label, value]: readonly [string, number | null]) => value != null && value !== 0
+            ? <StatTile key={label} boxed centered label={label} value={safeNumber(value, '%')} color={COLOR.accent} /> : null)}
         </div>
         {(!usesThreads || observedDeli) && <Stack gap={4} mt="xs">
           {!usesThreads && <Text size="xs" c="dimmed">Multiplying Modifiers: {d.setup.multiplying_modifiers?.allocated == null ? '–' : d.setup.multiplying_modifiers.allocated ? `allocated · ${safeNumber(d.setup.multiplying_modifiers.fragment_count)} fragments` : 'not allocated'}</Text>}

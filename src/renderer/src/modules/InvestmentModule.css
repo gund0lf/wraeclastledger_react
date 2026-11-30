@@ -167,6 +167,18 @@
   align-items: center;
 }
 .device-grid > * { min-width: 0; }
+.device-ember-picker { display: grid; align-items: stretch; }
+.device-ember-picker > * { grid-area: 1 / 1; min-width: 0; }
+.device-ember-picker .mantine-Select-wrapper,
+.device-ember-picker .mantine-Select-input { height: 100%; }
+.device-ember-picker[data-open="false"] .mantine-Select-input { color: transparent; }
+.device-ember-picker-label {
+  position: relative;
+  align-self: center;
+  padding: 5px var(--input-right-section-width, 28px) 5px var(--input-left-section-width, 28px);
+  pointer-events: none;
+}
+.device-ember-picker[data-open="true"] .device-ember-picker-label { visibility: hidden; }
 .device-grid > p { text-align: right; }
 .device-grid > p:first-child, .device-grid .device-ember p { text-align: left; }
 .device-grid > .device-observed-enchant {
@@ -185,3 +197,5 @@
 .device-divider, .device-summary { border-top: 1px solid var(--setup-border, var(--mantine-color-dark-4)); }
 .device-divider { grid-column: 1 / -1; margin-block-start: 4px; }
 .device-summary { padding-block-start: 5px; }
+
+.investment-market-result { order: 2; flex-basis: 100%; }

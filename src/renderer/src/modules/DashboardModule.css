@@ -126,3 +126,7 @@
     width: 100%;
   }
 }
+
+.dashboard-multiplier-header { row-gap: 4px; }
+.dashboard-multiplier-header > :last-child { width: 100%; flex-wrap: nowrap; }
+.dashboard-multiplier-badges { flex: 1; min-width: 0; }

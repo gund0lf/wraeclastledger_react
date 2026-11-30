@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { enchantInvestment, type EnchantSetup } from './mapEnchants';
+import { readCopiedEnchant, unknownEnchantReport } from './mapParser';
 
 const vessel = 'Divine Vessel';
 const visage = 'Royal Visage';
@@ -12,6 +13,42 @@ function setup(primary: string, additional: string[] = [], values: EnchantSetup[
 }
 
 describe('map enchant investment', () => {
+  const resplendence = 'Allflame Ember of Resplendence';
+  const wildwood = 'Allflame Ember of the Wildwood';
+  const copy = (...lines: string[]) => ({ rawText: ['Item Class: Maps',
+    ...lines.map(line => line + ' (enchant)'), 'Travel to a Map of this tier or lower',
+    'Note: ~b/o 2 chaos'].join('\r\n') });
+  const rarityLines = ['15 Monster Packs in Area are substituted with Packs that do not drop items',
+    'Pack Monsters grant increased Item Rarity when slain, up to 400%, decaying over time'];
+  const rarityMap = copy(...rarityLines);
+  const wispMap = copy('11 Monster Packs in Area are substituted with Wildwood Fiends',
+    'Pack Leaders Empower Map Bosses with Wildwood Wisps when slain');
+
+  it('counts each pair of copied Ember lines once and prices both items locally', () => {
+    const mixed = enchantInvestment(setup('', [], { [resplendence]: {price:4}, [wildwood]: {price:10} }),
+      [wispMap, rarityMap, rarityMap, rarityMap], 4);
+    expect(mixed.primary).toBe(resplendence);
+    expect(mixed.rows.map(row => [row.name, row.used, row.total])).toEqual([[wildwood,1,10],[resplendence,3,12]]);
+    expect(mixed.total).toBe(22);
+  });
+  it('honours the explicit choice and uses all maps when deciding a majority', () => {
+    const copies = [rarityMap, wispMap, rarityMap];
+    expect(enchantInvestment(setup(wildwood), copies, 3).primary).toBe(wildwood);
+    expect(enchantInvestment({mapEnchants:{...setup('').mapEnchants, explicitNone:true}}, copies, 3).primary).toBe('');
+    expect(enchantInvestment(setup(''), [...copies,{}], 4).primary).toBe('');
+    expect(enchantInvestment(setup(''), [rarityMap,wispMap], 2).primary).toBe('');
+  });
+  it('reports unfamiliar and partial signatures without assigning a price or including trade notes', () => {
+    const uncertain = copy(rarityLines[0], 'Players in Area are 40% Delirious');
+    const parsed = readCopiedEnchant(uncertain);
+    expect(parsed).toEqual({name:null,lines:[rarityLines[0]]});
+    expect(unknownEnchantReport('Example', parsed!.lines).report.split('\n').slice(1)).toEqual([rarityLines[0]+' (enchant)']);
+    expect(readCopiedEnchant(copy('Deified','New enchant effect'))?.name).toBeNull();
+    expect(readCopiedEnchant(copy('Delirium Reward Type: Armour','Players in Area are 40% Delirious'))).toBeNull();
+    expect(enchantInvestment(setup(vessel,[],{[vessel]:{price:4}}),[deified,uncertain],2)).toMatchObject({
+      total:4,unassignedCopies:1,incomplete:true,
+    });
+  });
   it('prices each observed enchant and removes a stray row when its map is deleted', () => {
     const settings = setup(vessel, [], { [vessel]: { price: 4 }, [visage]: { price: 25 } });
     const copies = [...Array(58).fill(deified), alluring];

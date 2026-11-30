@@ -1,3 +1,4 @@
+import { currentLeagueSync, KNOWN_LEAGUES } from '../utils/league';
 import { getManifest } from '../utils/gameData';
 import {
   ActionIcon,
@@ -19,7 +20,7 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconChevronDown, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconChevronDown, IconMinus, IconPlus, IconTrash } from '@tabler/icons-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { RunTimerPanel } from '../components/RunTimerPanel';
 import { RunStatisticsSetupReadiness } from '../components/RunStatisticsSetupReadiness';
@@ -266,7 +267,7 @@ const TechnicalDetails = ({
   );
 };
 
-type StatisticsSectionId = 'confirmed' | 'kalguuran' | 'wildwood' | 'anomalies' | 'beasts' | 'mercenaries';
+type StatisticsSectionId = 'confirmed' | 'kalguuran' | 'observed' | 'anomalies' | 'beasts' | 'mercenaries';
 type StatisticsView = 'session' | 'all';
 
 interface StatisticsSectionProps {
@@ -358,11 +359,13 @@ export const RunStatisticsModule = () => {
   const [anomalyAmount, setAnomalyAmount] = useState<number | string>(1);
   const [mercenaryArchetype, setMercenaryArchetype] = useState<string | null>(null);
   const [mercenaryAmount, setMercenaryAmount] = useState<number | string>(1);
+  const sessionLeague = useSessionKeys('settings').settings.leagueName;
+  const [leagueFilter, setLeagueFilter] = useState(() => currentLeagueSync() || sessionLeague || KNOWN_LEAGUES[0]);
   const [statisticsView, setStatisticsView] = useState<StatisticsView>('session');
   const [openSections, setOpenSections] = useState<Record<StatisticsSectionId, boolean>>({
     confirmed: true,
     kalguuran: false,
-    wildwood: false,
+    observed: true,
     anomalies: false,
     beasts: false,
     mercenaries: false,
@@ -385,12 +388,12 @@ export const RunStatisticsModule = () => {
   } = useRepositorySessions(repositorySessionIds, isGlobal);
   const globalStatistics = useMemo(() => aggregateRunStatisticsSessions(
     collectRunStatisticsSessions({
-      maps, mapCount: maps.length,
+      league: sessionLeague, maps, mapCount: maps.length,
       manualStatistics,
       baselineItems,
       lootItems,
-    }, activeSessionId, savedSessions),
-  ), [activeSessionId, baselineItems, lootItems, manualStatistics, maps, savedSessions]);
+    }, activeSessionId, savedSessions).filter(session => !leagueFilter || session.league === leagueFilter),
+  ), [activeSessionId, baselineItems, lootItems, manualStatistics, maps, savedSessions, leagueFilter, sessionLeague]);
   const mapCount = isGlobal ? globalStatistics.mapCount : maps.length;
   const sessionEncounters = useMemo(() => summarizeConfirmedEncounters(maps), [maps]);
   const encounters = isGlobal ? globalStatistics.confirmedEncounters : sessionEncounters;
@@ -461,10 +464,7 @@ export const RunStatisticsModule = () => {
   const wildwoodReported = isGlobal
     ? wildwoodMetric.sessionCount > 0
     : manualStatistics.wildwoodEncounters !== undefined;
-  const wildwoodCount = isGlobal
-    ? wildwoodMetric.count
-    : manualStatistics.wildwoodEncounters ?? 0;
-  const wildwoodMapCount = isGlobal ? wildwoodMetric.mapCount : mapCount;
+
 
   const addAnomaly = (): void => {
     if (!anomalyName || !validPositiveInteger(anomalyAmount)) return;
@@ -546,6 +546,9 @@ export const RunStatisticsModule = () => {
                 ]}
                 onChange={(value) => setStatisticsView(value as StatisticsView)}
               />
+              {isGlobal && <Select size="xs" aria-label="League" value={leagueFilter} allowDeselect={false}
+                data={[{value:'',label:'All leagues'}, ...[...new Set([leagueFilter,sessionLeague,...KNOWN_LEAGUES,...Object.values(savedSessions).map(s=>s.settings?.leagueName)].filter((name): name is string => !!name))].map(name=>({value:name,label:name}))]}
+                onChange={value => setLeagueFilter(value ?? '')} />}
               <Text size="xs" c="dimmed">
                 {isGlobal
                   ? `${globalStatistics.sessionCount.toLocaleString()} sessions · ${globalStatistics.mapCount.toLocaleString()} maps`
@@ -586,7 +589,7 @@ export const RunStatisticsModule = () => {
               onClose={() => setRunStatisticsInfoDismissed(true)}
             >
               <Text size="xs">
-                Confirmed map modifiers come from Map Capture. You can also record encounters manually.
+                Captured map modifiers come from Map Capture. You can also record encounters manually.
                 Valuable beast gains come from Baseline and Return loot snapshots. All sessions is
                 read-only and combines each explicitly reported metric without treating missing values
                 as zero. Svalinn uses recorded Craters. Manual counts stay in Ledger.
@@ -604,7 +607,7 @@ export const RunStatisticsModule = () => {
           <div className="run-statistics-sections">
           <StatisticsSection
             id="confirmed"
-            title="Confirmed map modifiers"
+            title="Captured map modifiers"
             description="Maps that rolled an explicit encounter modifier. A map can count toward several families."
             badge={<Badge size="sm" variant="light" color="gray">{encounters.readable} readable · {mapCount - encounters.readable} unknown</Badge>}
             opened={openSections.confirmed}
@@ -622,14 +625,20 @@ export const RunStatisticsModule = () => {
             ) : (
               <Text size="xs" c="dimmed">{mapCount ? 'No readable map modifiers in these captures.' : 'Capture a map to see its encounter modifiers.'}</Text>
             )}
-            <Text size="xs" fw={600} mt="sm">Manually observed encounters</Text>
+          </StatisticsSection>
+          <StatisticsSection id="observed" title="Observed encounters" description="Manually recorded encounters per map."
+            badge={null} opened={openSections.observed} onToggle={toggleSection}>
             {Object.entries(encounterCounterFields).map(([family, field]) => {
               const label = encounterFamilyLabels[family as EncounterFamily];
               const metric = globalStatistics.counters[field];
               return <Group key={field} gap="xs" justify="space-between" mt={4}>
                 <Text size="xs">{label}</Text>
                 {isGlobal ? <Text size="xs">{metric.sessionCount ? counterDescription(field) : 'Not recorded'}</Text>
-                  : <Group gap={4}><NumberInput aria-label={label + ' manually observed'} size="xs" w={75}
+                  : <Group gap={4}>
+                    {manualStatistics[field] !== undefined && mapCount > 0 && <Text size="xs" c="dimmed">{formatPercent(observedRatePercent(manualStatistics[field]!, mapCount))}</Text>}
+                    <ActionIcon variant="default" size="sm" aria-label={'Subtract one ' + label} disabled={!manualStatistics[field]}
+                      onClick={() => setManualStatistic(field, Math.max(0, (manualStatistics[field] ?? 0) - 1))}><IconMinus size={14} /></ActionIcon>
+                    <NumberInput aria-label={label + ' manually observed'} size="xs" w={75}
                     placeholder="—" min={0} allowNegative={false} allowDecimal={false} hideControls
                     value={manualStatistics[field] ?? ''} onChange={value => setManualStatistic(field,
                       typeof value === 'number' && Number.isSafeInteger(value) ? value : null)} />
@@ -637,6 +646,33 @@ export const RunStatisticsModule = () => {
                       onClick={() => setManualStatistic(field, (manualStatistics[field] ?? 0) + 1)}><IconPlus size={14} /></ActionIcon></Group>}
               </Group>;
             })}
+            <TechnicalDetails
+              attribution={wildwoodSetup}
+              category="wildwood"
+              hasObservedResult={wildwoodReported}
+              isGlobal={isGlobal}
+            >
+            <SetupContextBlock
+              attribution={wildwoodSetup}
+              category="wildwood"
+              hasObservedResult={wildwoodReported}
+              isGlobal={isGlobal}
+            />
+            <Text className="run-statistics-subheading" size="xs" fw={700}>Model / normalization</Text>
+            <Paper className="run-statistics-technical-panel" withBorder p="xs">
+              <Text size="xs" c="dimmed">
+                The rate counts recorded Wildwood encounters. Atlas choices and map investment are recorded separately.
+                {!isGlobal && modelEligibleContext(wildwoodSetup)?.scarabNames.includes('Scarab of Wisps') &&
+                  ' The recorded Scarab of Wisps pre-empowers monsters with wisps.'}
+              </Text>
+            </Paper>
+            <DataQualityBlock
+              attribution={wildwoodSetup}
+              category="wildwood"
+              hasObservedResult={wildwoodReported}
+              isGlobal={isGlobal}
+            />
+            </TechnicalDetails>
           </StatisticsSection>
           <StatisticsSection
             id="kalguuran"
@@ -734,48 +770,7 @@ export const RunStatisticsModule = () => {
             </TechnicalDetails>
           </StatisticsSection>
 
-          <StatisticsSection
-            id="wildwood"
-            title="Wildwood"
-            description="Observed Wildwood encounters as a percentage of maps."
-            badge={(
-              <Badge size="sm" variant="light" color="green" style={{ flexShrink: 0 }}>
-                {wildwoodReported
-                  ? formatPercent(observedRatePercent(wildwoodCount, wildwoodMapCount))
-                  : 'Not recorded'}
-              </Badge>
-            )}
-            opened={openSections.wildwood}
-            onToggle={toggleSection}
-          >
-            <TechnicalDetails
-              attribution={wildwoodSetup}
-              category="wildwood"
-              hasObservedResult={wildwoodReported}
-              isGlobal={isGlobal}
-            >
-            <SetupContextBlock
-              attribution={wildwoodSetup}
-              category="wildwood"
-              hasObservedResult={wildwoodReported}
-              isGlobal={isGlobal}
-            />
-            <Text className="run-statistics-subheading" size="xs" fw={700}>Model / normalization</Text>
-            <Paper className="run-statistics-technical-panel" withBorder p="xs">
-              <Text size="xs" c="dimmed">
-                The rate counts recorded Wildwood encounters. Atlas choices and map investment are recorded separately.
-                {!isGlobal && modelEligibleContext(wildwoodSetup)?.scarabNames.includes('Scarab of Wisps') &&
-                  ' The recorded Scarab of Wisps pre-empowers monsters with wisps.'}
-              </Text>
-            </Paper>
-            <DataQualityBlock
-              attribution={wildwoodSetup}
-              category="wildwood"
-              hasObservedResult={wildwoodReported}
-              isGlobal={isGlobal}
-            />
-            </TechnicalDetails>
-          </StatisticsSection>
+
 
           <StatisticsSection
             id="anomalies"

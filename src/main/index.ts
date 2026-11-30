@@ -1141,7 +1141,7 @@ ipcMain.handle('poeninja:economy-icons', async (_event, family: 'exchange' | 'st
     const names = family === 'exchange'
       ? (data.items ?? []).map((it) => it.name).filter((s): s is string => !!s)
       : [];
-    const prices = family === 'exchange' && ['Thread', 'AllflameEmber'].includes(type)
+    const prices = family === 'exchange' && ['Thread', 'AllflameEmber', 'Fragment', 'DeliriumOrb', 'Scarab', 'Astrolabe', 'Currency'].includes(type)
       ? exchangeChaosPrices(data) : undefined;
     return { icons, slugs, names, prices, error: null };
   } catch (err: any) {

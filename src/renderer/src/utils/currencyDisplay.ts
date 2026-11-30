@@ -20,7 +20,7 @@ export function formatChaosValue(
   const formatted = decimals > 0
     ? absolute.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: decimals })
     : Math.round(absolute).toLocaleString('en-US');
-  return `${prefix}${formatted}c`;
+  return formatted === '0' && value < 0 ? '0c' : `${prefix}${formatted}c`;
 }
 
 export function formatDivineValue(value: number, sign = false): string {

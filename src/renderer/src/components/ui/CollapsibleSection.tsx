@@ -86,7 +86,7 @@ export const CollapsibleSection = ({
         </Group>
         <Group gap={6} onClick={(e) => e.stopPropagation()}>
           {right}
-          <ActionIcon size="xs" variant="transparent" c="dimmed" onClick={toggle}>
+          <ActionIcon size="xs" variant="transparent" c="dimmed" onClick={toggle} aria-label={title} aria-expanded={open}>
             {open ? <IconChevronDown size={10} /> : <IconChevronRight size={10} />}
           </ActionIcon>
         </Group>

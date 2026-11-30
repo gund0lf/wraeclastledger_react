@@ -23,15 +23,16 @@ describe('Atlas Calc source-derived presentation contract', () => {
 
   it('keeps the authoritative Atlas sync visible while details remain collapsible', () => {
     expect(source.indexOf('className="atlas-calc-hero-status"')).toBeLessThan(
-      source.indexOf('title="Inputs"'),
+      source.indexOf('title="How it’s calculated"'),
     );
     expect(source).toContain('className={`atlas-calc-guidance');
     expect(source).toContain('className="atlas-calc-guidance atlas-calc-bonus-guidance"');
-    expect(source).toContain('title="Inputs"');
-    expect(source).toContain('meta={inputsMeta}');
-    expect(source).toContain('title="Calculation"');
+    expect(source).toContain('title="Atlas tree"');
+    expect(source).toContain('title="How it’s calculated"');
     expect(source).toContain('meta={breakdownMeta}');
-    expect(source).toContain("bonusLabel : 'Bonus off'");
+    expect(source.indexOf('className="atlas-calc-bonus-row"')).toBeGreaterThan(
+      source.lastIndexOf('</section>'),
+    );
   });
 
   it('keeps collapsed summaries inside their available width', () => {

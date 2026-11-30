@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from '../store/useSessionStore';
 import {
+  atlasCalcChoiceLabel,
   atlasSyncPresentation,
   atlasSyncState,
   describeMapModifierSource,
   fragmentSourceLabel,
   shouldShowAtlasSyncGuidance,
 } from './atlasCalcPresentation';
+
+it.each([
+  ['Malignant Modifiers', '25% increased effect of Prefix Modifiers on your Maps', 'Prefixes +25%'],
+  ['Malignant Modifiers', '25% increased effect of Suffix Modifiers on your Maps', 'Suffixes +25%'],
+  ['Blood Feud', 'Legion Encounters in your Maps have 100% increased chance to include an Eternal Empire army', 'Eternal Empire'],
+  ['Merged Worlds', 'Your Maps have +20% chance to contain Ore Deposits', 'Ore Deposits +20%'],
+  ['Merged Worlds', 'An unfamiliar effect', 'An unfamiliar effect'],
+])('labels %s choices without losing an unfamiliar effect', (name, value, expected) => {
+  expect(atlasCalcChoiceLabel(name, value)).toBe(expected);
+});
 import type { MapData, SessionSettings } from '../types';
 
 const url = 'https://pathofpathing.com/?v=3.29.0-atlas#AAAABgAAQzIQBJgJ';

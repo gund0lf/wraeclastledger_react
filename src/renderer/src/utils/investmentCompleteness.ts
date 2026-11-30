@@ -101,7 +101,7 @@ export function investmentCompleteness(settings: SessionSettings, maps: readonly
 
   const incompleteCostLabels: string[] = [];
   for (const slot of deviceInvestment(settings).activeSlots) {
-    if (slot?.name && (!positive(slot.price) || !positive(slot.count))) incompleteCostLabels.push(slot.name);
+    if (slot?.name && ((!positive(slot.price) && !slot.free) || !positive(slot.count))) incompleteCostLabels.push(slot.name);
   }
   const enchant = enchantInvestment(settings, maps, maps.length);
   for (const row of enchant.rows) if (row.missingUsage || row.missingPrice || enchant.overallocated) incompleteCostLabels.push(row.name);

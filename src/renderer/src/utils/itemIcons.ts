@@ -358,20 +358,20 @@ export function fixedEnchantIcon(name: string): string | undefined {
 
 const deviceMarketPrices = new Map<string, Map<string, number>>();
 const priceReads = new Map<string, Promise<void>>();
-export async function getDeviceMarketPrice(league: string, name: string, type: 'Thread' | 'AllflameEmber' | 'Fragment', retry = false): Promise<number | undefined> {
+export async function getDeviceMarketPrice(league: string, name: string, type: 'Thread' | 'AllflameEmber' | 'Fragment' | 'DeliriumOrb' | 'Currency' | 'Astrolabe' | 'Scarab', retry = false): Promise<number | undefined> {
   await getItemIcons();
   const key = JSON.stringify([league, type]);
   const price = deviceMarketPrices.get(league)?.get(name);
   if (!retry && price !== undefined) return price;
   if (iconProviderWait()) return undefined;
-  if (!priceReads.has(key) || retry) {
+  if (!priceReads.has(key)) {
     priceReads.set(key, fetchCategory('exchange', type, league).then(response => {
       observeIconCooldown(response);
       if (!response?.prices) return;
       let cache = deviceMarketPrices.get(league);
       if (!cache) deviceMarketPrices.set(league, cache = new Map());
       for (const row of response.prices) cache.set(row.name, row.chaos);
-    }));
+    }).finally(() => priceReads.delete(key)));
   }
   await priceReads.get(key);
   return deviceMarketPrices.get(league)?.get(name);

@@ -236,3 +236,9 @@
   }
   .atlas-calc-bonus-guidance .mantine-Button-root { width: auto; }
 }
+
+.atlas-calc-disclosure { font-size: var(--mantine-font-size-xs); }
+.atlas-calc-disclosure summary { cursor: pointer; display: flex; justify-content: space-between; gap: 6px; }
+.atlas-calc-disclosure summary strong { text-align: right; text-decoration: underline dotted; text-underline-offset: 3px; }
+.atlas-calc-disclosure[open] > p { padding-block: 4px; }
+.atlas-calc-total { border-top: 1px solid var(--mantine-color-default-border); padding: 6px 8px; }

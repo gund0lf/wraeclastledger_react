@@ -85,17 +85,31 @@ const InvestmentMetric = ({
 
 const PriceInput = ({
   label, description, selectValue, onChange, divinePrice, placeholder = '0', style, size = 'xs',
-  previewWidth = 52, compactSpacing = false,
+  previewWidth = 52, compactSpacing = false, freeKey,
 }: {
   label?: string; description?: string; selectValue: (state: SessionState) => number;
   onChange: (v: number) => void; divinePrice: number;
   placeholder?: string; style?: React.CSSProperties; size?: 'xs' | 'sm';
-  previewWidth?: number; compactSpacing?: boolean;
+  previewWidth?: number; compactSpacing?: boolean; freeKey?: string;
 }) => {
   const { raw, change, commit } = useSessionInputDraft(
-    selectValue, onChange, (text) =>
-      !divinePrice && /d$/i.test(text.trim()) ? selectValue(useSessionStore.getState()) : parsePriceInput(text, divinePrice),
-    (value) => value > 0 ? String(value) : '',
+    state => {
+      const price = selectValue(state);
+      return price > 0 || freeKey && state.settings.freeInvestmentPrices?.includes(freeKey) ? String(price) : '';
+    },
+    value => {
+      onChange(Number(value));
+      if (!freeKey) return;
+      const state = useSessionStore.getState();
+      const free = new Set(state.settings.freeInvestmentPrices);
+      if (value === '0') free.add(freeKey); else free.delete(freeKey);
+      state.updateSetting('freeInvestmentPrices', [...free]);
+    },
+    text => {
+      if (!divinePrice && /d$/i.test(text.trim())) return String(selectValue(useSessionStore.getState()) || '');
+      if (!text.trim()) return '';
+      return String(parsePriceInput(text, divinePrice));
+    },
   );
   const divPreview = (() => {
     if (!raw || raw.toLowerCase().includes('d')) return null;
@@ -392,24 +406,24 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Exalted Orb" size={16} category="orb" /><Text size="xs">Exalted</Text></Group>
               <NumberInput size="xs" value={settings.advExalt} onChange={(v) => updateAdvSetting('advExalt', Number(v))} min={0} />
-              <PriceInput selectValue={(state) => state.settings.advExaltPrice} onChange={(v) => updateAdvSetting('advExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput freeKey="advExaltPrice" selectValue={(state) => state.settings.advExaltPrice} onChange={(v) => updateAdvSetting('advExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <OrbUnitCostHint quantity={settings.advExalt} totalPaid={settings.advExaltPrice} />
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Originator's Exalted Orb" size={16} category="orb" /><Text size="xs">Originator&apos;s Exalted Orb</Text></Group>
               <NumberInput aria-label="Originator's Exalted Orbs bought" size="xs" value={settings.advOriginatorExalt ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExalt', Number(v))} min={0} allowDecimal={false} />
-              <PriceInput selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput freeKey="advOriginatorExaltPrice" selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <OrbUnitCostHint quantity={settings.advOriginatorExalt} totalPaid={settings.advOriginatorExaltPrice} />
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Scouring" size={16} category="orb" /><Text size="xs">Scour</Text></Group>
               <NumberInput size="xs" value={settings.advScour} onChange={(v) => updateAdvSetting('advScour', Number(v))} min={0} />
-              <PriceInput selectValue={(state) => state.settings.advScourPrice} onChange={(v) => updateAdvSetting('advScourPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput freeKey="advScourPrice" selectValue={(state) => state.settings.advScourPrice} onChange={(v) => updateAdvSetting('advScourPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Alchemy" size={16} category="orb" /><Text size="xs">Alch</Text></Group>
               <NumberInput size="xs" value={settings.advAlch} onChange={(v) => updateAdvSetting('advAlch', Number(v))} min={0} />
-              <PriceInput selectValue={(state) => state.settings.advAlchPrice} onChange={(v) => updateAdvSetting('advAlchPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput freeKey="advAlchPrice" selectValue={(state) => state.settings.advAlchPrice} onChange={(v) => updateAdvSetting('advAlchPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
           </AdvSection>
           <AdvSection title="Delirium Orbs" status={completeness.sections.delirium}>
@@ -442,7 +456,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                     updateAdvSetting('advDeliOrbQtyPerMap', count);
                   }
                 }} />
-              <PriceInput label="Price each" selectValue={(state) => state.settings.advDeliOrbPriceEach}
+              <PriceInput freeKey={"deli:"+settings.advDeliOrbType} label="Price each" selectValue={(state) => state.settings.advDeliOrbPriceEach}
                 onChange={(v) => updateAdvSetting('advDeliOrbPriceEach', v)} divinePrice={divinePrice} placeholder="e.g. 0.5d" />
             </SimpleGrid>
             <Text size="xs" c="teal" style={{ visibility: deliPerMap > 0 ? 'visible' : 'hidden' }} aria-hidden={deliPerMap <= 0}>
@@ -468,7 +482,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                 </Group>
               )} />
             <SimpleGrid cols={2} style={{ alignItems: 'flex-end' }}>
-              <PriceInput label="Price each" selectValue={(state) => state.settings.advAstrolabePrice}
+              <PriceInput freeKey={"astrolabe:"+settings.advAstrolabeType} label="Price each" selectValue={(state) => state.settings.advAstrolabePrice}
                 onChange={(v) => updateAdvSetting('advAstrolabePrice', v)} divinePrice={divinePrice} placeholder="e.g. 1d" />
               <NumberInput label="Count used" size="xs" value={settings.advAstrolabeCount}
                 onChange={(v) => updateAdvSetting('advAstrolabeCount', Number(v))} min={0} />
@@ -728,6 +742,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                     updateSetting('threadSlots', []);
                     updateSetting('ember', undefined);
                     updateSetting('mapEnchants', undefined);
+                    updateSetting('freeInvestmentPrices', undefined);
                     updateSetting('baseMapCost', 0);
                     updateSetting('chiselUsed', false);
                     updateSetting('chiselType', '');
@@ -863,7 +878,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             {settings.scarabs.map((_, i) => (
               <Group key={i} gap={4} wrap="nowrap" className="investment-scarab-row">
                 <ScarabNameInput index={i} size={isMaximized ? 'sm' : 'xs'} />
-                <PriceInput selectValue={(state) => state.settings.scarabs[i].cost} onChange={(v) => updateScarab(i, 'cost', v)}
+                <PriceInput freeKey={"scarab:"+i+":"+settings.scarabs[i].name} selectValue={(state) => state.settings.scarabs[i].cost} onChange={(v) => updateScarab(i, 'cost', v)}
                   divinePrice={divinePrice} placeholder="0c" size={isMaximized ? 'sm' : 'xs'}
                   previewWidth={compactPanel ? 38 : 52} compactSpacing={compactPanel}
                   style={{ width: isMaximized ? 120 : compactPanel ? 68 : 100, flexShrink: 0 }} />

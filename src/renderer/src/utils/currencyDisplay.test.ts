@@ -34,6 +34,8 @@ describe('loot currency presentation', () => {
 
   it('formats signed chaos and magnitude-aware Divine amounts consistently', () => {
     expect(formatChaosValue(1234.56, true, 1)).toBe('+1,234.6c');
+    expect(formatChaosValue(-0.04, true, 1)).toBe('0c');
+    expect(formatChaosValue(-0.05, true, 1)).toBe('-0.1c');
     expect(formatDivineValue(158.944)).toBe('158.9d');
     expect(formatDivineValue(12.345)).toBe('12.35d');
     expect(formatDivineValue(0.12345, true)).toBe('+0.123d');

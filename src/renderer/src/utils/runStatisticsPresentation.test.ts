@@ -53,9 +53,10 @@ describe('Run Statistics visual-alignment presentation contract', () => {
   it('keeps observed results visible and nests technical detail once per mechanic', () => {
     expect(moduleSource.split('<TechnicalDetails').length - 1).toBe(5);
     expect(moduleSource.split('className="run-statistics-observed"').length - 1).toBe(4);
-    const wildwood = moduleSource.split('id="wildwood"')[1].split('</StatisticsSection>')[0];
-    expect(wildwood).toContain('formatPercent(observedRatePercent(wildwoodCount, wildwoodMapCount))');
-    expect(wildwood).not.toContain('<NumberInput');
+    const observed = moduleSource.split('id="observed"')[1].split('</StatisticsSection>')[0];
+    expect(observed).toContain('formatPercent(observedRatePercent(manualStatistics[field]!, mapCount))');
+    expect(observed).toContain('The rate counts recorded Wildwood encounters.');
+    expect(moduleSource).not.toContain('id="wildwood"');
     expect(moduleSource).toContain('Setup &amp; data quality');
     expect(moduleSource).toContain("{ label: 'Mixed setup', color: 'yellow' }");
     expect(moduleSource).toContain("{ label: 'Legacy evidence', color: 'yellow' }");

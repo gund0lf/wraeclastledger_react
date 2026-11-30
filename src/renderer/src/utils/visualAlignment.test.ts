@@ -82,9 +82,11 @@ describe('reviewed visual alignment corrections', () => {
   });
 
   it('uses the same readable secondary contrast for both quiet profit tiles', () => {
-    expect(dashboardSource).toContain(
-      '<Text size="xs" c="dimmed">({(profit.lootGain / profit.div).toFixed(2)}d)</Text>',
-    );
+    for (const amount of ['totalInvest', 'lootGain']) {
+      expect(dashboardSource).toContain(
+        `divPrice !== null && <Text size="xs" c="dimmed">({(profit.${amount} / divPrice).toFixed(2)}d)</Text>`,
+      );
+    }
   });
 
   it('returns custom loot focus without automatically opening a structured picker', () => {

@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'Unreleased', date: '', changes: [
+      'Map Multipliers aligns its badges on the left. Profit Overview shows Divine equivalents when the session has a quote. Strategy profit rounds small losses to 0c.',
+      'Investment shows full Ember names and keeps None in the first enchant row. Run Statistics shows the full readable and unknown map counts.',
+      'Investment can fill empty prices in place. Enchant rows use copied maps and the selected enchant, or a majority of all maps, determines the strategy setup.',
+      'Map Log shows the applied enchant with its effect. Unknown enchant lines can be copied for review.',
+      'Map Multipliers shows separate prefix and suffix multipliers when they differ. Atlas Calc groups tree bonuses and choices, explains multiplier contributions in one section and keeps the league’s Atlas Bonus switch visible. Map averages omit empty and zero-only bonuses.',
+      'Run Statistics separates captured map modifiers from observed encounters. Correct counts in either direction and filter all-session rates by league.',
+    ],
+  },
+  {
     version: '1.0.106',
     date: '2026-11-30',
     changes: [

@@ -111,6 +111,7 @@ export function decodeSessionPayload(
     deviceSettings.threadSlots = Array.isArray(settings.threadSlots) ? settings.threadSlots.slice(0, 16).map(slot =>
       slot && typeof slot.name === 'string' && Number.isInteger(slot.count) && slot.count >= 0 && slot.count <= 100
         ? { name: slot.name, count: slot.count, price: Number.isFinite(slot.price) && slot.price >= 0 ? slot.price : 0,
+          ...(slot.free === true && slot.price === 0 ? { free: true } : {}),
           ...(slot.granted !== undefined && Number.isInteger(slot.granted) && slot.granted >= 0 && slot.granted <= 100
             ? { granted: slot.granted } : {}),
           ...(typeof slot.paused === 'boolean' ? { paused: slot.paused } : {}) }

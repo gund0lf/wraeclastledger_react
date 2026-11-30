@@ -1,0 +1,15 @@
+export const enchantDescriptions: Readonly<Record<string, string>> = {
+  'Divine Vessel': 'Deified map bosses have 25% increased damage, attack speed, cast speed and area of effect, plus 100% increased toughness. Items they drop have 50% increased rarity. Eligible boss souls can be captured for Pantheon upgrades.',
+  'Royal Visage': 'Alva’s incursions are harder and more rewarding. Flameblasts and Storm Calls target you inside. With Xipocado’s room (Cradle of Creation), the Temple is level 84 and Atziri becomes Uber Atziri.',
+  'Allflame Ember of Flesh': 'Replaces 18 monster packs with a single meaty monster.',
+  'Allflame Ember of Resplendence': 'Replaces 15 packs. Their monsters drop no items. Killing them grants up to 400% increased item rarity, which decays over time.',
+  'Allflame Ember of the Cloister': 'Replaces 30 packs with Doedre’s Devoted.',
+  'Allflame Ember of the Divine': 'Replaces 5 packs with packs led by a Pantheon-touched rare monster.',
+  'Allflame Ember of the Gilded': 'Replaces 12 packs with monsters that convert dropped equipment to gold.',
+  'Allflame Ember of the Multitude': 'Replaces 30 packs with difficult packs that drop 300% increased maps.',
+  'Allflame Ember of the Wildwood': 'Replaces 11 packs with Wildwood Fiends. Killing their pack leaders empowers map bosses with Wildwood Wisps.',
+  'Allflame Ember of Toads': 'Replaces 17 packs with harmless toads.',
+  'Allflame Ember of Kulemak': 'Replaces 7 packs with Syndicate members. Those monsters revive after the final map boss dies.',
+  'Allflame Ember of Propagation': 'Replaces 11 packs with Fungal Shamans. When a rare pack monster dies, it spreads modifiers to other rare monsters in the area.',
+  'Allflame Ember of the Ethereal': 'Replaces 11 packs with monsters that cannot drop equipment, flasks or tinctures.',
+};

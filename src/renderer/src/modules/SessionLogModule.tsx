@@ -1,10 +1,10 @@
-import { describeMapEffects } from '../utils/profit';
+import { enchantDescriptions } from '../utils/enchantDescriptions';
 import { getManifest } from '../utils/gameData';
 import { mapDisplayLeague } from '../utils/league';
 import {
   Alert, Card, ScrollArea, Table, Text, ActionIcon, Group, Button, Switch,
   Tooltip, TextInput, Modal, Stack, Badge, Popover, Divider, ThemeIcon,
-  UnstyledButton,
+  UnstyledButton, CopyButton,
 } from '@mantine/core';
 import { useDisclosure, useElementSize } from '@mantine/hooks';
 import { useEffect, useState, useMemo } from 'react';
@@ -15,7 +15,7 @@ import {
   IconPlayerPlayFilled, IconPlayerPauseFilled, IconClock, IconInfoCircle,
   IconArrowRight,
 } from '@tabler/icons-react';
-import { mapLogStatColumns, parseMapClipboard } from '../utils/mapParser';
+import { mapLogStatColumns, parseMapClipboard, readCopiedEnchant, unknownEnchantReport } from '../utils/mapParser';
 import { markPossibleDuplicates } from '../utils/mapDuplicates';
 import { usePanelMaximized } from '../layout/panelLayoutContext';
 import { formatDeliriumRewards, useDedicatedDeliriumColumn } from '../utils/deliriumMetadata';
@@ -25,6 +25,21 @@ import {
 } from '../utils/timeEstimate';
 import type { MapData } from '../types';
 import './SessionLogModule.css';
+
+function MapEnchant({ map }: { map: MapData }) {
+  const enchant = readCopiedEnchant(map);
+  if (!enchant) return null;
+  if (!enchant.name) return <Group gap={4}>
+    <Text size="xs" c="dimmed">Unrecognised enchant</Text>
+    <CopyButton value={unknownEnchantReport(map.name, enchant.lines).report}>{({ copied, copy }) =>
+      <Button size="compact-xs" variant="subtle" onClick={copy}>{copied ? 'Copied' : 'Copy report details'}</Button>}
+    </CopyButton>
+  </Group>;
+  return <Tooltip multiline w={300} events={{ hover: true, focus: true, touch: true }}
+    label={enchantDescriptions[enchant.name]}>
+    <Text size="xs" c="dimmed" tabIndex={0}>{enchant.name}</Text>
+  </Tooltip>;
+}
 
 const DeliriumMetadata = ({ map }: { map: MapData }) => {
   const rewards = map.deliriumRewardTypes ?? [];
@@ -195,10 +210,7 @@ export const SessionLogModule = () => {
               {map.name || '-'}
             </Text>
           </Group>
-          {(map.corruptionModifiers || map.rolledAffixes?.length) ? <Tooltip multiline w={290}
-            label={describeMapEffects(settings, map).map(line => <div key={line}>{line}</div>)}>
-            <Text size="xs" c="dimmed">Map effects</Text>
-          </Tooltip> : null}
+          <MapEnchant map={map} />
           {!showDeliriumColumn && <DeliriumMetadata map={map} />}
         </Stack>
       </Table.Td>

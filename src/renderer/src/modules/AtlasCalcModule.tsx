@@ -24,6 +24,7 @@ import { confirmedLeagueSync, mapDisplayLeague } from '../utils/league';
 import { FONT } from '../utils/uiTokens';
 import { isPathofpathingTreeUrl } from '../utils/atlasUrl';
 import {
+  atlasCalcChoiceLabel,
   atlasSyncPresentation,
   atlasSyncState,
   describeMapModifierSource,
@@ -43,11 +44,11 @@ const SourceRow = ({ name, value, source, detail, active = false }: {
   detail: string;
   active?: boolean;
 }) => (
-  <Tooltip label={detail} multiline w={300} withArrow openDelay={350}>
-    <div className="atlas-calc-source-row">
+  <Tooltip label={detail} events={{ hover: true, focus: true, touch: true }} multiline w={300} withArrow openDelay={350}>
+    <div className="atlas-calc-source-row" tabIndex={0}>
       <div className="atlas-calc-source-copy">
         <Text size="xs" fw={600}>{name}</Text>
-        <Text size="xs" c="dimmed" className="atlas-calc-source-label">{source}</Text>
+        {source && <Text size="xs" c="dimmed" className="atlas-calc-source-label">{source}</Text>}
       </div>
       <Text size="xs" fw={700} className={active ? 'atlas-calc-source-value is-active' : 'atlas-calc-source-value'}>
         {value}
@@ -79,8 +80,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
     'sessionLifecycle',
   );
   const requestPanel = useUIStore((state) => state.requestPanel);
-  const [inputsOpen, setInputsOpen] = useState(false);
-  const [surpassingOpen, setSurpassingOpen] = useState(false);
+  const [treeOpen, setTreeOpen] = useState(false);
   const [breakdownOpen, setBreakdownOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -88,9 +88,8 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
   const [autoDetectMsg, setAutoDetectMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setInputsOpen(false);
     setBreakdownOpen(false);
-    setSurpassingOpen(false);
+    setTreeOpen(false);
     setRefreshing(false);
     setSyncError(null);
     setLegacyNoticeDismissed(false);
@@ -221,11 +220,6 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
     }
   };
 
-  const mapInputMeta = mapSource.observed
-    ? mapSource.value
-    : maps.length === 0
-      ? 'No map sample'
-      : `${settings.mapType} fallback · ${mapSource.source.replace('Map Log · ', '')}`;
   const displayLeague = mapDisplayLeague(settings.leagueName, sessionLifecycle, maps.length);
   const threads = getManifest().leagueRules?.[displayLeague]?.threadSlots ? deviceInvestment(settings) : null;
   const completion = getAtlasCompletionBonus();
@@ -240,14 +234,13 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
     ['Maps found per explicit modifier', currentCalc.mapsFoundPerExplicit],
   ] as const).filter(([, value]) => value) : [];
   const treeNotes = currentCalc ? [
-    currentCalc.additionalRandomModifier && 'Shaping the Valleys adds a random modifier when the map opens. Mounting Modifiers counts the modifiers on the map item.',
     currentCalc.randomNotables && `${currentCalc.randomNotables} additional random notables · area effects unknown`,
     currentCalc.rerollsCorruptedRare && 'Twist of Fate · corrupted rare maps can change when opened',
   ].filter((line): line is string => typeof line === 'string') : [];
-  const inputsMeta = `${mapInputMeta} · ${threads ? threads.types + ' ' + typeLabel : fragmentCount + ' frags'}`;
   const unverified = !!threads && !currentCalc;
   const multiplyingValue = unverified ? 'Unverified' : `+${fmt1(threads?.threadEffect ?? fragmentEffect)}%`;
-  const breakdownMeta = unverified ? 'Unverified' : `+${fmt1(mountBonus + (threads?.threadEffect ?? fragmentEffect) + nodeEffect)}% mods · ${settings.atlasBonus ? bonusLabel : 'Bonus off'}`;
+  const baseEffect = fmt1((multiplier - 1) * 100);
+  const breakdownMeta = unverified ? 'Unverified' : `+${baseEffect}% modifier effect`;
   const heroContext = mapSource.observed
     ? `${fmt1(effectiveMods)} effective modifiers · observed`
     : maps.length === 0
@@ -285,17 +278,11 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
             {!unverified && (multiplierResult.prefixMultiplier !== multiplier || multiplierResult.suffixMultiplier !== multiplier) &&
               <Text size="xs">Prefixes {multiplierResult.prefixMultiplier.toFixed(3)}× · Suffixes {multiplierResult.suffixMultiplier.toFixed(3)}×</Text>}
             <Text tt="uppercase" c="dimmed" className="atlas-calc-hero-label">Map modifier multiplier</Text>
-            <Text size="xs" c="dimmed">Scales the modifiers written on your map. 1.000× is their base strength.</Text>
+            <Text size="xs" c="dimmed">Boosts scalable modifiers on your maps.</Text>
             <Text c="dimmed" className="atlas-calc-hero-context" title={heroContext}>{heroContext}</Text>
           </div>
         </div>
 
-        {(treeBonuses.length > 0 || treeNotes.length > 0) && <section aria-label="Atlas tree bonuses" className="atlas-calc-guidance">
-          <Text size="xs" fw={600}>Atlas tree bonuses</Text>
-          {treeBonuses.length > 0 && <dl className="atlas-tree-bonus-rows">{treeBonuses.map(([name, value]) =>
-            <div key={name}><dt>{name}</dt><dd>+{value}%</dd></div>)}</dl>}
-          {treeNotes.map(line => <Text key={line} size="xs" c="dimmed" mt={6}>{line}</Text>)}
-        </section>}
         {syncState === 'current' && settings.atlasStatsRead?.choiceNodeIds === undefined &&
           getManifest().atlasTrees?.[atlasVersionOf(settings.atlasTreeUrl)]?.choices &&
           <Text size="xs" c="dimmed">Full allocation unavailable. Sync the tree again to check choices reached along a path.</Text>}
@@ -373,143 +360,88 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
           </div>
         )}
 
-        {(choiceNodes.length > 0 || currentCalc?.surpassingChances) && <section aria-label="Atlas choices">
-          <AtlasCalcSectionBar title="Atlas choices" meta="Atlas Tree" open={surpassingOpen}
-            onClick={() => setSurpassingOpen(open => !open)} />
-          {surpassingOpen && <Stack gap="xs" className="atlas-calc-section-content">
-            {choiceNodes.map(node => <Group key={node.id} justify="space-between" title={node.conflictHint}>
-              <Text size="xs">{node.name}</Text><Text size="xs" fw={600}>
-                {node.value}
-              </Text>
-            </Group>)}
+        {(treeBonuses.length > 0 || treeNotes.length > 0 || currentCalc?.additionalRandomModifier || choiceNodes.length > 0 || currentCalc?.surpassingChances) && <section aria-label="Atlas tree">
+          <AtlasCalcSectionBar title="Atlas tree" meta={[treeBonuses.length + (treeBonuses.length === 1 ? " bonus" : " bonuses"), choiceNodes.length + (choiceNodes.length === 1 ? " choice" : " choices")].join(" · ")} open={treeOpen}
+            onClick={() => setTreeOpen(open => !open)} />
+          {treeOpen && <Stack gap="xs" className="atlas-calc-section-content">
+            {(treeBonuses.length > 0 || treeNotes.length > 0 || currentCalc?.additionalRandomModifier) && <section aria-label="Atlas tree bonuses">
+              <Text size="xs" fw={600}>Atlas tree bonuses</Text>
+              <dl className="atlas-tree-bonus-rows">{treeBonuses.map(([name, value]) =>
+                <div key={name}><dt>{name}</dt><dd>+{value}%</dd></div>)}</dl>
+              {currentCalc?.additionalRandomModifier && <details className="atlas-calc-disclosure">
+                <summary>Shaping the Valleys <strong>Allocated</strong></summary>
+                <Text size="xs" c="dimmed">Adds a random modifier when the map opens. Mounting Modifiers counts the modifiers on the map item.</Text>
+              </details>}
+              {treeNotes.map(line => <Text key={line} size="xs" c="dimmed">{line}</Text>)}
+            </section>}
+            {choiceNodes.length > 0 && <section aria-label="Atlas choices">
+              <Text size="xs" fw={600}>Atlas choices</Text>
+              {choiceNodes.map(node => {
+                const label = atlasCalcChoiceLabel(node.name, node.value);
+                return (label !== node.value || node.conflictHint)
+                  ? <details key={node.id} className="atlas-calc-disclosure">
+                      <summary>{node.name}<strong>{label}</strong></summary>
+                      <Text size="xs" c="dimmed" style={{ whiteSpace: 'pre-line' }}>{node.conflictHint ?? node.value}</Text>
+                    </details>
+                  : <Group key={node.id} justify="space-between" gap={4}>
+                      <Text size="xs">{node.name}</Text><Text size="xs" fw={600}>{label}</Text>
+                    </Group>;
+              })}
+            </section>}
             <SurpassingChanceSection chances={currentCalc?.surpassingChances} />
           </Stack>}
         </section>}
-        <Stack gap={0}>
-          <AtlasCalcSectionBar
-            title="Inputs"
-            meta={inputsMeta}
-            open={inputsOpen}
-            onClick={() => setInputsOpen((open) => !open)}
-          />
-          {inputsOpen && (
-            <div className="atlas-calc-section-content atlas-calc-setup-content">
-              <Stack gap={8}>
-                {autoDetectMsg && <Text size="xs" c="teal">{autoDetectMsg}</Text>}
-
-                <div className="atlas-calc-source-list" aria-label="Atlas multiplier input sources">
-                  <SourceRow
-                    name="Map modifiers"
-                    value={mapSource.value}
-                    source={mapSource.source}
-                    detail={mapSource.detail}
-                    active={mapSource.observed}
-                  />
-                  {threads ? <SourceRow name="Shaping the Valleys" source={atlasSource}
-                    value={currentCalc ? currentCalc.additionalRandomModifier ? 'Allocated' : 'Not allocated' : 'Unverified'}
-                    detail="Adds a random modifier when the map opens. Mounting Modifiers counts the explicit modifiers on the map item."
-                    active={!!currentCalc?.additionalRandomModifier} /> : <SourceRow
-                    name="Scarab of Risk"
-                    value={riskScarabs > 0 ? `+${scarabOfRiskMods} modifiers` : 'None'}
-                    source={`Investment · ${riskScarabs} ${riskScarabs === 1 ? 'scarab' : 'scarabs'}`}
-                    detail="Each Cartography Scarab of Risk adds two explicit modifiers before Mounting Modifiers is calculated."
-                    active={riskScarabs > 0}
-                  />}
-                  <SourceRow
-                    name="Mounting Modifiers"
-                    value={settings.mountingModifiers ? `On · +${fmt1(mountBonus)}%` : 'Off'}
-                    source={atlasSource}
-                    detail="Allocation is derived only from a successful Atlas Tree setup sync."
-                    active={settings.mountingModifiers}
-                  />
-                  {threads ? <SourceRow name="Multiplying Modifiers" value={multiplyingValue} source={atlasSource}
-                    detail={`${threads.types} ${typeLabel} selected in Investment.`} active={threads.threadEffect > 0} /> : <>
-                  <SourceRow
-                    name="Multiplying Modifiers"
-                    value={settings.multiplyingModifiersAllocated ? `On · +${fmt1(fragmentEffect)}%` : 'Off'}
-                    source={atlasSource}
-                    detail="Node allocation comes from Atlas Tree; the number of fragments comes from Investment when slots are populated."
-                    active={settings.multiplyingModifiersAllocated}
-                  />
-                  <SourceRow
-                    name="Fragments"
-                    value={settings.multiplyingModifiersAllocated ? `${fragmentCount} · +${fmt1(fragmentEffect)}%` : 'Not used'}
-                    source={fragmentSourceLabel(fragmentCountSource, fragmentCount)}
-                    detail={`${MULTIPLYING_EFFECT_PER_FRAGMENT}% increased effect per fragment. Legacy/imported counts are used only when Investment has no occupied slots.`}
-                    active={settings.multiplyingModifiersAllocated && fragmentCount > 0}
-                  />
-                  </>}
-                  <SourceRow
-                    name={threads ? "Flat explicit modifier effect" : "Small modifier nodes"}
-                    value={threads ? `+${fmt1(nodeEffect)}%` : settings.smallNodesAllocated > 0 ? `${settings.smallNodesAllocated} · +${fmt1(nodeEffect)}%` : 'None'}
-                    source={atlasSource}
-                    detail="The allocated small-node count is derived only from a successful Atlas Tree setup sync."
-                    active={settings.smallNodesAllocated > 0}
-                  />
-                </div>
-
-                <div className="atlas-calc-bonus-row">
-                  <div>
-                    <Text size="xs" fw={600}>Atlas Bonus</Text>
-                    <Text size="xs" c="dimmed" className="atlas-calc-source-label">
-                      {activeLeague ? `${activeLeague} league preference` : 'League preference'} · Quantity only
-                    </Text>
-                  </div>
-                  <Tooltip label={`Completing all ${completion.objectives} Atlas Bonus Objectives grants ${bonusLabel}. Atlas progress resets each league.`} multiline w={260}>
-                    <Switch
-                      size="xs"
-                      checked={settings.atlasBonus}
-                      onChange={(event) => setAtlasBonus(event.currentTarget.checked)}
-                      label={settings.atlasBonus ? bonusLabel : 'Off'}
-                      labelPosition="left"
-                    />
-                  </Tooltip>
-                </div>
-              </Stack>
-            </div>
-          )}
-        </Stack>
-
-        <Stack gap={0}>
-          <AtlasCalcSectionBar
-            title="Calculation"
-            meta={breakdownMeta}
-            open={breakdownOpen}
-            onClick={() => setBreakdownOpen((open) => !open)}
-          />
-          {breakdownOpen && (
-            <div className="atlas-calc-section-content">
-              <Stack gap={3} className="atlas-calc-calculation-list">
-                <Group justify="space-between" wrap="nowrap">
-                  <Text size="xs" c="dimmed">Base modifiers</Text>
-                  <Text size="xs">{mapSource.value}</Text>
-                </Group>
-                {!threads && scarabOfRiskMods > 0 && (
-                  <Group justify="space-between" wrap="nowrap">
-                    <Text size="xs" c="dimmed">Risk ({riskScarabs} × 2 modifiers)</Text>
-                    <Text size="xs">{fmt1(effectiveMods)} effective</Text>
-                  </Group>
-                )}
-                <Group justify="space-between" wrap="nowrap">
-                  <Text size="xs" c="dimmed">Mounting ({fmt1(effectiveMods)} × 2%)</Text>
-                  <Text size="xs">+{fmt1(mountBonus)}%</Text>
-                </Group>
-                <Group justify="space-between" wrap="nowrap">
-                  <Text size="xs" c="dimmed">Multiplying ({threads ? `${threads.types} ${typeLabel}` : `${fragmentCount} × ${MULTIPLYING_EFFECT_PER_FRAGMENT}%`})</Text>
-                  <Text size="xs">{multiplyingValue}</Text>
-                </Group>
-                <Group justify="space-between" wrap="nowrap">
-                  <Text size="xs" c="dimmed">{threads ? 'Flat explicit modifier effect' : `Small nodes (${settings.smallNodesAllocated} × 2%)`}</Text>
-                  <Text size="xs">+{fmt1(nodeEffect)}%</Text>
-                </Group>
-                <Group justify="space-between" wrap="nowrap">
-                  <Text size="xs" c="dimmed">Atlas Bonus (Quantity only)</Text>
-                  <Text size="xs">{settings.atlasBonus ? bonusLabel : 'Off'}</Text>
-                </Group>
-              </Stack>
-            </div>
-          )}
-        </Stack>
+        <section aria-label="How it’s calculated">
+          <AtlasCalcSectionBar title="How it’s calculated" meta={breakdownMeta} open={breakdownOpen}
+            onClick={() => setBreakdownOpen(open => !open)} />
+          {breakdownOpen && <div className="atlas-calc-section-content">
+            {autoDetectMsg && <Text size="xs" c="teal">{autoDetectMsg}</Text>}
+            <SourceRow name="Map modifiers" value={mapSource.value} source={mapSource.source}
+              detail={mapSource.detail} active={mapSource.observed} />
+            {!threads && <SourceRow name="Scarab of Risk" value={riskScarabs ? `+${scarabOfRiskMods} modifiers` : 'None'}
+              source={`Investment · ${riskScarabs} ${riskScarabs === 1 ? 'scarab' : 'scarabs'}`}
+              detail="Each Cartography Scarab of Risk adds two explicit modifiers before Mounting Modifiers is calculated."
+              active={riskScarabs > 0} />}
+            <Text size="xs" fw={600} mt={6}>{syncState === 'current' ? 'From your synced Atlas tree' : atlasSource}</Text>
+            <SourceRow name="Mounting Modifiers" value={settings.mountingModifiers ? `+${fmt1(mountBonus)}%` : 'Off'}
+              source={`${fmt1(effectiveMods)} effective modifiers × 2%`} detail={atlasSource} active={mountBonus > 0} />
+            <SourceRow name="Multiplying Modifiers" value={multiplyingValue}
+              source={threads ? `${threads.types} ${typeLabel}${currentCalc?.threadRules?.effectPerType ? ' × ' + currentCalc.threadRules.effectPerType + '%' : ''}`
+                : `${fragmentCount} fragments × ${MULTIPLYING_EFFECT_PER_FRAGMENT}%`}
+              detail={threads ? 'Distinct active Thread types in Investment.' :
+                `${fragmentSourceLabel(fragmentCountSource, fragmentCount)}. Legacy/imported counts are used only when Investment has no occupied slots.`}
+              active={(threads?.threadEffect ?? fragmentEffect) > 0} />
+            <SourceRow name={threads ? 'Flat explicit modifier effect' : 'Small modifier nodes'} value={`+${fmt1(nodeEffect)}%`}
+              source={threads ? '' : `${settings.smallNodesAllocated} nodes × 2%`} detail={atlasSource} active={nodeEffect > 0} />
+            <Group justify="space-between" className="atlas-calc-total">
+              <Text size="xs" fw={600}>All scalable modifiers</Text>
+              <Text size="xs" fw={700}>{unverified ? 'Unverified' : `+${baseEffect}%`}</Text>
+            </Group>
+            {(['prefix', 'suffix'] as const).map(side => {
+              const effect = multiplierResult[side === 'prefix' ? 'prefixMultiplier' : 'suffixMultiplier'] - multiplier;
+              return !unverified && effect > 0 && <SourceRow key={side} name="Malignant Modifiers"
+                source={side === 'prefix' ? 'Additional effect on prefixes' : 'Additional effect on suffixes'}
+                value={`+${fmt1(effect * 100)}%`} detail={atlasSource} active />;
+            })}
+          </div>}
+        </section>
+        <div className="atlas-calc-bonus-row">
+          <div>
+            <Text size="xs" fw={600}>Atlas Bonus</Text>
+            <Text size="xs" c="dimmed" className="atlas-calc-source-label">
+              {activeLeague ? `${activeLeague} league preference` : 'League preference'} · Quantity only
+            </Text>
+          </div>
+          <Tooltip label={`Completing all ${completion.objectives} Atlas Bonus Objectives grants ${bonusLabel}. Atlas progress resets each league.`} multiline w={260}>
+            <Switch
+              size="xs"
+              checked={settings.atlasBonus}
+              onChange={(event) => setAtlasBonus(event.currentTarget.checked)}
+              label={settings.atlasBonus ? bonusLabel : 'Off'}
+              labelPosition="left"
+            />
+          </Tooltip>
+        </div>
       </Stack>
     </Card>
   );

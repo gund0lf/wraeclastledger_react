@@ -124,3 +124,18 @@ export function fragmentSourceLabel(source: FragmentCountSource, count: number):
       return 'Atlas Tree · Multiplying Modifiers off';
   }
 }
+
+export function atlasCalcChoiceLabel(name: string, value: string): string {
+  if (name === 'Malignant Modifiers') {
+    const effect = value.match(/^(\d+)% increased effect of (Prefix|Suffix) Modifiers on your Maps$/);
+    if (effect) return `${effect[2]}es +${effect[1]}%`;
+  }
+  if (name === 'Blood Feud') {
+    return value.match(/chance to include an? (.+?) army/)?.[1] ?? value;
+  }
+  if (name === 'Merged Worlds') {
+    const effect = value.match(/^Your Maps have (\+\d+%) chance to contain (.+)$/);
+    if (effect) return `${effect[2]} ${effect[1]}`;
+  }
+  return value;
+}

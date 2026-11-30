@@ -1,4 +1,4 @@
-import { Group, Stack, Text } from '@mantine/core';
+import { Text } from '@mantine/core';
 import { surpassingOutcomes, type SurpassingChances } from '../../../shared/atlasSurpassingChance';
 
 export function SurpassingChanceSection({ chances }: {
@@ -19,20 +19,14 @@ export function SurpassingChanceSection({ chances }: {
     } else {
       details.push(template.replace('#% ', ''));
     }
-    return [<div key={key}>
-      <Group justify="space-between" wrap="nowrap" gap="xs" align="baseline">
-        <Text size="xs" fw={600}>{label}</Text>
-        <Text size="sm" fw={700}>{percent}%</Text>
-      </Group>
-      <Text size="xs" c="dimmed">{details.join(' · ')}</Text>
-    </div>];
+    return [<details key={key} className="atlas-calc-disclosure">
+      <summary>{label}<strong>{percent}%</strong></summary>
+      <Text size="xs" c="dimmed">{details.join(' · ')}. Other sources can add more.</Text>
+    </details>];
   });
   if (!rows.length) return null;
   return <section aria-label="Surpassing Chance">
     <Text size="xs" fw={600}>Surpassing Chance</Text>
-      <Stack gap="xs">
-        <Text size="xs" c="dimmed">From your synced Atlas tree. Other sources can add more.</Text>
-        {rows}
-      </Stack>
+    {rows}
   </section>;
 }

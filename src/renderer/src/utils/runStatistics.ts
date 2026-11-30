@@ -101,6 +101,7 @@ export function totalValuableBeastGains(gains: ValuableBeastGain[]): number {
 }
 
 export interface RunStatisticsSessionSnapshot {
+  league?: string;
   id: string;
   maps?: readonly MapData[];
   mapCount: number;
@@ -144,6 +145,7 @@ export interface GlobalRunStatistics {
 }
 
 interface CurrentRunStatisticsSnapshot {
+  league?: string;
   maps?: readonly MapData[];
   mapCount: number;
   manualStatistics: ManualSessionStatistics;
@@ -158,6 +160,7 @@ const ownsStatistic = (
 
 const savedRunStatisticsSnapshot = (session: SavedSession): RunStatisticsSessionSnapshot => ({
   id: session.id,
+  league: session.settings?.leagueName,
   mapCount: session.maps.length,
   maps: session.maps,
   manualStatistics: normalizeLocalManualStatistics(session.manualStatistics),

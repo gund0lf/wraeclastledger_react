@@ -27,7 +27,7 @@ it('compares each observed stat using only maps that recorded it', () => {
   expect([...bestIndices([zero, mixed], col => col.avgAtlasDrops)]).toEqual([1]);
 });
 
-it('shows historical Quantity alongside the five Covens base and projected tiles', () => {
+it('shows historical Quantity alongside observed Covens rewards and hides empty tiles', () => {
   useSessionStore.setState({ settings: session.settings, maps: [historical, modern, base] });
   const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
     .replace(/<[^>]+>/g, '');
@@ -36,9 +36,9 @@ it('shows historical Quantity alongside the five Covens base and projected tiles
   expect(text.match(/Sync Atlas setup/g)).toHaveLength(1);
   expect(text).not.toContain('Copy report details');
   expect(text).not.toContain('≈');
-  expect(text).toContain('RarityMissing');
-  expect(text).toContain('Pack SizeMissing');
-  expect(text).toContain('More MapsMissing');
+  expect(text).not.toContain('Rarity');
+  expect(text).not.toContain('Pack Size');
+  expect(text).not.toContain('More Maps');
   expect(text).toContain('More Threads (copied)35.0%');
 });
 

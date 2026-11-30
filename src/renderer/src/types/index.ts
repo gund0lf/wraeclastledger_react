@@ -190,15 +190,18 @@ export interface ThreadSlot {
   name: string;
   count: number;
   price: number;
+  free?: boolean;
   granted?: number;
   paused?: boolean;
 }
 
 export interface SessionSettings {
+  freeInvestmentPrices?: string[];
   threadSlots?: ThreadSlot[];
   ember?: { name: string; price: number };
   mapEnchants?: {
     primary: string;
+    explicitNone?: boolean;
     additional: string[];
     values: Record<string, { price?: number; maps?: number }>;
   };

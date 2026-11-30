@@ -102,6 +102,10 @@
   color: var(--mantine-color-gray-5);
 }
 
+.run-statistics-section-header .mantine-Badge-root {
+  flex-shrink: 0;
+}
+
 .run-statistics-section-content {
   padding: 9px;
 }
@@ -263,9 +267,7 @@
     padding-inline: 7px;
   }
 
-  .run-statistics-section-header .mantine-Badge-root {
-    max-width: 44%;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .run-statistics-section-header > .mantine-Group-root {
+    flex-wrap: wrap;
   }
 }

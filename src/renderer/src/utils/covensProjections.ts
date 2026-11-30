@@ -1,3 +1,4 @@
+import { readCopiedEnchant, unknownEnchantReport } from './mapParser';
 import { COVENS_AFFIXES, type CovensAffix } from '../../../shared/gameData/nightmareBuilderRewards';
 import { version } from '../../../../package.json';
 import { getManifest } from './gameData';
@@ -127,6 +128,12 @@ export function covensProjectionTiles(settings: SessionSettings, maps: readonly 
     detail: 'Select the missing Malignant Modifiers choice in Atlas Calc.' } : null);
   let hasCovensMaps = false;
   for (const map of maps) {
+    const enchant = readCopiedEnchant(map);
+    if (enchant && !enchant.name) {
+      const { issue, report } = unknownEnchantReport(map.name, enchant.lines);
+      issues.push(issue);
+      reports.push(report);
+    }
     if (isHistoricalRewardMap(map)) continue;
     hasCovensMaps = true;
     for (const key of covensRewardKeys) {
