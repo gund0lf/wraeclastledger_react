@@ -78,19 +78,33 @@ function validBaseFields(v,maps) {
     && c.readable+c.unknown === maps && shape(c.confirmed,families) && families.every(f => int(c.confirmed[f],c.readable)));
 }
 
+function validEnchantUsage(fields, maps) {
+  const rows = fields.enchants;
+  if (!Array.isArray(rows) || !rows.length || rows.length > catalogue.embers.length + 2
+      || !rows.every(row => shape(row, ['id','used','price_each']) && int(row.used, maps) && row.used > 0
+        && price(row.price_each) && (catalogue.embers.includes(row.id) || ['divine-vessel','royal-visage'].includes(row.id)))
+      || !unique(rows, row => row.id)) return false;
+  const itemized = rows.some(row => catalogue.embers.includes(row.id));
+  const mirror = fields.ember;
+  if (itemized) {
+    if (fields.ember_used !== undefined || (mirror && fields.primary_enchant !== undefined)) return false;
+    const applied = mirror && rows.find(row => row.id === mirror.id);
+    if (applied && (applied.price_each?.unit !== mirror.price_each?.unit
+        || applied.price_each?.amount !== mirror.price_each?.amount)) return false;
+  }
+  const uses = rows.reduce((sum, row) => sum + row.used, 0);
+  return uses + (!itemized && mirror ? fields.ember_used ?? maps : 0) <= maps
+    && (fields.deified_maps === undefined || fields.deified_maps === rows.find(row => row.id === 'divine-vessel')?.used);
+}
+
 export function validCovens(value, maps) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const { map_stats, completion_objectives, deified_maps, enchants, ember_used, primary_enchant, ...wire } = value;
+  const { map_stats, completion_objectives, deified_maps, enchants: _enchants, ember_used, primary_enchant, ...wire } = value;
   return (!Object.hasOwn(value, 'completion_objectives') || int(completion_objectives, 100))
     && (!Object.hasOwn(value, 'deified_maps') || int(deified_maps, maps) && deified_maps > 0)
-    && (!Object.hasOwn(value, 'primary_enchant') || primary_enchant === null || ['divine-vessel','royal-visage'].includes(primary_enchant))
+    && (!Object.hasOwn(value, 'primary_enchant') || primary_enchant === null || ['divine-vessel','royal-visage','none'].includes(primary_enchant))
     && (!Object.hasOwn(value, 'ember_used') || wire.ember != null && int(ember_used, maps))
-    && (!Object.hasOwn(value, 'enchants') || (Array.isArray(enchants) && enchants.length > 0 && enchants.length <= 2
-      && enchants.every(row => shape(row, ['id','used','price_each']) && ['divine-vessel','royal-visage'].includes(row.id)
-        && int(row.used, maps) && row.used > 0 && price(row.price_each))
-      && unique(enchants, row => row.id)
-      && enchants.reduce((sum, row) => sum + row.used, 0) + (wire.ember ? ember_used ?? maps : 0) <= maps
-      && (deified_maps === undefined || deified_maps === enchants.find(row => row.id === 'divine-vessel')?.used)))
+    && (!Object.hasOwn(value, 'enchants') || validEnchantUsage(value, maps))
     && (!Object.hasOwn(value, 'map_stats') || (shape(map_stats, ['rarity','pack','currency','more_maps','div_cards'])
       && Object.values(map_stats).every(metric => observed(metric, maps))))
     && validBaseFields(wire, maps);

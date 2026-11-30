@@ -3,6 +3,9 @@ import { buildSetupOnlyImportPlan } from './setupOnlyImport';
 import { freshWorkingPayload } from '../repository/sessionRepositoryRuntime';
 import { decodeSessionPayload, toJsonObject } from '../repository/sessionPayloadCodec';
 import { DEFAULT_SETTINGS } from '../store/useSessionStore';
+import { reusableCovens, covensSetupIdentity } from '../../../shared/covensImport';
+import { enchantInvestment } from './mapEnchants';
+import type { MapData } from '../types';
 import { buildCovensShare } from './covensShare';
 import { publicStrategySetup } from '../../../shared/strategySetupCode';
 import { encodeStrategySetupCode, decodeStrategySetupCode } from '../../../shared/strategySetupCode';
@@ -33,6 +36,24 @@ it('round-trips price-free Covens settings, including granted and paused slots a
     const restored = decodeStrategySetupCode(encodeStrategySetupCode(selected))!;
     expect(buildSetupOnlyImportPlan(restored).device?.mapEnchants).toEqual({primary:name, additional:[], values:{}});
   }
+  const copy = { rawText: 'Deified (enchant)' } as MapData;
+  const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens' };
+  const declared = buildCovensShare({ ...settings, mapEnchants: { primary: '', explicitNone: true, additional: [], values: {} } }, [copy])!;
+  expect(declared.primary_enchant).toBe('none');
+  const chosen = reusableCovens(declared);
+  const automatic = reusableCovens({ ...declared, primary_enchant: null });
+  expect(covensSetupIdentity(chosen)).toEqual(covensSetupIdentity(automatic));
+  for (const [selection, expected] of [[chosen, ''], [automatic, 'Divine Vessel']] as const) {
+    const restored = decodeStrategySetupCode(encodeStrategySetupCode({ ...decoded, covens: selection }))!;
+    const device = buildSetupOnlyImportPlan(restored).device!;
+    const reopened = decodeSessionPayload(toJsonObject({ ...freshWorkingPayload('Covens'), settings: { ...settings, ...device } }), DEFAULT_SETTINGS);
+    const later = [copy, copy, copy];
+    expect(enchantInvestment(reopened.settings, later, later.length)).toMatchObject({
+      primary: expected, rows: expect.arrayContaining([expect.objectContaining({ name: 'Divine Vessel', used: 3 })]),
+    });
+    expect(buildCovensShare(reopened.settings, later)?.primary_enchant).toBe(expected ? 'divine-vessel' : 'none');
+  }
+  expect(() => encodeStrategySetupCode({ ...decoded, covens: { ...decoded.covens!, primary_enchant: 'none' } })).toThrow();
   const invalid = JSON.parse(JSON.stringify(code));
   invalid.covens.threads[0].price_each = 80;
   expect(() => encodeStrategySetupCode(invalid)).toThrow();

@@ -10,7 +10,7 @@ import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { buildAuthorSubmission, type AuthorSubmissionMetadata } from '../../../shared/authorSubmission';
 import { observedMean } from './covensObservations';
 import { validCovens, type CovensWire } from '../../../shared/covensWireValidator.mjs';
-import { compatibleShareCore, readBookedShareCosts, validBookedCosts, type BookedShareCosts } from '../../../shared/covensShareCosts';
+import { readBookedShareCosts, validBookedCosts, type BookedShareCosts } from '../../../shared/covensShareCosts';
 import type { DiscordImport } from './parseDiscordExport';
 import type { ObservedDeliriumSummary } from './deliriumMetadata';
 import {
@@ -233,7 +233,7 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
     if (tuple(payload,14) && payload[0] === 9) {
       const costs = readBookedShareCosts(payload);
       if (!costs) return null;
-      const decoded = decodeDiscordSharePayload(compatibleShareCore(JSON.stringify(payload), false, true));
+      const decoded = decodeDiscordSharePayload(JSON.stringify([8, ...payload.slice(1, 13)]));
       return decoded ? { ...decoded, bookedCosts: costs } : null;
     }
     if (tuple(payload,13) && payload[0] === 8) {

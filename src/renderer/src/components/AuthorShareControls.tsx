@@ -1,7 +1,7 @@
 import { ActionIcon, Alert, Badge, Box, Button, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconCopy, IconSettings } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { compatibleShareCore } from '../../../shared/covensShareCosts'
+import { needsEnchantV2, compatibleShareCore } from '../../../shared/covensShareCosts'
 import { COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED } from '../../../shared/authorHandoff';
 import { createPortal } from 'react-dom'
 import type { AuthorContext, AuthorResult, AuthorResults } from '../../../shared/authorHandoff'
@@ -163,12 +163,12 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         const extended = ['enchants','ember_used','primary_enchant','deified_maps'].some(key => Object.hasOwn(fields,key))
         let enchantSupport = false
         if (extended && response.value) {
-          const answer = await window.api.authorHandoff({ action: 'share-formats', format: 'covens-enchants-v1' }).catch(() => null)
+          const answer = await window.api.authorHandoff({ action: 'share-formats', format: needsEnchantV2(fields) ? 'covens-enchants-v2' : 'covens-enchants-v1' }).catch(() => null)
           if (active.current !== context) return
           if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
           enchantSupport = answer.value
         }
-        selectedCore = compatibleShareCore(core, response.value, enchantSupport)
+        selectedCore = compatibleShareCore(core, response.value, enchantSupport, enchantSupport)
         if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0]
           || extended && JSON.stringify(JSON.parse(value.share.core)[12]) !== JSON.stringify(JSON.parse(selectedCore)[12]))) value = null
       }
@@ -250,7 +250,7 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
   const currentWire = wire?.context === context ? wire : null
   const pasteTarget = currentWire ? discordPasteTarget(currentWire.token) : null
   const canChoose = !target || target.state === 'ready'
-  const shownCore = core && share?.core && JSON.parse(share.core)[0] === 8
+  const shownCore = core && !needsEnchantV2(JSON.parse(core)[12]) && share?.core && JSON.parse(share.core)[0] === 8
     ? compatibleShareCore(core, false) : core
   const copy = shareCopyPresentation(share, shownCore, selected?.confirmed ? selected.name : name, target)
   const changed = copy.label === 'Copy updated share'

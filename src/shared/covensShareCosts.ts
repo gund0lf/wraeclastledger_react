@@ -30,11 +30,23 @@ function legacySpend(quote: LegacyQuote, used: number, divinePrice: number): num
   return used * quote.amount * (quote.unit === 'divine' ? divinePrice : 1)
 }
 
+export function hasItemizedEmbers(fields: { enchants?: { id: string }[] } | null | undefined): boolean {
+  return fields?.enchants?.some(row => row.id.startsWith('allflame-ember-of-')) === true
+}
+
+export function needsEnchantV2(fields: { primary_enchant?: string | null; enchants?: { id: string }[] } | null | undefined): boolean {
+  return fields?.primary_enchant === 'none' || hasItemizedEmbers(fields)
+}
+
 /** Clipboard and older server formats cannot represent per-enchant usage. */
-export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false): string {
+export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false, mixedEmbersSupported = false): string {
   const core = JSON.parse(json)
   if (core[0] !== 8 && core[0] !== 9) return json
   const fields = core[12]
+  if (fields?.primary_enchant === 'none' && !(mixedEmbersSupported && enchantsSupported && costsSupported && core[0] === 9))
+    throw new Error('This server cannot preserve an explicit None enchant selection.')
+  if (hasItemizedEmbers(fields) && !(mixedEmbersSupported && enchantsSupported && costsSupported && core[0] === 9))
+    throw new Error('This server supports one Allflame Ember type per run. Both Ember costs are included in your local investment.')
   if (!enchantsSupported && fields) {
     const { enchants, ember_used, primary_enchant, deified_maps, ...previous } = fields
     if (enchants || ember_used !== undefined || primary_enchant !== undefined || deified_maps !== undefined) {

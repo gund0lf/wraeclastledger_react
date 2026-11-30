@@ -91,7 +91,7 @@ function ShareTagsField({ value, onChange, disabled, choices }: {
 
 import { COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED, LEGACY_COST_NOTICE } from '../../../shared/authorHandoff';
 import { computeCosts } from '../utils/profit';
-import { compatibleShareCore } from '../../../shared/covensShareCosts';
+import { needsEnchantV2, compatibleShareCore } from '../../../shared/covensShareCosts';
 import { buildCovensShare } from '../utils/covensShare';
 import { atlasChoiceRows, needsAtlasShareReview, reviewAtlasForShare, type AtlasShareReview } from '../utils/atlasShareReview';
 
@@ -539,9 +539,15 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
     }
     let cancelled = false;
     try {
-      const payloadJson = compatibleShareCore(authorCore, costsSupported === true && authorReview === true);
+      const mixed = needsEnchantV2(structured.fields);
+      const supportsMixed = mixed && costsSupported === true && authorReview === true
+        ? window.api.authorHandoff({ action: 'share-formats', format: 'covens-enchants-v2' }).then(answer => {
+          if (!answer.ok) throw new Error('Could not check the sharing service. Try again when it is available.');
+          return answer.value === true;
+        }) : Promise.resolve(false);
       setDiscordWireResult({ wire: '', error: null, pending: true });
-      window.api.encodeDiscordShare(payloadJson).then((result) => {
+      supportsMixed.then(supported => window.api.encodeDiscordShare(compatibleShareCore(
+        authorCore, costsSupported === true && authorReview === true, supported, supported))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
           wire: result.token ?? '',
@@ -568,7 +574,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
       });
     }
     return () => { cancelled = true; };
-  }, [parsedDiscordExport, authorCore, costsSupported, authorReview]);
+  }, [parsedDiscordExport, authorCore, costsSupported, authorReview, structured.fields]);
   const discordWire = discordWireResult.wire;
   const discordWireError = discordWireResult.error;
   const visibleExport = postedCardExport(discordExport, parsedDiscordExport);

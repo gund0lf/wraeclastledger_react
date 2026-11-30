@@ -12,6 +12,8 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: 'Unreleased', date: '', changes: [
+      'Importing a setup with None selected keeps that choice when enchanted maps are copied.',
+      'Shares can record several Allflame Embers and their individual prices. Discord cards use shorter enchant names and preserve Div / Hour when enchant details need to be shortened.',
       'Map Multipliers aligns its badges on the left. Profit Overview shows Divine equivalents when the session has a quote. Strategy profit rounds small losses to 0c.',
       'Investment shows full Ember names and keeps None in the first enchant row. Run Statistics shows the full readable and unknown map counts.',
       'Investment can fill empty prices in place. Enchant rows use copied maps and the selected enchant, or a majority of all maps, determines the strategy setup.',

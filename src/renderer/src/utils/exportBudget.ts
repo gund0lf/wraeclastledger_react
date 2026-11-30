@@ -25,7 +25,7 @@
 import { EXPORT_EMOJI } from './discordEmoji';
 import { DISCORD_SHARE_COMMAND_MAX } from './discordShareWire';
 import { LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
-import { authoredHourlyRate, compactCovensCard, withHourlyRate } from '../../../shared/covensCard.mjs';
+import { authoredHourlyRate, compactCovensCard, fitCardBody } from '../../../shared/covensCard.mjs';
 
 export const DISCORD_MSG_LIMIT = 2000;
 
@@ -180,8 +180,7 @@ export function presentAuthoredTotals(exportText: string, bodyLimit = Infinity):
       return `${label}:${separator}${explicitPlus}${divines.toFixed(1)}d`;
     },
   );
-  const rated = withHourlyRate(plain, rate);
-  return rated.length <= bodyLimit ? rated : plain;
+  return fitCardBody(plain, rate, bodyLimit);
 }
 
 const currentHeaderLength = (text: string): number => CURRENT_CARD_HEADER_ALLOWANCE

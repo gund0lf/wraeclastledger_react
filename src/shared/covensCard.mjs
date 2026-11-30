@@ -61,16 +61,50 @@ export function covensExportLines(fields, maps, totalOrbCost, cardLabels) {
   return lines;
 }
 
-// Keep the canonical text and structured measurements intact for later readers.
-export function compactCovensCard(text) {
+function enchantCardLine(fields, maps, labels, pooled) {
+  const rows = [...(fields.enchants ?? [])];
+  if (fields.ember && !rows.some(row => row.id.startsWith('allflame-ember-of-'))) {
+    const used = fields.ember_used ?? maps;
+    if (used) rows.push({ ...fields.ember, used });
+  }
+  if (!rows.length) return '';
+  const primary = fields.primary_enchant === undefined ? fields.ember?.id : fields.primary_enchant;
+  const order = ['divine-vessel', 'royal-visage', ...Object.keys(labels.items)];
+  rows.sort((a, b) => Number(b.id === primary) - Number(a.id === primary) || order.indexOf(a.id) - order.indexOf(b.id));
+  const names = rows.map(({ id, used, price_each: quote }) => {
+    const name = id === 'divine-vessel' ? 'Divine Vessel' : id === 'royal-visage' ? 'Royal Visage'
+      : labels.items[id].replace(/^Allflame Ember of (?:the )?/, 'Allflame ');
+    const price = quote ? quote.amount + (quote.unit === 'chaos' ? 'c' : 'd') + ' each' : 'price unknown';
+    return name + ' (' + (used < maps ? used + '/' + maps + ' maps, ' : '') + price + ')';
+  });
+  return '**' + (rows.length === 1 ? 'Enchant' : 'Enchants') + (pooled ? ' (authored run)' : '') + ':** ' + names.join(' · ');
+}
+
+export function fitCardBody(body, rate, limit) {
+  const rated = withHourlyRate(body, rate);
+  if (rated.length <= limit) return rated;
+  const namesOnly = body.replace(/^\*\*Enchants?(?: \(authored run\))?:\*\* [^\n]+/m,
+    line => line.replace(/ \((?:\d+\/\d+ maps, )?(?:[\d.e+-]+[cd] each|price unknown)\)/g, ''));
+  const compact = withHourlyRate(namesOnly, rate);
+  return compact.length <= limit ? compact : namesOnly;
+}
+
+export function compactCovensCard(text, fields, labels, pooled = false) {
+  text = text.replace(/^(🔍 \*\*Regex\*\*)\r?\n🟢 Run: ([^\r\n]+)$/gm, '🔍 **Regex:** $2');
   if (!/^\*\*Atlas Drops:\*\*/m.test(text)) return text;
   const maps = text.match(/\*\*Maps:\*\* (\d+) \| \*\*Type:\*\*/)?.[1];
-  const body = text.split('\n').filter(line => !line.startsWith('**Atlas choices:** ')).join('\n');
-  return body.split('\n').map(line => {
-    if (maps && line.startsWith('**Atlas Drops:**')) {
-      return line.replace(/(\d+(?:\.\d+)?%) \((\d+) maps?\)/g,
-        (full, value, count) => count === maps ? value : full);
+  const generated = text.split('\n').filter(line => !line.startsWith('**Atlas choices:** '));
+  const enchant = fields && labels && maps ? enchantCardLine(fields, Number(maps), labels, pooled) : null;
+  let inThreads = false;
+  return generated.map(line => {
+    if (line.startsWith('• ') && inThreads) return line.replace(/ Thread(?= ×\d)/, '');
+    inThreads = line === '🧵 **Threads:**';
+    if (line.startsWith('**Atlas Drops:**')) {
+      const observed = line.replace(/(\d+(?:\.\d+)?%) \(\d+ maps?\)/g, '$1');
+      return enchant ? observed + '\n' + enchant : observed;
     }
+    if (enchant !== null && line.startsWith('🔥 **Ember:** ')) return null;
+    if (line === '**Atlas completion:** +25% item quantity') return '**✓ Atlas completion**';
     if (line.length <= 140) return line;
     if (line.startsWith('**Orb spend:** ')) {
       const parts = line.slice('**Orb spend:** '.length).split(' · ');
@@ -91,5 +125,5 @@ export function compactCovensCard(text) {
       return '**Delirium level:** ' + maps + ' maps at ' + Math.min(...bounds) + '–' + Math.max(...bounds) + '% (distribution in Ledger)';
     }
     return line;
-  }).join('\n');
+  }).filter(line => line !== null).join('\n');
 }

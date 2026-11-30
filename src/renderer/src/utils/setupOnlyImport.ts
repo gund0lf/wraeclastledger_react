@@ -26,7 +26,8 @@ export function buildSetupOnlyImportPlan(value: StrategySetupCode) {
         return row ? { name: manifest.threads?.find(t => t.id === row.id)?.name ?? row.id,
           count: row.paid, granted: row.granted, paused: row.paused, price: 0 } : { name: '', count: 1, price: 0 };
       }),
-      mapEnchants: value.covens.primary_enchant ? { primary: value.covens.primary_enchant === 'divine-vessel' ? 'Divine Vessel' : 'Royal Visage', additional: [], values: {} } : undefined,
+      mapEnchants: value.covens.primary_enchant === 'none' ? { primary: '', explicitNone: true, additional: [], values: {} }
+        : value.covens.primary_enchant ? { primary: value.covens.primary_enchant === 'divine-vessel' ? 'Divine Vessel' : 'Royal Visage', additional: [], values: {} } : undefined,
       ember: { name: manifest.embers?.find(e => e.id === value.covens?.ember)?.name ?? '', price: 0 },
       choices: Object.fromEntries((value.covens.atlas?.choices ?? []).flatMap(c =>
         c.option === null ? [] : [[String(c.node), String(c.option)]])),

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { enchantInvestment, type EnchantSetup } from './mapEnchants';
+import { buildCovensShare } from './covensShare';
+import { DEFAULT_SETTINGS } from '../store/useSessionStore';
+import type { MapData } from '../types';
+import { compatibleShareCore } from '../../../shared/covensShareCosts';
 import { readCopiedEnchant, unknownEnchantReport } from './mapParser';
 
 const vessel = 'Divine Vessel';
@@ -23,6 +27,30 @@ describe('map enchant investment', () => {
   const rarityMap = copy(...rarityLines);
   const wispMap = copy('11 Monster Packs in Area are substituted with Wildwood Fiends',
     'Pack Leaders Empower Map Bosses with Wildwood Wisps when slain');
+
+  it('publishes the observed Ember prices once and requires itemized support in either map order', () => {
+    const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', ...setup('', [], {
+      [resplendence]: {price:4}, [wildwood]: {price:10}
+    }) };
+    for (const copies of [[rarityMap, rarityMap, rarityMap, wispMap], [wispMap, rarityMap, rarityMap, rarityMap]]) {
+      const maps = copies as MapData[];
+      const fields = buildCovensShare(settings, maps)!;
+      expect(fields.ember?.id).toBe('allflame-ember-of-resplendence');
+      expect(fields.enchants?.map(row => [row.used, row.price_each?.amount]).sort()).toEqual([[1,10],[3,4]]);
+      for (const chisel of [0,8]) {
+        const core = JSON.stringify([9,0,[4],[0,62+chisel,0,0,0,100],[],[],[],[],[],'',null,null,fields,[40,0]]);
+        expect(compatibleShareCore(core,true,true,true)).toBe(core);
+        expect(() => compatibleShareCore(core,true,true)).toThrow('This server supports one');
+      }
+      const deliberate = buildCovensShare({...settings, mapEnchants: {...settings.mapEnchants, explicitNone:true}},maps)!;
+      expect(deliberate).toMatchObject({ ember:null, primary_enchant:'none' });
+      const noneCore = JSON.stringify([9,0,[4],[0,62,0,0,0,100],[],[],[],[],[],'',null,null,deliberate,[40,0]]);
+      expect(compatibleShareCore(noneCore,true,true,true)).toBe(noneCore);
+      expect(() => compatibleShareCore(noneCore,true,true)).toThrow('explicit None');
+      expect(buildCovensShare({...settings, mapEnchants: {...settings.mapEnchants, primary:visage}},maps)?.primary_enchant).toBe('royal-visage');
+      expect(buildCovensShare(settings, [rarityMap, wispMap] as MapData[])?.ember).toBeNull();
+    }
+  });
 
   it('counts each pair of copied Ember lines once and prices both items locally', () => {
     const mixed = enchantInvestment(setup('', [], { [resplendence]: {price:4}, [wildwood]: {price:10} }),

@@ -47,16 +47,19 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
   if (investment.overallocated) throw new Error('Enchant usage exceeds the number of maps.');
   const enchantId = (name: string) => name === 'Divine Vessel' ? 'divine-vessel' as const : 'royal-visage' as const;
   const primary = investment.primary;
-  if (investment.rows.filter(row => isEmber(row.name) && (row.used > 0 || row.name === primary)).length > 1)
-    throw new Error('This run used two different Allflame Embers. Both are included in your local investment. Sharing currently supports one Ember type per run.');
-  const ember = investment.rows.find(row => isEmber(row.name) && (row.used > 0 || row.name === primary));
-  const enchants = investment.rows.filter(row => !isEmber(row.name) && row.used > 0)
-    .map(row => ({ id: enchantId(row.name), used: row.used, price_each: price(row.price) }));
+  const primaryId = primary ? (isEmber(primary) ? undefined : enchantId(primary))
+    : settings.mapEnchants?.explicitNone ? 'none' : undefined;
+  const emberRows = investment.rows.filter(row => isEmber(row.name) && (row.used > 0 || row.name === primary));
+  const itemized = emberRows.length > 1;
+  const ember = itemized ? emberRows.find(row => row.name === primary) : emberRows[0];
+  const enchants = investment.rows.filter(row => row.used > 0 && (itemized || !isEmber(row.name)))
+    .map(row => ({ id: isEmber(row.name) ? findId(manifest.embers, row.name) : enchantId(row.name),
+      used: row.used, price_each: price(row.price) }));
   const data: CovensWire = {
     version: 1, ...summarizeCovensRewards(maps),
     ...(enchants.length ? { enchants } : {}),
-    ...(primary && !isEmber(primary) ? { primary_enchant: enchantId(primary) } : !primary && ember ? { primary_enchant: null } : {}),
-    ...(ember && ember.used !== maps.length ? { ember_used: ember.used } : {}),
+    ...(primaryId ? { primary_enchant: primaryId } : !primary && (ember || itemized) ? { primary_enchant: null } : {}),
+    ...(!itemized && ember && ember.used !== maps.length ? { ember_used: ember.used } : {}),
     ...(deifiedMaps > 0 && deifiedMaps === enchants.find(row => row.id === 'divine-vessel')?.used ? { deified_maps: deifiedMaps } : {}),
     ...(settings.atlasBonus ? { completion_objectives: getAtlasCompletionBonus().objectives } : {}),
     threads: settings.threadSlots?.flatMap((slot, i) => slot?.name ? [{

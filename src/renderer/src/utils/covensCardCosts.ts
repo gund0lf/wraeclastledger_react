@@ -1,7 +1,12 @@
 import type { SafeRun } from '../../../shared/safeStrategy';
 
-type EnchantId = 'divine-vessel' | 'royal-visage';
-export const enchantNames: Record<EnchantId, string> = { 'divine-vessel': 'Divine Vessel', 'royal-visage': 'Royal Visage' };
+import { hasItemizedEmbers } from '../../../shared/covensShareCosts';
+import { getManifest } from './gameData';
+export function enchantName(id: string) {
+  if (id === 'divine-vessel') return 'Divine Vessel';
+  if (id === 'royal-visage') return 'Royal Visage';
+  return getManifest().embers?.find(item => item.id === id)?.name ?? id;
+}
 
 function spend(quote: NonNullable<NonNullable<SafeRun['covens']>['ember']>['price_each'],
   used: number, divinePrice: number | null): number | null {
@@ -14,7 +19,7 @@ function spend(quote: NonNullable<NonNullable<SafeRun['covens']>['ember']>['pric
 export function bookedDeviceCosts(runs: readonly SafeRun[] | null, mapCount: number | null) {
   if (!runs?.length || !mapCount) return null;
   let mapTotal = 0, threadTotal = 0, emberTotal = 0, chiselTotal = 0, maps = 0;
-  const enchantTotals = new Map<EnchantId, number | null>();
+  const enchantTotals = new Map<string, number | null>();
   let emberKnown = true, chiselKnown = true;
   for (const run of runs) {
     const split = run.cost_split, covens = run.covens, count = run.observed.map_count;
@@ -24,7 +29,7 @@ export function bookedDeviceCosts(runs: readonly SafeRun[] | null, mapCount: num
     threadTotal += split.threads_after_savings_chaos;
     const price = covens.ember?.price_each;
     const rate = run.economics.divine_price_chaos;
-    const ember = spend(price ?? null, covens.ember ? covens.ember_used ?? count : 0, rate);
+    const ember = spend(price ?? null, covens.ember && !hasItemizedEmbers(covens) ? covens.ember_used ?? count : 0, rate);
     let enchantSpend: number | null = 0;
     for (const row of covens.enchants ?? []) {
       const amount = spend(row.price_each, row.used, rate);

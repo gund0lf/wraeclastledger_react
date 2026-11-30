@@ -199,7 +199,7 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
     const atlasTreeUrl = isSafeStrategyAtlasUrl(parsedAtlasTreeUrl) ? parsedAtlasTreeUrl : '';
     const stripBt     = (s: string) => s.trim().replace(/^`+|`+$/g, '').trim();
     // Decoration already stripped above, so key purely on the label.
-    const runMatch    = text.match(/Run:\s+(.+)/);
+    const runMatch    = text.match(/^[ \t]*(?:Run|Regex):[ \t]+(.+)/m);
     const slamMatch   = text.match(/Slam:\s+(.+?)(?:\s*[*(]open|\s*$)/m);
     const runRegex    = runMatch  ? stripBt(runMatch[1])  : '';
     const slamRegex   = slamMatch ? stripBt(slamMatch[1]) : '';

@@ -220,7 +220,7 @@ export function postedCardExport(raw: string, parsed: DiscordImport | null): str
     cost = (cost ?? 0) + row.used * quote.amount * (quote.unit === 'divine' ? parsed.divPrice : 1);
   }
   const rows = covensExportLines(fields, parsed.mapCount, cost, cardLabels);
-  return compactCovensCard(formatDiscordExport({ ...parsed, updateStrategyId: null, observedDelirium: null }, rows));
+  return compactCovensCard(formatDiscordExport({ ...parsed, updateStrategyId: null, observedDelirium: null }, rows), fields, cardLabels);
 }
 
 /** Render recorded values directly. No session, catalogue or profit calculation

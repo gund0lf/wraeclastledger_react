@@ -16,7 +16,8 @@ import { LootEvidenceSummary } from './LootEvidenceSummary'
 import { SectionLabel } from './ui/SectionLabel'
 import { StatTile } from './ui/StatTile'
 import { publicLootPresentation } from '../utils/strategyLootPresentation'
-import { bookedDeviceCosts, enchantNames } from '../utils/covensCardCosts'
+import { hasItemizedEmbers } from '../../../shared/covensShareCosts'
+import { bookedDeviceCosts, enchantName } from '../utils/covensCardCosts'
 import { detailMoney, recordedCostBreakdown, recordedCount, publishedChiselName, safePooledPresentation } from '../utils/safeStrategyCardPresentation'
 import { formatDivineValue } from '../utils/currencyDisplay'
 import { formatRelativeAge } from '../utils/relativeTime'
@@ -65,11 +66,11 @@ function DeviceItems({ run, part = 'all' }: { run: SafeRun | null; part?: 'threa
   return <>{part !== 'enchant' && data.threads?.map(slot => <SetupItem key={slot.slot} category="thread"
     name={manifest.threads?.find(t => t.id === slot.id)?.name ?? slot.id}
     value={`×${slot.paid}${slot.granted ? ' + ' + slot.granted + ' granted' : ''} · ${price(slot.price_each)}${slot.paused ? ' · paused' : ''}`} />)}
-    {part !== 'threads' && data.ember && <SetupItem category="ember" name={manifest.embers?.find(e => e.id === data.ember?.id)?.name ?? data.ember.id}
+    {part !== 'threads' && data.ember && !hasItemizedEmbers(data) && <SetupItem category="ember" name={manifest.embers?.find(e => e.id === data.ember?.id)?.name ?? data.ember.id}
       coverage={data.ember_used != null && mapCount != null && data.ember_used < mapCount ? ` · ${data.ember_used}/${mapCount} maps` : undefined}
       value={price(data.ember.price_each)} />}
     {part !== 'threads' && data.enchants?.map(row => <SetupItem key={row.id}
-      name={enchantNames[row.id]} category="orb" coverage={mapCount !== null && row.used < mapCount ? ` · ${row.used}/${mapCount} maps` : undefined}
+      name={enchantName(row.id)} category={row.id.startsWith('allflame-') ? 'ember' : 'orb'} coverage={mapCount !== null && row.used < mapCount ? ` · ${row.used}/${mapCount} maps` : undefined}
       value={price(row.price_each)} />)}
     {part !== 'threads' && !data.enchants && !!data.deified_maps && <SetupItem name="Divine Vessel" category="orb"
       coverage={mapCount !== null && data.deified_maps < mapCount ? ` · ${data.deified_maps}/${mapCount} maps` : undefined} value="" />}</>
@@ -198,8 +199,8 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
           {usesThreads ? <>
             <CostLine name="Base map + rolling costs" value={deviceCosts?.base} />
             {runs?.some(r => r.covens?.threads?.some(t => t.paid > 0 && !t.paused)) && <CostLine name="Threads" value={deviceCosts?.threads} />}
-            {runs?.some(r => r.covens?.ember) && <CostLine name="Allflame Ember" value={deviceCosts?.ember} />}
-            {deviceCosts?.enchants.map(row => <CostLine key={row.id} name={enchantNames[row.id]} value={row.perMap} />)}
+            {runs?.some(r => r.covens?.ember && !hasItemizedEmbers(r.covens)) && <CostLine name="Allflame Ember" value={deviceCosts?.ember} />}
+            {deviceCosts?.enchants.map(row => <CostLine key={row.id} name={enchantName(row.id)} value={row.perMap} />)}
             {runs?.some(r => r.setup.chisel && r.setup.chisel.toLowerCase() !== 'none') && <CostLine name="Chisels" value={deviceCosts?.chisel} />}
           </> : <>
           <CostLine name="Base map + rolling costs" value={pooled ? pooledView?.baseAndRolling : authored?.setup_display?.combined_map_rolling_cost_per_map_chaos ?? breakdown?.baseAndRolling} />

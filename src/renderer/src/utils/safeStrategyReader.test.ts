@@ -42,7 +42,7 @@ describe('safe reader failures and retries', () => {
     expect(controller.getSnapshot()).toMatchObject({ detail: null, error: 'Unavailable detail' })
     await controller.expand(fixture.row.id)
     expect(controller.getSnapshot()).toMatchObject({ error: null, detail: { scope: frozen ? 'frozen' : 'current' } })
-    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=covens-enchants-v1'
+    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=covens-enchants-v2'
     expect(read.mock.calls.map(([url]) => url)).toEqual([path, path, target, target])
   })
 
@@ -157,7 +157,7 @@ describe('safe reader failures and retries', () => {
     const d = { ...detail(), league:'Covens', coverage:{ ...detail().coverage, run_count:2 } }
     expect(await new SafeStrategyReader(read).evidence(d)).toHaveLength(2)
     const queries = read.mock.calls.map(([path]) => new URL(path, 'https://example.invalid').searchParams)
-    expect(queries.map(q => q.get('format'))).toEqual(['covens-enchants-v1','covens-costs-v1','covens-costs-v1'])
+    expect(queries.map(q => q.get('format'))).toEqual(['covens-enchants-v2','covens-enchants-v1','covens-enchants-v1'])
     expect(queries.map(q => q.get('cursor'))).toEqual([null,null,'next'])
   })
 

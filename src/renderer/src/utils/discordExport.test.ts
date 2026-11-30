@@ -91,8 +91,8 @@ it('previews the observed distribution and omits Atlas choices and unobserved Th
     atlas: { version: '3.30.0-atlas', choices: [{ node: 712, option: 50999 }] },
     delirium: { resolution: 'exact', levels: Array.from({ length: 30 }, (_, i) => [5 + i, 1]), rewards: [['armour', 30]] },
   } });
-  expect(card).toContain('52% (5 maps)');
-  expect(card).toContain('Expedition Thread ×6 · 0.34c ea');
+  expect(card).toContain('**Atlas Drops:** 52%\n');
+  expect(card).toContain('Expedition ×6 · 0.34c ea');
   expect(card).not.toContain('**Atlas choices:**');
   expect(card).not.toContain('**More Threads:**');
   expect(card).toContain("1 × Armoursmith's Delirium Orb @ 7c");
@@ -121,7 +121,7 @@ it('keeps exact Covens means in evidence and rounds only the displayed card', ()
   expect(decodeDiscordSharePayload(core)).toMatchObject({avgRarity:701/7,avgPack:417/7,avgCurr:64/7});
   expect(authoredRollupFromDiscordImport(parsed)).toMatchObject({avgRarity:701/7,avgPack:417/7,avgCurrency:64/7});
   expect(postedCardExport(raw, parsed)).toContain('**Avg Rarity:** 100.1% | **Avg Pack:** 59.6% | **Avg Currency:** 9.1%');
-  expect(postedCardExport(raw, parsed)).toContain('**Atlas completion:** +25% item quantity');
+  expect(postedCardExport(raw, parsed)).toContain('**✓ Atlas completion**');
 });
 
 it('counts readable zeroes and preserves missing measurements independently by stat', () => {
@@ -571,6 +571,16 @@ describe('export decoration is swappable without breaking re-import (Parts 1+2)'
     const b = parseDiscordExport(botStyle);
     expect(a).not.toBeNull();
     expect(b).toEqual(a);
+  });
+
+  it('recovers the exact run expression from compact and legacy card labels', () => {
+    const expression = '"packs.*[5-9]\\d" "rar.*\\d"';
+    for (const label of ['Regex', 'Run']) {
+      for (const marker of ['', '🔍 ', '<:wl_regex:100000000000000000> ']) {
+        const card = '[WraeclastLedger Session]\n**Maps:** 4\n' + marker + '**' + label + ':** `' + expression + '`';
+        expect(parseDiscordExport(card)?.runRegex).toBe(expression);
+      }
+    }
   });
 
   it('registry defines a unicode glyph, plain label, and app-emoji name for every marker', () => {
