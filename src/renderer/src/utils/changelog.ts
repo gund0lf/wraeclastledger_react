@@ -11,6 +11,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.109',
+    date: '',
+    changes: ['The paused overlay timer blinks once per second. With reduced motion enabled, the pause indicator and time stay steady.'],
+  },
+  {
     version: '1.0.108',
     date: '2026-12-01',
     changes: ['Map Log recognises all 11 Allflame Embers on copied maps. Investment counts and prices each detected Ember.'],

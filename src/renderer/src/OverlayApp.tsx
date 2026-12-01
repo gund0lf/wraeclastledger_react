@@ -7,6 +7,7 @@ import {
   Stack,
   Text,
   Tooltip,
+  VisuallyHidden,
 } from '@mantine/core';
 import { IconLock, IconLockOpen, IconMinus, IconPlayerPause, IconPlayerPlay, IconSquare, IconX } from '@tabler/icons-react';
 import {
@@ -80,6 +81,7 @@ export default function OverlayApp() {
   const elapsed = snapshot.timer.elapsedMs + (snapshot.timer.running
     ? Math.max(0, Date.now() - snapshot.timer.capturedAt) : 0);
   const live = snapshot.lifecycle === 'live';
+  const timerPaused = live && !snapshot.timer.running && elapsed > 0;
   const showTimer = snapshot.preferences.mode !== 'counters';
   const showCounters = snapshot.preferences.mode !== 'timer';
   const minimal = snapshot.preferences.minimal;
@@ -162,13 +164,17 @@ export default function OverlayApp() {
               ta="center"
               fw={800}
               style={{
-                color: snapshot.timer.running ? COLOR.accent : COLOR.text,
+                color: timerPaused ? COLOR.amber : snapshot.timer.running ? COLOR.accent : COLOR.text,
                 fontSize: FONT.xl,
                 fontVariantNumeric: 'tabular-nums',
                 letterSpacing: 1,
               }}
             >
-              {formatStopwatch(elapsed)}
+              {timerPaused && <>
+                <VisuallyHidden>Paused </VisuallyHidden>
+                <span aria-hidden="true">Ⅱ&ensp;</span>
+              </>}
+              <span className={timerPaused ? 'overlay-paused-digits' : undefined}>{formatStopwatch(elapsed)}</span>
             </Text>
             <Group justify="center" gap={4} mt={4} style={noDragStyle} data-overlay-control>
               <Button
