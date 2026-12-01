@@ -4,7 +4,7 @@ import { buildCovensShare } from './covensShare';
 import { DEFAULT_SETTINGS } from '../store/useSessionStore';
 import type { MapData } from '../types';
 import { compatibleShareCore } from '../../../shared/covensShareCosts';
-import { readCopiedEnchant, unknownEnchantReport } from './mapParser';
+import { parseMapClipboard, readCopiedEnchant, unknownEnchantReport } from './mapParser';
 
 const vessel = 'Divine Vessel';
 const visage = 'Royal Visage';
@@ -27,6 +27,28 @@ describe('map enchant investment', () => {
   const rarityMap = copy(...rarityLines);
   const wispMap = copy('11 Monster Packs in Area are substituted with Wildwood Fiends',
     'Pack Leaders Empower Map Bosses with Wildwood Wisps when slain');
+
+  it.each<[string, string[]]>([
+    ['Allflame Ember of Flesh', ['18 Monster Packs in Area are substituted with a single meaty Monster']],
+    ['Allflame Ember of the Cloister', ["30 Monster Packs in Area are substituted with Doedre's Devoted"]],
+    ['Allflame Ember of the Divine', ['5 Monster Packs in Area are substituted with Packs led by a Pantheon-Touched Rare Monster']],
+    ['Allflame Ember of the Gilded', ['12 Monster Packs in Area are substituted with Packs that', 'convert dropped Equipment to Gold']],
+    ['Allflame Ember of the Multitude', ['30 Monster Packs in Area are substituted with Difficult and Rewarding Packs', 'which drop 300% increased Maps']],
+    ['Allflame Ember of Toads', ['17 Monster Packs in Area are substituted with harmless Toads']],
+    ['Allflame Ember of Kulemak', ['7 Monster Packs in Area are substituted with Syndicate Members', 'Pack Monsters revive after Final Map Boss has been slain']],
+    ['Allflame Ember of Propagation', ['11 Monster Packs in Area are substituted with Fungal Shamans', 'Pack Monsters that die when Rare spread Modifiers to other Rare Monsters in Area']],
+    ['Allflame Ember of the Ethereal', ['11 Monster Packs in Area are substituted with Packs that', 'cannot drop Equipment, Flasks or Tinctures']],
+  ])('recognises and prices a copied %s', (name, lines) => {
+    const map = copy(...lines);
+    expect(readCopiedEnchant(map)?.name).toBe(name);
+    expect(enchantInvestment(setup('', [], { [name]: { price: 4 } }), [plain, map], 2))
+      .toMatchObject({ total: 4, rows: [{ name, detected: 1, used: 1 }], incomplete: false });
+    if (lines.length > 1) {
+      const partial = readCopiedEnchant(copy(lines[0]));
+      expect(partial).toEqual({ name: null, lines: [lines[0]] });
+      expect(unknownEnchantReport('Example', partial!.lines).report).toContain(lines[0] + ' (enchant)');
+    }
+  });
 
   it('publishes the observed Ember prices once and requires itemized support in either map order', () => {
     const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', ...setup('', [], {
@@ -77,6 +99,44 @@ describe('map enchant investment', () => {
       total:4,unassignedCopies:1,incomplete:true,
     });
   });
+  it('counts Visage once and retains Delirium reward tracks on the same map', () => {
+    const rawText = ['Item Class: Maps', 'Rarity: Rare', 'Example', 'Map (Tier 16)', '--------',
+      'Temporal Incursions in Area are Alluring (enchant)', 'Delirium Reward Type: Armour (enchant)',
+      'Delirium Reward Type: Armour (enchant)', 'Players in Area are 40% Delirious (enchant)', '--------',
+      'Travel to a Map of this tier or lower'].join('\n');
+    const map = parseMapClipboard(rawText)!;
+    expect(map).toMatchObject({ deliriousPct: 40, deliriumRewardTypes: ['Armour', 'Armour'] });
+    expect(enchantInvestment(setup('', [], { [visage]: { price: 25 } }), [map], 1))
+      .toMatchObject({ total: 25, rows: [{ name: visage, used: 1 }] });
+  });
+  it.each([
+    {
+      label: 'map-wide Delirium',
+      modifiers: ['{ Rare-only Suffix Modifier "of Madness" }',
+        'Players in Area are 32% Delirious — Unscalable Value',
+        'Delirium Reward Type: Divination Cards — Unscalable Value'],
+      percentage: 32, rewards: ['Divination Cards'], encounters: [],
+    },
+    {
+      label: 'a rolled Mirror encounter',
+      modifiers: ['{ Rare-only Suffix Modifier "of the Woods" (Tier: 1) }',
+        'Area contains the Viridian Wildwood',
+        '{ Rare-only Suffix Modifier "of K\'Tash" (Tier: 1) }',
+        "Area contains an Evocator of K'Tash — Unscalable Value",
+        '{ Rare-only Suffix Modifier "of Insanity" (Tier: 1) }',
+        'Area contains a Mirror of Delirium — Unscalable Value'],
+      percentage: undefined, rewards: undefined, encounters: ['wildwood', 'beyond', 'delirium'],
+    },
+  ])('counts one Visage alongside $label', ({ modifiers, percentage, rewards, encounters }) => {
+    const rawText = ['Item Class: Maps', 'Rarity: Rare', 'Example', 'Map (Tier 16)', '--------',
+      alluring.rawText, '--------', ...modifiers, '--------', 'Travel to a Map of this tier or lower'].join('\n');
+    const map = parseMapClipboard(rawText)!;
+    expect(map.deliriousPct).toBe(percentage);
+    expect(map.deliriumRewardTypes).toEqual(rewards);
+    expect(map.confirmedEncounters).toEqual(encounters);
+    expect(enchantInvestment(setup('', [], { [visage]: { price: 25 } }), [map], 1))
+      .toMatchObject({ primary: visage, total: 25, rows: [{ name: visage, used: 1 }] });
+  });
   it('prices each observed enchant and removes a stray row when its map is deleted', () => {
     const settings = setup(vessel, [], { [vessel]: { price: 4 }, [visage]: { price: 25 } });
     const copies = [...Array(58).fill(deified), alluring];
@@ -112,10 +172,11 @@ describe('map enchant investment', () => {
       expect(enchantInvestment(input,[deified,alluring,plain],3)).toMatchObject({unassignedCopies:0,incomplete:false,total:29});
     }
   });
-  it('preserves legacy Ember pricing and excludes maps with known other enchants', () => {
+  it('uses the legacy Ember price on uncopied maps and counts actual uses on readable copies', () => {
     const old = { ember:{name:ember,price:7} };
     expect(enchantInvestment(old,[],3).total).toBe(21);
-    const result = enchantInvestment(old,[deified,plain,plain],3);
-    expect(result.rows.map(r=>[r.name,r.used])).toEqual([[ember,2],[vessel,1]]);
+    const flesh = copy('18 Monster Packs in Area are substituted with a single meaty Monster');
+    const result = enchantInvestment(old,[deified,flesh,plain],3);
+    expect(result.rows.map(r=>[r.name,r.used])).toEqual([[ember,1],[vessel,1]]);
   });
 });

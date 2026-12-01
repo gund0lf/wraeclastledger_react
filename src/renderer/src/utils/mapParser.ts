@@ -40,6 +40,38 @@ function readEncounterFamilies(lines: readonly string[]): EncounterFamily[] | un
 const enchantSignatures = {
   'Divine Vessel': ['Deified'],
   'Royal Visage': ['Temporal Incursions in Area are Alluring'],
+  'Allflame Ember of Flesh': [
+    '18 Monster Packs in Area are substituted with a single meaty Monster',
+  ],
+  'Allflame Ember of the Cloister': [
+    "30 Monster Packs in Area are substituted with Doedre's Devoted",
+  ],
+  'Allflame Ember of the Divine': [
+    '5 Monster Packs in Area are substituted with Packs led by a Pantheon-Touched Rare Monster',
+  ],
+  'Allflame Ember of the Gilded': [
+    '12 Monster Packs in Area are substituted with Packs that',
+    'convert dropped Equipment to Gold',
+  ],
+  'Allflame Ember of the Multitude': [
+    '30 Monster Packs in Area are substituted with Difficult and Rewarding Packs',
+    'which drop 300% increased Maps',
+  ],
+  'Allflame Ember of Toads': [
+    '17 Monster Packs in Area are substituted with harmless Toads',
+  ],
+  'Allflame Ember of Kulemak': [
+    '7 Monster Packs in Area are substituted with Syndicate Members',
+    'Pack Monsters revive after Final Map Boss has been slain',
+  ],
+  'Allflame Ember of Propagation': [
+    '11 Monster Packs in Area are substituted with Fungal Shamans',
+    'Pack Monsters that die when Rare spread Modifiers to other Rare Monsters in Area',
+  ],
+  'Allflame Ember of the Ethereal': [
+    '11 Monster Packs in Area are substituted with Packs that',
+    'cannot drop Equipment, Flasks or Tinctures',
+  ],
   'Allflame Ember of Resplendence': [
     '15 Monster Packs in Area are substituted with Packs that do not drop items',
     'Pack Monsters grant increased Item Rarity when slain, up to 400%, decaying over time',
