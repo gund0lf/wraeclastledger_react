@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.110',
-    date: '2026-12-01',
+    date: '2026-12-02',
     changes: ['Expand Automatic pace in Map Log to see recent map-copy intervals, excluded breaks and the map waiting for the next copy.'],
   },
   {
