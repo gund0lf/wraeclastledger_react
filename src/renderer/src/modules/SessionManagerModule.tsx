@@ -6,11 +6,10 @@ import { useDisclosure, useElementSize } from '@mantine/hooks';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { useSessionKeys, useSessionStore } from '../store/useSessionStore';
 import { useUIStore } from '../store/useUIStore';
-import { IconTrash, IconPencil, IconDeviceFloppy, IconShare2, IconBrandDiscord, IconDownload, IconUpload, IconX, IconArrowsLeftRight, IconCheck, IconFolderOpen, IconRefresh, IconHistory, IconRestore, IconPlayerPlay } from '@tabler/icons-react';
+import { IconTrash, IconPencil, IconDeviceFloppy, IconShare2, IconBrandDiscord, IconDownload, IconUpload, IconX, IconArrowsLeftRight, IconChevronRight, IconCheck, IconFolderOpen, IconRefresh, IconHistory, IconRestore, IconPlayerPlay } from '@tabler/icons-react';
 import type { SavedSession } from '../types';
 import { SessionCompareModal } from '../components/SessionCompareModal';
 import { ShareModal } from '../components/ShareModal';
-import { CollapsibleSection } from '../components/ui/CollapsibleSection';
 import { WorkingSessionGuardModal } from '../components/WorkingSessionGuardModal';
 import { resolveReselectedNewSessionIntent, resolveSessionSelectionIntent } from '../utils/workingSession';
 import { usePanelMaximized } from '../layout/panelLayoutContext';
@@ -103,6 +102,7 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
   const [saveOpen,   { open: openSave,   close: closeSave   }] = useDisclosure(false);
   const [forkOpen,   { open: openFork,   close: closeFork   }] = useDisclosure(false);
   const [renameOpen, { open: openRename, close: closeRename }] = useDisclosure(false);
+  const [savedOpen, { open: openSaved, close: closeSaved }] = useDisclosure(false);
   const [bulkDeleteOpen, { open: openBulkDelete, close: closeBulkDelete }] = useDisclosure(false);
   const [importOpen, { open: openImport, close: closeImport }] = useDisclosure(false);
   const [compareOpen, { open: openCompare, close: closeCompare }] = useDisclosure(false);
@@ -277,6 +277,15 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
 
   const clearSelection = () => setSelected(new Set());
 
+  const deleteSession = async (id: string) => {
+    await deleteNamed(id);
+    setSelected(previous => {
+      const remaining = new Set(previous);
+      remaining.delete(id);
+      return remaining;
+    });
+  };
+
   // ── Export selected ────────────────────────────────────────────────────────
   const handleExport = async () => {
     const payload = await exportRepositorySessions(sessionEntries.filter((s) => selected.has(s.id)).map(({ id }) => id));
@@ -356,6 +365,87 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
     <>
       <ShareModal opened={shareOpen} onClose={closeShare} initialTags={shareTags} />
 
+      <Modal opened={savedOpen && !bulkDeleteOpen && deleteTarget === null && !importOpen}
+        onClose={closeSaved} title={`Saved sessions (${sessionEntries.length})`} centered size={660}>
+        <Stack gap="xs">
+          {operationError && <Alert color="red" role="alert">{operationError}</Alert>}
+          <Group gap="xs" justify="space-between">
+            <Checkbox size="sm" label="Select all"
+              checked={selected.size > 0 && selected.size === selectableSessionEntries.length}
+              indeterminate={selected.size > 0 && selected.size < selectableSessionEntries.length}
+              disabled={!selectableSessionEntries.length} onChange={toggleSelectAll} />
+            {sessionEntries.length > 0 && <Group gap={6}
+              style={{ visibility: selected.size ? 'visible' : 'hidden' }}>
+              <Text size="sm" c="dimmed" style={{ flex: 1 }}>{selected.size} selected</Text>
+              <Button size="xs" variant="default" leftSection={<IconDownload size={12} />}
+                onClick={() => { void runOperation(handleExport); }}>Export</Button>
+              <Button size="xs" variant="default" leftSection={<IconTrash size={12} />}
+                onMouseEnter={() => setHoveredBulkDelete(true)} onMouseLeave={() => setHoveredBulkDelete(false)}
+                style={hoveredBulkDelete ? { borderColor: 'var(--mantine-color-red-7)', color: 'var(--mantine-color-red-4)' } : undefined}
+                onClick={() => { setOperationError(null); setHoveredBulkDelete(false); openBulkDelete(); }}>Delete</Button>
+              <Button size="xs" variant="subtle" color="gray" onClick={clearSelection}>Clear selection</Button>
+            </Group>}
+            <Button size="xs" variant="subtle" color="gray" leftSection={<IconUpload size={13} />}
+              onClick={() => importFileRef.current?.click()}>Restore from Backup</Button>
+            <input ref={importFileRef} type="file" accept=".json" hidden onChange={handleImportFile} />
+          </Group>
+          {sessionEntries.length === 0 && <Text size="sm" c="dimmed">No saved sessions yet.</Text>}
+          <ScrollArea.Autosize mah="min(480px, 55dvh)" type="auto" offsetScrollbars="y">
+            <Stack gap={5}>
+              {sessionEntries.map((s) => {
+                const isHovered = hoveredRowId === s.id;
+                const isSelected = selected.has(s.id);
+                return (
+                  <Group key={s.id} gap={6} wrap="nowrap"
+                    className={`session-manager-saved-row${isSelected ? ' is-selected' : ''}${isHovered ? ' is-hovered' : ''}`}
+                    onMouseEnter={() => setHoveredRowId(s.id)}
+                    onMouseLeave={() => setHoveredRowId(null)}
+                    style={{
+                      padding: '7px 8px', borderRadius: 4,
+                      transition: 'background 120ms ease',
+                    }}>
+                    <Checkbox size="sm" aria-label={`Select ${s.name}`} checked={isSelected}
+                      disabled={s.status !== 'ready'}
+                      onChange={() => toggleSelect(s.id)} style={{ flexShrink: 0 }} />
+                    <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
+                      <Group gap={4} wrap="nowrap">
+                        <Text size="sm" fw={600} lineClamp={1}>{s.name}</Text>
+                        {s.status !== 'ready' && (
+                          <Badge size="xs" color="red" variant="light">{s.status}</Badge>
+                        )}
+                      </Group>
+                      <Text size="sm" c="dimmed">{sessionMapCount(s)} {sessionMapCount(s) === 1 ? 'map' : 'maps'} · {new Date(s.createdAt).toLocaleDateString()}</Text>
+                    </Stack>
+                    <Group gap={4} wrap="nowrap">
+                      <Button size="sm" variant="default"
+                        styles={{ root: { opacity: isHovered ? 1 : 0, transition: 'opacity 120ms ease' } }}
+                        onFocus={() => setHoveredRowId(s.id)}
+                        onBlur={() => setHoveredRowId(null)}
+                        disabled={s.status !== 'ready'}
+                        onClick={() => { void runOperation(() => loadNamed(s.id), closeSaved); }}>Load</Button>
+                      <ActionIcon size="md" variant="default" aria-label={`Delete session ${s.name}`}
+                        onMouseEnter={() => setHoveredTrashId(s.id)}
+                        onMouseLeave={() => setHoveredTrashId(null)}
+                        onFocus={() => { setHoveredRowId(s.id); setHoveredTrashId(s.id); }}
+                        onBlur={() => { setHoveredRowId(null); setHoveredTrashId(null); }}
+                        style={{
+                          opacity: isHovered ? 1 : 0,
+                          transition: 'opacity 120ms ease',
+                          color: hoveredTrashId === s.id ? 'var(--mantine-color-red-4)' : undefined,
+                          borderColor: hoveredTrashId === s.id ? 'var(--mantine-color-red-7)' : undefined,
+                        }}
+                        onClick={() => { setHoveredTrashId(null); setDeleteTarget(s.id); }}>
+                        <IconTrash size={15} />
+                      </ActionIcon>
+                    </Group>
+                  </Group>
+                );
+              })}
+            </Stack>
+          </ScrollArea.Autosize>
+        </Stack>
+      </Modal>
+
       {/* ── Save modal ── */}
       <Modal opened={saveOpen} onClose={closeSave} title={isUnsaved ? 'Save to Sessions' : 'Duplicate session'} size="sm">
         <Stack gap="sm">
@@ -427,39 +517,39 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
       </Modal>
 
       {/* ── Single delete confirmation (WP5) ── */}
-      <Modal opened={deleteTarget !== null} onClose={() => setDeleteTarget(null)} title="Move Session to Recently Deleted" size="sm">
+      <Modal opened={deleteTarget !== null} onClose={() => setDeleteTarget(null)} centered title="Delete session" size="sm">
         <Stack gap="sm">
           <Text size="sm">
-            Move <Text span fw={700}>{deleteTarget ? repositorySessions.find(({ id }) => id === deleteTarget)?.name : ''}</Text> to Recently Deleted?
+            Delete <Text span fw={700}>{deleteTarget ? repositorySessions.find(({ id }) => id === deleteTarget)?.name : ''}</Text>? You can restore it from Recently Deleted.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setDeleteTarget(null)}>Cancel</Button>
             <Button color="red" onClick={() => {
               if (deleteTarget) {
-                void runOperation(() => deleteNamed(deleteTarget));
-                setSelected((prev) => { const next = new Set(prev); next.delete(deleteTarget); return next; }); // prune stale selection id
+                void runOperation(() => deleteSession(deleteTarget));
               }
               setDeleteTarget(null);
-            }}>Move</Button>
+            }}>Delete</Button>
           </Group>
         </Stack>
       </Modal>
 
       {/* ── Bulk delete confirmation ── */}
-      <Modal opened={bulkDeleteOpen} onClose={closeBulkDelete} title="Move Sessions to Recently Deleted" size="sm">
+      <Modal opened={bulkDeleteOpen} onClose={closeBulkDelete} centered title="Delete selected sessions" size="sm">
         <Stack gap="sm">
+          {operationError && <Alert color="red" role="alert">{operationError}</Alert>}
           <Text size="sm">
-            Move <Text span fw={700}>{selected.size} session{selected.size !== 1 ? 's' : ''}</Text> to Recently Deleted?
+            Delete <Text span fw={700}>{selected.size} session{selected.size !== 1 ? 's' : ''}</Text>? You can restore deleted sessions from Recently Deleted.
           </Text>
           <Group justify="flex-end">
             <Button variant="default" onClick={closeBulkDelete}>Cancel</Button>
             <Button color="red" onClick={() => { void runOperation(async () => {
-              for (const id of selected) await deleteNamed(id);
+              for (const id of selected) await deleteSession(id);
             }, () => {
               clearSelection();
               closeBulkDelete();
             }); }}>
-              Move {selected.size}
+              Delete
             </Button>
           </Group>
         </Stack>
@@ -805,8 +895,8 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
                       <IconPencil size={14} />
                     </ActionIcon>
                   </Tooltip>
-                  <Tooltip label="Move session to Recently Deleted" withArrow>
-                    <ActionIcon variant="default" size="lg" aria-label="Move session to Recently Deleted"
+                  <Tooltip label="Delete session" withArrow>
+                    <ActionIcon variant="default" size="lg" aria-label="Delete session"
                       onMouseEnter={() => setHoveredTrashTop(true)}
                       onMouseLeave={() => setHoveredTrashTop(false)}
                       style={hoveredTrashTop ? { borderColor: 'var(--mantine-color-red-7)', color: 'var(--mantine-color-red-4)' } : undefined}
@@ -878,112 +968,15 @@ export const SessionManagerModule = ({ embedded = false }: { embedded?: boolean 
               </Button>
             </SimpleGrid>
           </Stack>
-          {sessionEntries.length > 0 && (
-            <CollapsibleSection variant="group" defaultOpen={false} title="Saved sessions"
-              className="session-manager-saved-section"
-              headerClassName="session-manager-saved-section-header"
-              contentClassName="session-manager-saved-section-content"
-              right={<Badge size={isMaximized ? 'sm' : 'xs'} variant="light" color="gray">{sessionEntries.length}</Badge>}>
-
-              {/* Bulk action bar — ALWAYS mounted, revealed via visibility so
-                  selecting a row never reflows the list under the cursor
-                  (Sad, 2026-07-20). visibility (not opacity) also removes the
-                  hidden buttons from pointer + accessibility trees. */}
-              <Group gap={4} wrap="nowrap"
-                style={{ visibility: selected.size > 0 ? 'visible' : 'hidden' }}>
-                  <Text size={isMaximized ? 'sm' : 'xs'} c="dimmed" style={{ flex: 1 }}>{selected.size} selected</Text>
-                  <Tooltip label="Export selected as JSON" withArrow>
-                    <Button size={isMaximized ? 'sm' : 'xs'} variant="default" leftSection={<IconDownload size={11} />}
-                      onClick={() => { void runOperation(handleExport); }}>
-                      Export
-                    </Button>
-                  </Tooltip>
-                  <Tooltip label="Move selected to Recently Deleted" withArrow>
-                    <Button size={isMaximized ? 'sm' : 'xs'} variant="default" leftSection={<IconTrash size={11} />}
-                      onMouseEnter={() => setHoveredBulkDelete(true)}
-                      onMouseLeave={() => setHoveredBulkDelete(false)}
-                      style={hoveredBulkDelete ? { borderColor: 'var(--mantine-color-red-7)', color: 'var(--mantine-color-red-4)' } : undefined}
-                      onClick={() => { setHoveredBulkDelete(false); openBulkDelete(); }}>
-                      Move
-                    </Button>
-                  </Tooltip>
-                  <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Clear selection" onClick={clearSelection}><IconX size={11} /></ActionIcon>
-              </Group>
-
-              {/* Select all header */}
-              <Group gap={6} justify="space-between">
-                <Group gap={6}>
-                  <Checkbox size={isMaximized ? 'sm' : 'xs'}
-                    checked={selected.size === selectableSessionEntries.length && selectableSessionEntries.length > 0}
-                    indeterminate={selected.size > 0 && selected.size < selectableSessionEntries.length}
-                    disabled={selectableSessionEntries.length === 0}
-                    onChange={toggleSelectAll} />
-                  <Text size={isMaximized ? 'sm' : 'xs'} c="dimmed">Select all</Text>
-                </Group>
-                <Tooltip label="Import sessions from a JSON backup file" withArrow>
-                  <Button size={isMaximized ? 'sm' : 'xs'} variant="subtle" color="gray" leftSection={<IconUpload size={11} />}
-                    onClick={() => importFileRef.current?.click()}>
-                    Restore from Backup
-                  </Button>
-                </Tooltip>
-                <input ref={importFileRef} type="file" accept=".json" style={{ display: 'none' }}
-                  onChange={handleImportFile} />
-              </Group>
-
-              {/* Session rows */}
-              <Stack gap={isMaximized ? 5 : 3}>
-                {sessionEntries.map((s) => {
-                  const isHovered = hoveredRowId === s.id;
-                  const isSelected = selected.has(s.id);
-                  return (
-                    <Group key={s.id} gap={6} wrap="nowrap"
-                      className={`session-manager-saved-row${isSelected ? ' is-selected' : ''}${isHovered ? ' is-hovered' : ''}`}
-                      onMouseEnter={() => setHoveredRowId(s.id)}
-                      onMouseLeave={() => setHoveredRowId(null)}
-                      style={{
-                        padding: isMaximized ? '7px 8px' : '3px 4px', borderRadius: 4,
-                        transition: 'background 120ms ease',
-                      }}>
-                      <Checkbox size={isMaximized ? 'sm' : 'xs'} checked={isSelected}
-                        disabled={s.status !== 'ready'}
-                        onChange={() => toggleSelect(s.id)} style={{ flexShrink: 0 }} />
-                      <Stack gap={0} style={{ flex: 1, minWidth: 0 }}>
-                        <Group gap={4} wrap="nowrap">
-                          <Text size={isMaximized ? 'sm' : 'xs'} fw={600} lineClamp={1}>{s.name}</Text>
-                          {s.status !== 'ready' && (
-                            <Badge size="xs" color="red" variant="light">{s.status}</Badge>
-                          )}
-                        </Group>
-                        <Text size={isMaximized ? 'sm' : 'xs'} c="dimmed">{sessionMapCount(s)} maps · {new Date(s.createdAt).toLocaleDateString()}</Text>
-                      </Stack>
-                      <Group gap={4} wrap="nowrap">
-                        <Button size={isMaximized ? 'sm' : 'xs'} variant="default"
-                          styles={{ root: { opacity: isHovered ? 1 : 0, transition: 'opacity 120ms ease' } }}
-                          onFocus={() => setHoveredRowId(s.id)}
-                          onBlur={() => setHoveredRowId(null)}
-                          disabled={s.status !== 'ready'}
-                          onClick={() => requestSwitch(s.id)}>Load</Button>
-                        <ActionIcon size={isMaximized ? 'lg' : 'md'} variant="default" aria-label={`Move session ${s.name} to Recently Deleted`}
-                          onMouseEnter={() => setHoveredTrashId(s.id)}
-                          onMouseLeave={() => setHoveredTrashId(null)}
-                          onFocus={() => { setHoveredRowId(s.id); setHoveredTrashId(s.id); }}
-                          onBlur={() => { setHoveredRowId(null); setHoveredTrashId(null); }}
-                          style={{
-                            opacity: isHovered ? 1 : 0,
-                            transition: 'opacity 120ms ease',
-                            color: hoveredTrashId === s.id ? 'var(--mantine-color-red-4)' : undefined,
-                            borderColor: hoveredTrashId === s.id ? 'var(--mantine-color-red-7)' : undefined,
-                          }}
-                          onClick={() => { setHoveredTrashId(null); setDeleteTarget(s.id); }}>
-                          <IconTrash size={15} />
-                        </ActionIcon>
-                      </Group>
-                    </Group>
-                  );
-                })}
-              </Stack>
-            </CollapsibleSection>
-          )}
+          <Button size={isMaximized ? 'sm' : 'xs'} variant="default" fullWidth
+            className="session-manager-saved-section" aria-haspopup="dialog"
+            onClick={() => { setOperationError(null); openSaved(); }}
+            rightSection={<Group gap={6} wrap="nowrap">
+              <Badge size="xs" variant="light" color="gray">{sessionEntries.length}</Badge>
+              <IconChevronRight size={12} />
+            </Group>} justify="space-between">
+            Saved sessions
+          </Button>
         </Stack>
       </Card>
     </>
