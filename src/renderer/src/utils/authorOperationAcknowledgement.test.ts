@@ -95,10 +95,10 @@ async function fixture(kind: 'publication' | 'replace' | 'evidence' = 'publicati
     select: (next: string) => { selectedIdentity = next } }
 }
 async function prepared(kind: 'publication' | 'replace' | 'evidence' = 'publication') {
-  const f = await fixture(kind), service = f.create(), c = context()
+  const f = await fixture(kind), storage = f.vault(), service = f.create(protection, storage), c = context()
   await value(service, { action: 'activate', context: c })
   const first = await value(service, f.publication(c))
-  return { ...f, service, c, first }
+  return { ...f, storage, service, c, first }
 }
 async function tracked(service: AuthorHandoffService, status: string) {
   await service.startOperationTracking()
@@ -363,13 +363,22 @@ it('accepted and committed results never invite another paste and completion wai
 
 it('a late background result stays on its original session after the UI closes or changes selection', async () => {
   const f = await prepared('replace')
+  let entered!: () => void
+  const observing = new Promise<void>(resolve => { entered = resolve })
   let release!: (result: unknown) => void
-  f.exchange.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
+  const response = new Promise<unknown>(resolve => { release = resolve })
+  f.exchange.mockImplementationOnce(() => { entered(); return response })
   await f.service.startOperationTracking()
-  await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+  await observing
   await value(f.service, { action: 'activate', context: null })
-  f.select('other'); f.complete(); release(structuredClone(f.receipt()))
-  await vi.waitFor(async () => expect((await f.vault().durableForSession(identity, f.targetGeneration))?.status).toBe('complete'))
+  f.select('other')
+  // An independent reader still sees the previous receipt while the response is pending.
+  expect((await f.vault().durableForSession(identity, f.targetGeneration))?.status).toBe('ready')
+  // Read on the writer's queue so the assertion waits for the actual save.
+  const saved = f.storage.durableForSession(identity, f.targetGeneration)
+  f.complete(); release(structuredClone(f.receipt()))
+  expect(await saved).toMatchObject({ status: 'complete', outcome: f.outcome })
+  expect(await f.vault().durableForSession(identity, f.targetGeneration)).toEqual(await saved)
   const next = context(); await value(f.service, { action: 'activate', context: next })
   expect((await f.service.handle(f.result(next))).ok).toBe(false)
   f.select(identity)
