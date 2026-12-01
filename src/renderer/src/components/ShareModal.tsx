@@ -93,6 +93,7 @@ import { COVENS_SHARE_UNAVAILABLE, COVENS_CHECK_FAILED, COST_CHECK_FAILED, LEGAC
 import { computeCosts } from '../utils/profit';
 import { needsEnchantV2, compatibleShareCore } from '../../../shared/covensShareCosts';
 import { buildCovensShare } from '../utils/covensShare';
+import { hasCurrentAtlasStatsRead } from '../utils/atlasStatsSync';
 import { atlasChoiceRows, needsAtlasShareReview, reviewAtlasForShare, type AtlasShareReview } from '../utils/atlasShareReview';
 
 interface Props {
@@ -126,7 +127,7 @@ function ShareAtlasGate({ opened, onClose, initialTags }: Props) {
     pending.current?.abort();
     onClose();
   };
-  const choose = async (choice: 'sync' | 'recorded' | 'adopt') => {
+  const choose = async (choice: 'sync' | 'adopt') => {
     if (pending.current) return;
     const attempt = new AbortController();
     pending.current = attempt;
@@ -149,21 +150,19 @@ function ShareAtlasGate({ opened, onClose, initialTags }: Props) {
       <Stack gap="sm">
         {differences.length ? differences.map(row => <Text key={row.id} size="sm" title={row.conflictHint}>
           {row.name} is saved as <strong>{row.saved}</strong>. Your tree selects <strong>{row.value}</strong>.
-        </Text>) : <><Text size="sm">This tree has no matching, complete Atlas read for this league. Sync now to include its allocated choice nodes and any answers recorded for this tree.</Text>
-        <Text size="sm">Share as recorded keeps the current tree link and omits Atlas choices. Your saved run keeps its recorded values.</Text></>}
+        </Text>) : <Text size="sm">Sync the Atlas tree linked to this run to verify its map modifier multiplier.</Text>}
         {error && <Alert color="red" role="alert">{error}</Alert>}
-        <Group justify="flex-end">
-          <Button size="xs" variant="subtle" onClick={close}>Cancel</Button>
-          {!differences.length && <Button size="xs" variant="default" disabled={busy} onClick={() => void choose('recorded')}>Share as recorded</Button>}
-          <Button size="xs" loading={busy} onClick={() => void choose(differences.length ? 'adopt' : 'sync')}>{differences.length ? 'Use tree choices' : 'Sync now'}</Button>
+        <Group justify="center">
+          <Button size="xs" variant="default" onClick={close}>Cancel</Button>
+          <Button size="xs" loading={busy} onClick={() => void choose(differences.length ? 'adopt' : 'sync')}>Sync Atlas setup</Button>
         </Group>
       </Stack>
     </Modal>}
-    <SharePreview opened={opened && !prompt} onClose={close} initialTags={review?.tags ?? initialTags} reviewedAtlas={review?.atlas} />
+    <SharePreview opened={opened && !prompt} onClose={close} initialTags={review?.tags ?? initialTags} reviewedAtlas={review?.atlas} verifiedAtlasRead={review?.read ?? (hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead : undefined)} />
   </>;
 }
 
-const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & { reviewedAtlas?: AtlasShareReview['atlas'] }) => {
+const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtlasRead }: Props & { reviewedAtlas?: AtlasShareReview['atlas']; verifiedAtlasRead?: AtlasShareReview['read'] }) => {
   const [authorReview, setAuthorReview] = useState<boolean | null>(null);
   type FormatStatus = boolean | 'checking' | 'unknown';
   const [costsSupported, setCostsSupported] = useState<FormatStatus>('checking');
@@ -399,14 +398,14 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   // This modal stays mounted in the workspace. A closed preview must not
   // rebuild the loot evidence or start compact encoding during session restore.
   const baseDiscordExport = useMemo(() => !opened ? '' : buildDiscordExport({
-    maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+    maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
     stratName, stratNotes, shareTags, isGroupPlay,
     groupSize: isGroupPlay ? groupSize : null,
     sessionMinutes,
     updateStrategyId: evidenceTargetId ? null : updateTargetId,
     gameDataRevision: activeManifest.revision,
     gameDataPatchVersion: activeManifest.patchVersion,
-  }), [opened, maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+  }), [opened, maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
        stratName, stratNotes, shareTags, isGroupPlay, groupSize, sessionMinutes,
        updateTargetId, evidenceTargetId, activeManifest.revision, activeManifest.patchVersion]);
 
@@ -462,7 +461,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
       return baseDiscordExport;
     }
     return buildDiscordExport({
-      maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+      maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
       stratName, stratNotes, shareTags, isGroupPlay,
       groupSize: isGroupPlay ? groupSize : null,
       sessionMinutes,
@@ -479,7 +478,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
       gameDataPatchVersion: activeManifest.patchVersion,
     });
   }, [baseDiscordExport, evidenceTargetId, evidenceExpectedRevision, evidenceProof,
-      maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+      maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
       stratName, stratNotes, shareTags, isGroupPlay, groupSize, sessionMinutes,
       activeManifest.revision, activeManifest.patchVersion]);
 
@@ -487,7 +486,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
   // cap from everything else in the card (exportBudget.ts). Cheap - the pure
   // builder already runs per keystroke for the preview.
   const discordExportNoNotes = useMemo(() => !opened ? '' : buildDiscordExport({
-    maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+    maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
     stratName, stratNotes: '', shareTags, isGroupPlay,
     groupSize: isGroupPlay ? groupSize : null,
     sessionMinutes,
@@ -502,7 +501,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
     } : null,
     gameDataRevision: activeManifest.revision,
     gameDataPatchVersion: activeManifest.patchVersion,
-  }), [opened, maps, settings, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
+  }), [opened, maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
        stratName, shareTags, isGroupPlay, groupSize, sessionMinutes,
        updateTargetId, evidenceTargetId, evidenceExpectedRevision, evidenceProof,
        activeManifest.revision, activeManifest.patchVersion]);
@@ -995,6 +994,13 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas }: Props & {
           )}
         </Stack>
         </div>
+        {!sharePosted && !previewWithheld && verifiedAtlasRead && parsedDiscordExport && <div>
+          <Group justify="space-between">
+            <Text size="sm">Map modifier multiplier</Text>
+            <Text size="sm" fw={700} c={COLOR.accent}>{parsedDiscordExport.multiplier.toFixed(2)}×</Text>
+          </Group>
+          <Text size="xs" c={COLOR.textDim}>From the synced Atlas tree</Text>
+        </div>}
         <Divider label="Bot card preview" labelPosition="left" />
         {!sharePosted && !previewWithheld && <Text size="xs" c={budget.fitsPlain ? 'dimmed' : 'red'}>
           {budget.pooledPlainCardLength.toLocaleString('en-US')} of 2,000 Discord card characters, including space for the heading.

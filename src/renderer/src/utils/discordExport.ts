@@ -45,6 +45,8 @@ export interface ExportMapStats {
 export interface DiscordExportInput {
   maps: ExportMapStats[];
   settings: SessionSettings;
+  /** Atlas snapshot verified for this share; recorded economics still use session settings. */
+  verifiedAtlasRead?: SessionSettings['atlasStatsRead'];
   lootItems: LootItem[];
   /** Item-level baseline is optional for legacy/test callers. New shares pass
    * it so the public loot evidence can show actual gained rows. */
@@ -130,7 +132,9 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     investmentCorrection: investmentNeutralization,
     reportedReturn: profit.lootGain,
   });
-  const { multiplier, usesObservedMods, observedModAverage } = computeMultiplier(settings, maps);
+  const { multiplier, usesObservedMods, observedModAverage } = computeMultiplier(
+    input.verifiedAtlasRead ? { ...settings, ...input.verifiedAtlasRead.calc, atlasStatsRead: input.verifiedAtlasRead } : settings, maps,
+  );
   const multiplyingModifiers = resolveFragmentCount(settings);
   const summary = summarizeObservedDelirium(maps);
   const observedDelirium = summary && summary.levelCounts.length <= 11 ? summary : null;

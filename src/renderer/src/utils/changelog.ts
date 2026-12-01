@@ -13,7 +13,8 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.109',
     date: '',
-    changes: ['The paused overlay timer blinks once per second. With reduced motion enabled, the pause indicator and time stay steady.'],
+    changes: ['Sharing verifies the run’s Atlas tree before showing its map modifier multiplier in the preview and on the Discord card.',
+      'The paused overlay timer blinks once per second. With reduced motion enabled, the pause indicator and time stay steady.'],
   },
   {
     version: '1.0.108',

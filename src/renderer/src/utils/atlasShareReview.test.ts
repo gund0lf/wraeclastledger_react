@@ -4,6 +4,8 @@ import { encodeSessionPayload } from '../repository/sessionPayloadCodec';
 import { parseMapClipboard } from './mapParser';
 import type { AtlasStatsReadResult } from '../../../shared/atlasStats';
 import { buildAtlasStatsSyncPatch } from './atlasStatsSync';
+import { buildDiscordExport } from './discordExport';
+import { parseDiscordExport } from './parseDiscordExport';
 import { buildCovensShare } from './covensShare';
 import { atlasChoiceRows, needsAtlasShareReview, reviewAtlasForShare } from './atlasShareReview';
 
@@ -33,18 +35,31 @@ it('reviews a changed, never-read or incomplete Covens tree, and skips a current
   expect(needsAtlasShareReview({ ...stale, atlasStatsRead: undefined })).toBe(true);
   expect(needsAtlasShareReview({ ...stale, ...buildAtlasStatsSyncPatch([], tree, 'Covens') })).toBe(true);
   expect(needsAtlasShareReview({ ...stale, atlasTreeUrl: '' })).toBe(false);
+  expect(needsAtlasShareReview({ ...stale, atlasTreeUrl: 'https://pathofpathing.com/#short' })).toBe(true);
   expect(needsAtlasShareReview({ ...stale, leagueName: 'Allflame' })).toBe(false);
   expect(needsAtlasShareReview({ ...stale, ...buildAtlasStatsSyncPatch([], tree, 'Covens', undefined, []) })).toBe(false);
 });
 
-it('shares the current link as recorded without a planner read, stale node answers or stale automatic tags', async () => {
-  const readAtlasTreeStats = vi.fn();
-  vi.stubGlobal('window', { api: { readAtlasTreeStats } });
-  const review = await reviewAtlasForShare(stale, [], 'recorded', new AbortController().signal);
-  expect(review?.atlas).toBeNull();
-  expect(review?.tags).not.toContain('harvest');
-  expect(stale.atlasTreeUrl).toBe(tree);
-  expect(readAtlasTreeStats).not.toHaveBeenCalled();
+it('uses the verified allocation for the card multiplier and keeps recorded Thread spend', async () => {
+  const settings = { ...stale, divinePrice: 100, baseMapCost: 10, smallNodesAllocated: 11, mountingModifiers: true,
+    threadSlots: ['Abyss Thread', 'Breach Thread', 'Legion Thread'].map(name => ({ name, count: 1, price: 4 })) };
+  const maps = Array.from({ length: 5 }, () => parseMapClipboard(['Item Class: Maps', 'Rarity: Rare', 'Sample',
+    'Map (Tier 16)', '--------', 'Travel to a Map of this tier or lower by using this in a personal Map Device.'].join('\n'))!);
+  const input = { settings, maps, lootItems: [], baselineTotal: 0, investmentNeutralization: 0 };
+  vi.stubGlobal('window', { api: { readAtlasTreeStats: vi.fn().mockResolvedValue({ ...allocation, groups: [
+    { title: 'Map Modifiers', stats: ['22% increased effect of Explicit Modifiers on your Maps',
+      '2% increased effect of Explicit Modifiers on your Maps per Explicit Modifier',
+      '5% increased effect of Explicit Modifiers on your Maps per different Thread used with Map',
+      'Map Device has 20% chance not to consume Threads'] },
+  ] }) } });
+  const review = await reviewAtlasForShare(settings, maps, 'sync', new AbortController().signal);
+  const before = parseDiscordExport(buildDiscordExport(input))!;
+  const after = parseDiscordExport(buildDiscordExport({ ...input, verifiedAtlasRead: review!.read }))!;
+  expect(before.multiplier).toBe(1.34);
+  expect(after.multiplier).toBe(1.49);
+  expect(after.perMapCost).toBe(before.perMapCost);
+  expect(after.totalInvest).toBe(before.totalInvest);
+  expect(after.netProfit).toBe(before.netProfit);
 });
 
 it('uses the normal reader for the current tree and keeps historical settings, evidence and spend intact', async () => {
@@ -89,12 +104,11 @@ it('cancels an in-flight sync without a preview or a change to the session', asy
 });
 
 it.each([{ groups: null, error: 'Planner unavailable' }, { groups: [], error: null }])(
-  'refuses a failed or incomplete sync before preview and allows a separate recorded choice', async result => {
+  'refuses a failed or incomplete sync before preview', async result => {
     vi.stubGlobal('window', { api: { readAtlasTreeStats: vi.fn().mockResolvedValue(result) } });
     const before = structuredClone(stale);
     await expect(reviewAtlasForShare(stale, [], 'sync', new AbortController().signal)).rejects.toThrow();
     expect(stale).toEqual(before);
-    expect((await reviewAtlasForShare(stale, [], 'recorded', new AbortController().signal))?.atlas).toBeNull();
   },
 );
 

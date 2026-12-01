@@ -3,8 +3,9 @@ import type { CovensWire } from '../../../shared/covensWireValidator.mjs';
 import type { MapData, SessionSettings } from '../types';
 import { allocatedChoiceNodes, currentChoiceSelections } from './atlasChoices';
 import { buildAtlasStatsSyncPatch, hasCurrentAtlasStatsRead, readAtlasStatsForLeague } from './atlasStatsSync';
-import { isPathofpathingTreeUrl, sameAtlasTree } from './atlasUrl';
+import { isSafeStrategyAtlasUrl, sameAtlasTree } from './atlasUrl';
 import { getManifest } from './gameData';
+import { leagueShareBlock } from './shareValidation';
 import { deriveShareTags } from './shareTags';
 
 export function atlasChoiceRows(settings: SessionSettings) {
@@ -47,35 +48,35 @@ export function recordedAtlasChoices(settings: SessionSettings): CovensWire['atl
 }
 
 export function needsAtlasShareReview(settings: SessionSettings): boolean {
-  return Boolean(getManifest().leagueRules?.[settings.leagueName]?.threadSlots)
-    && isPathofpathingTreeUrl(settings.atlasTreeUrl) && recordedAtlasChoices(settings) === null;
+  if (leagueShareBlock(settings.leagueName) || !isSafeStrategyAtlasUrl(settings.atlasTreeUrl)) return false;
+  return !hasCurrentAtlasStatsRead(settings) || (Boolean(getManifest().leagueRules?.[settings.leagueName]?.threadSlots)
+    && recordedAtlasChoices(settings) === null);
 }
 
 export interface AtlasShareReview {
   atlas: CovensWire['atlas'];
   tags: string[];
+  read: NonNullable<SessionSettings['atlasStatsRead']>;
   repairedAnswers?: SessionSettings['atlasChoiceAnswers'];
 }
 
 export async function reviewAtlasForShare(settings: SessionSettings, maps: readonly MapData[],
-  choice: 'sync' | 'recorded' | 'adopt', signal: AbortSignal): Promise<AtlasShareReview | undefined> {
+  choice: 'sync' | 'adopt', signal: AbortSignal): Promise<AtlasShareReview | undefined> {
   if (signal.aborted) return;
-  if (choice === 'recorded') {
-    return { atlas: null, tags: deriveShareTags({ ...settings, atlasDetectedTags: [], atlasStatsRead: undefined }, maps) };
-  }
   const url = settings.atlasTreeUrl;
   const result = await readAtlasStatsForLeague(url, settings.leagueName);
   if (signal.aborted) return;
   if (!result.groups) throw new Error(result.error || 'Could not read the Atlas tree.');
-  if (!Array.isArray(result.allocatedNodeIds)) throw new Error('Full allocation unavailable. Try syncing again or share as recorded.');
+  if (!Array.isArray(result.allocatedNodeIds)) throw new Error('Full allocation unavailable. Try syncing the Atlas setup again.');
   // Project the read onto the share only. Recomputing the recorded run with
   // new Atlas cost modifiers would change its reported investment and profit.
   const patch = buildAtlasStatsSyncPatch(result.groups, url, settings.leagueName, undefined, result.allocatedNodeIds, undefined, result.choiceEffects, choice === 'adopt' ? undefined : settings.atlasChoiceAnswers);
   const snapshot = { ...settings, ...patch };
   const atlas = recordedAtlasChoices(snapshot);
-  if (choice === 'adopt' && (!atlas || !patch.atlasChoiceAnswers)) throw new Error('The tree choices could not be verified. Try syncing the tree again.');
+  if (!patch.atlasStatsRead || (!atlas && getManifest().leagueRules?.[settings.leagueName]?.threadSlots)
+    || (choice === 'adopt' && !patch.atlasChoiceAnswers)) throw new Error('The tree choices could not be verified. Try syncing the tree again.');
   const tagSource = isLedgerAtlasUrl(url) ? snapshot : { ...snapshot, atlasChoiceAnswers: undefined };
-  return { atlas, tags: deriveShareTags(tagSource, maps),
+  return { atlas, read: patch.atlasStatsRead, tags: deriveShareTags(tagSource, maps),
     ...(choice === 'adopt' && { repairedAnswers: patch.atlasChoiceAnswers }) };
 
 }
