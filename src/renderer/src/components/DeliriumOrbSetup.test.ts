@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderText } from '../test/renderText';
 import { expect, it } from 'vitest';
 import { decodeStrategySetupCode, encodeStrategySetupCode, isStrategySetupCode, type StrategySetupCode } from '../../../shared/strategySetupCode';
 import { DEFAULT_SETTINGS } from '../store/useSessionStore';
@@ -18,9 +18,9 @@ function setup(league: string, count: number): StrategySetupCode {
 
 function preview(input: StrategyImport) {
   const data = buildImportPreview(input);
-  return renderToStaticMarkup(createElement(MantineProvider, null, createElement(StrategyImportPreview, {
+  return renderText(createElement(MantineProvider, null, createElement(StrategyImportPreview, {
     data, divinePrice: 0, panelDivinePrice: 0, onDivinePrice: () => {}, onLoad: () => {},
-  }))).replace(/<[^>]+>/g, '');
+  })));
 }
 
 it('retains six paid orbs per map through setup export, decode, load and cost calculation', () => {

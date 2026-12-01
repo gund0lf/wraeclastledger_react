@@ -1,6 +1,6 @@
 import { MantineProvider } from '@mantine/core';
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderText } from '../test/renderText';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, useSessionStore } from '../store/useSessionStore';
 import { parseMapClipboard } from '../utils/mapParser';
@@ -29,8 +29,7 @@ it('compares each observed stat using only maps that recorded it', () => {
 
 it('shows historical Quantity alongside observed Covens rewards and hides empty tiles', () => {
   useSessionStore.setState({ settings: session.settings, maps: [historical, modern, base] });
-  const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
-    .replace(/<[^>]+>/g, '');
+  const text = renderText(createElement(MantineProvider, null, createElement(DashboardModule)));
   expect(text).toContain('Quantity100.0%');
   expect(text).toContain('Atlas Drops (copied)81.0%');
   expect(text.match(/Sync Atlas setup/g)).toHaveLength(1);
@@ -47,8 +46,7 @@ it('renders the same observed bases as a Covens share with seven readable maps a
     rarity: i ? 100 : 101, packSize: i ? 60 : 57, moreCurrency: i ? 0 : 64, moreDivCards: i ? 0 : 40 }));
   for (const maps of [readable, [...readable, base]]) {
     useSessionStore.setState({ settings: session.settings, maps });
-    const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
-      .replace(/<[^>]+>/g, '');
+    const text = renderText(createElement(MantineProvider, null, createElement(DashboardModule)));
     expect(text).toContain('Rarity (copied)100.1%');
     expect(text).toContain('Pack Size (copied)59.6%');
     expect(text).toContain('Currency (observed)9.1%');
@@ -61,8 +59,7 @@ it('keeps the historical Dashboard multiplier and labels for a prior league', ()
     settings: { ...session.settings, leagueName: 'Allflame', smallNodesAllocated: 5 },
     maps: [{ ...historical, rarity: 32, packSize: 17, moreMaps: 15 }],
   });
-  const text = renderToStaticMarkup(createElement(MantineProvider, null, createElement(DashboardModule)))
-    .replace(/<[^>]+>/g, '');
+  const text = renderText(createElement(MantineProvider, null, createElement(DashboardModule)));
   expect(text).toContain('Rarity32.0%→35.2%');
   expect(text).toContain('Pack Size17.0%→18.7%');
   expect(text).toContain('Maps15.0%→16.5%');

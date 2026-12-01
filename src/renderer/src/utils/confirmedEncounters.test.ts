@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderText } from '../test/renderText';
 import { MantineProvider } from '@mantine/core';
 import { RunStatisticsModule } from '../modules/RunStatisticsModule';
 import { DEFAULT_SETTINGS, useSessionStore } from '../store/useSessionStore';
@@ -86,8 +86,7 @@ it('shows seven confirmed Mirage maps out of forty readable maps and ten unknown
     id: String(i),
   }));
   useSessionStore.setState({ maps: captured });
-  const html = renderToStaticMarkup(createElement(MantineProvider, null, createElement(RunStatisticsModule)));
-  const text = html.replace(/<[^>]+>/g, '');
+  const text = renderText(createElement(MantineProvider, null, createElement(RunStatisticsModule)));
   expect(text).toContain('40 readable · 10 unknown');
   expect(text).toContain('Mirage7 / 40 maps');
 });
