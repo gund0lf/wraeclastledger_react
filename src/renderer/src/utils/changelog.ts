@@ -11,6 +11,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.110',
+    date: 'Unreleased',
+    changes: ['Expand Automatic pace in Map Log to see recent map-copy intervals, excluded breaks and the map waiting for the next copy.'],
+  },
+  {
     version: '1.0.109',
     date: '2026-12-01',
     changes: ['Saved sessions opens in a centered window with Delete and Clear selection actions.',

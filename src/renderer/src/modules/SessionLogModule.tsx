@@ -7,13 +7,13 @@ import {
   UnstyledButton, CopyButton,
 } from '@mantine/core';
 import { useDisclosure, useElementSize } from '@mantine/hooks';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useId, useState, useMemo } from 'react';
 import type { ClipboardBridgeStatus } from '../../../shared/protonClipboardBridge';
 import { useSessionKeys, useSessionStore } from '../store/useSessionStore';
 import {
   IconTrash, IconClipboard, IconArrowBackUp, IconSearch, IconX,
   IconPlayerPlayFilled, IconPlayerPauseFilled, IconClock, IconInfoCircle,
-  IconArrowRight,
+  IconArrowRight, IconChevronDown, IconChevronUp,
 } from '@tabler/icons-react';
 import { mapLogStatColumns, parseMapClipboard, readCopiedEnchant, unknownEnchantReport } from '../utils/mapParser';
 import { markPossibleDuplicates } from '../utils/mapDuplicates';
@@ -21,7 +21,7 @@ import { usePanelMaximized } from '../layout/panelLayoutContext';
 import { formatDeliriumRewards, useDedicatedDeliriumColumn } from '../utils/deliriumMetadata';
 import {
   automaticPaceStatus,
-  computeTimeEstimate,
+  formatPaceInterval, getAutomaticPace,
 } from '../utils/timeEstimate';
 import type { MapData } from '../types';
 import './SessionLogModule.css';
@@ -78,72 +78,94 @@ const MetricValue = ({ value }: { value: string | null }) => (
   </Text>
 );
 
-const AutomaticPaceGuide = ({ maps }: { maps: MapData[] }) => {
-  const pace = useMemo(() => computeTimeEstimate(maps), [maps]);
-  const timestampedMaps = useMemo(
-    () => maps.filter((map) => typeof map.parsedAt === 'number' && Number.isFinite(map.parsedAt)).length,
-    [maps],
-  );
+const RECENT_INTERVALS = 5;
 
-  const status = automaticPaceStatus(pace, timestampedMaps);
+const AutomaticPaceGuide = ({ maps, historical }: { maps: MapData[]; historical: boolean }) => {
+  const { estimate: pace, intervals } = useMemo(() => getAutomaticPace(maps), [maps]);
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const status = automaticPaceStatus(pace, intervals.length);
 
   return (
-    <Group className="session-log-pace-guide" justify="space-between" gap="sm" wrap="nowrap">
-      <Group className="session-log-pace-summary" gap={7} wrap="nowrap">
-        <ThemeIcon size={26} radius="sm" variant="light" color={pace ? 'blue' : 'gray'}>
-          <IconClock size={15} />
-        </ThemeIcon>
-        <Stack gap={0} style={{ minWidth: 0 }}>
-          <Group gap={6} wrap="nowrap">
-            <Text size="xs" fw={700}>Automatic pace</Text>
-            <Badge size="xs" variant="outline" color={status.color}>{status.badge}</Badge>
-          </Group>
-          <Text className="session-log-pace-detail" size="xs" c="dimmed" truncate="end">
-            {status.detail}
-          </Text>
-        </Stack>
-      </Group>
-
-      <Popover width={360} position="bottom-end" shadow="md" withArrow>
-        <Popover.Target>
-          <UnstyledButton className="session-log-pace-help">
-            <IconInfoCircle size={14} />
-            <span>How timing works</span>
-          </UnstyledButton>
-        </Popover.Target>
-        <Popover.Dropdown className="session-log-pace-popover">
-          <Stack gap="xs">
-            <div>
-              <Text size="sm" fw={700}>One capture-to-capture cycle</Text>
-              <Text size="xs" c="dimmed">
-                The next capture closes the previous map&apos;s timer and starts the next one.
-              </Text>
-            </div>
-            <Group className="session-log-pace-flow" gap={5} wrap="nowrap">
-              <div className="session-log-pace-step"><b>1</b><span>Copy map</span></div>
-              <IconArrowRight size={13} />
-              <div className="session-log-pace-step"><b>2</b><span>Run, loot &amp; prepare</span></div>
-              <IconArrowRight size={13} />
-              <div className="session-log-pace-step"><b>3</b><span>Copy next</span></div>
+    <div className="session-log-pace-guide">
+      <Group className="session-log-pace-header" justify="space-between" gap={4} wrap="nowrap">
+        <Group className="session-log-pace-summary" gap={7} wrap="nowrap">
+          <ThemeIcon size={26} radius="sm" variant="light" color={pace ? 'blue' : 'gray'}>
+            <IconClock size={15} />
+          </ThemeIcon>
+          <Stack gap={0} style={{ minWidth: 0 }}>
+            <Group gap={6} wrap="nowrap">
+              <Text size="xs" fw={700}>Automatic pace</Text>
+              <Badge size="xs" variant="outline" color={status.color}>{status.badge}</Badge>
             </Group>
-            <Text size="xs">
-              This measures the complete cycle: running the map, collecting loot, stashing it,
-              and getting ready for the next map.
-            </Text>
-            <Divider />
-            <Text size="xs" c="dimmed">
-              Clearly abnormal gaps longer than 3× your session&apos;s median capture interval are
-              excluded as breaks. Normal hideout time stays included. Pace needs at least five
-              timed maps and ten minutes of usable activity.
-            </Text>
-            <Text size="xs" c="dimmed">
-              Pre-imported batches cannot reconstruct elapsed time; use the optional manual timer
-              in Run Statistics for those sessions.
+            <Text className="session-log-pace-detail" size="xs" c="dimmed" truncate="end">
+              {status.detail}
             </Text>
           </Stack>
-        </Popover.Dropdown>
-      </Popover>
-    </Group>
+        </Group>
+
+        <Popover width={360} position="bottom-end" shadow="md" withArrow>
+          <Popover.Target>
+            <UnstyledButton className="session-log-pace-help" aria-label="How timing works">
+              <IconInfoCircle size={14} />
+              <span>How timing works</span>
+            </UnstyledButton>
+          </Popover.Target>
+          <Popover.Dropdown className="session-log-pace-popover">
+            <Stack gap="xs">
+              <div>
+                <Text size="sm" fw={700}>One capture-to-capture cycle</Text>
+                <Text size="xs" c="dimmed">
+                  The next capture closes the previous map&apos;s timer and starts the next one.
+                </Text>
+              </div>
+              <Group className="session-log-pace-flow" gap={5} wrap="nowrap">
+                <div className="session-log-pace-step"><b>1</b><span>Copy map</span></div>
+                <IconArrowRight size={13} />
+                <div className="session-log-pace-step"><b>2</b><span>Run, loot &amp; prepare</span></div>
+                <IconArrowRight size={13} />
+                <div className="session-log-pace-step"><b>3</b><span>Copy next</span></div>
+              </Group>
+              <Text size="xs">
+                This measures the complete cycle: running the map, collecting loot, stashing it,
+                and getting ready for the next map.
+              </Text>
+              <Divider />
+              <Text size="xs" c="dimmed">
+                Clearly abnormal gaps longer than 3× your session&apos;s median capture interval are
+                excluded as breaks. Normal hideout time stays included. Pace needs at least five
+                timed maps and ten minutes of usable activity.
+              </Text>
+              <Text size="xs" c="dimmed">
+                Pre-imported batches cannot reconstruct elapsed time; use the optional manual timer
+                in Run Statistics for those sessions.
+              </Text>
+            </Stack>
+          </Popover.Dropdown>
+        </Popover>
+        <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Time between map copies"
+          aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>
+          {expanded ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
+        </ActionIcon>
+      </Group>
+      <div id={detailsId} hidden={!expanded} className="session-log-intervals">
+        <Group justify="space-between" gap="xs">
+          <Text size="xs" fw={600}>Time between map copies</Text>
+          {intervals.length > RECENT_INTERVALS && <Text size="xs" c="dimmed">Latest {RECENT_INTERVALS} of {intervals.length}</Text>}
+        </Group>
+        {!intervals.length && <Text size="xs" c="dimmed">No timestamped map copies.</Text>}
+        {expanded && intervals.slice(-RECENT_INTERVALS).reverse().map(({ map, durationMs, excluded }) => (
+          <div className="session-log-interval" key={map.id}>
+            <Text size="xs">{map.name || 'Unnamed map'}</Text>
+            <Text size="xs" ta="right">{durationMs !== null && formatPaceInterval(durationMs)}</Text>
+            <Text size="xs" c={excluded && pace ? 'yellow' : 'dimmed'}>
+              {durationMs === null ? (historical ? 'No later copy' : 'Waiting for next copy')
+                : !pace ? 'Measured' : excluded ? 'Excluded as break' : 'Counted'}
+            </Text>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -319,7 +341,7 @@ export const SessionLogModule = () => {
         </Alert>
       )}
 
-      <AutomaticPaceGuide maps={maps} />
+      <AutomaticPaceGuide maps={maps} historical={sessionLifecycle === 'historical'} />
 
       <div className="session-log-table-shell">
         <ScrollArea className="session-log-table-scroll" style={{ flex: 1 }}>

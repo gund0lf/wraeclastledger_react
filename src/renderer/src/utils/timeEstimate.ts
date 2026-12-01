@@ -90,38 +90,44 @@ export function automaticPaceStatus(
 export function computeTimeEstimate(
   maps: ReadonlyArray<Pick<MapData, 'parsedAt'>>
 ): TimeEstimate | null {
-  const ts = maps
-    .map((m) => m.parsedAt)
-    .filter((t): t is number => typeof t === 'number' && Number.isFinite(t))
-    .sort((a, b) => a - b);
-  if (ts.length < MIN_TIMESTAMPED_MAPS) return null;
+  return getAutomaticPace(maps).estimate;
+}
 
-  const gaps: number[] = [];
-  for (let i = 1; i < ts.length; i++) gaps.push(ts[i] - ts[i - 1]);
-
+export function getAutomaticPace<T extends Pick<MapData, 'parsedAt'>>(maps: readonly T[]) {
+  const timed = maps
+    .filter((map): map is T & { parsedAt: number } => typeof map.parsedAt === 'number' && Number.isFinite(map.parsedAt))
+    .sort((a, b) => a.parsedAt - b.parsedAt);
+  const gaps = timed.slice(1).map((next, index) => next.parsedAt - timed[index].parsedAt);
   const sorted = [...gaps].sort((a, b) => a - b);
   const n = sorted.length;
-  const median = n % 2 === 1
+  const median = n === 0 ? 0 : n % 2 === 1
     ? sorted[(n - 1) / 2]
     : (sorted[n / 2 - 1] + sorted[n / 2]) / 2;
 
   // Degenerate median (paste bursts) would exclude every real gap — keep all
   // instead; the MIN_ACTIVE_MS guard below still rejects burst-only sessions.
-  const counted = median > 0
-    ? gaps.filter((g) => g <= median * OUTLIER_GAP_FACTOR)
-    : gaps;
-  const excludedGaps = gaps.length - counted.length;
+  const intervals = timed.map((map, index) => {
+    const durationMs = gaps[index] ?? null;
+    const excluded = durationMs !== null && median > 0 && durationMs > median * OUTLIER_GAP_FACTOR;
+    return { map, durationMs, excluded };
+  });
+  let activeMs = 0;
+  let countedGaps = 0;
+  for (const interval of intervals) {
+    if (interval.durationMs === null || interval.excluded) continue;
+    activeMs += interval.durationMs;
+    countedGaps++;
+  }
+  const estimate: TimeEstimate | null = timed.length >= MIN_TIMESTAMPED_MAPS && activeMs >= MIN_ACTIVE_MS
+    ? { activeMs, mapsPerHour: countedGaps / (activeMs / 3_600_000), timestampedMaps: timed.length,
+        countedGaps, excludedGaps: gaps.length - countedGaps }
+    : null;
+  return { estimate, intervals };
+}
 
-  const activeMs = counted.reduce((a, b) => a + b, 0);
-  if (activeMs < MIN_ACTIVE_MS) return null;
-
-  return {
-    activeMs,
-    mapsPerHour: counted.length / (activeMs / 3_600_000),
-    timestampedMaps: ts.length,
-    countedGaps: counted.length,
-    excludedGaps,
-  };
+export function formatPaceInterval(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 }
 
 /** 5025000ms -> "1h 24m"; sub-hour -> "42m"; sub-minute -> "<1m". */

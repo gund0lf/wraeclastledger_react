@@ -76,6 +76,23 @@
   max-width: 720px;
 }
 
+.session-log-intervals {
+  margin-top: 5px;
+  padding: 6px 4px 0;
+  border-top: 1px solid var(--session-log-divider);
+}
+
+.session-log-interval {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(7em, 10em);
+  gap: 12px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 1px solid var(--session-log-divider);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 .session-log-pace-help {
   display: inline-flex;
   align-items: center;
@@ -277,7 +294,7 @@
 }
 
 @container (max-width: 540px) {
-  .session-log-pace-guide {
+  .session-log-pace-header {
     align-items: flex-start;
   }
 

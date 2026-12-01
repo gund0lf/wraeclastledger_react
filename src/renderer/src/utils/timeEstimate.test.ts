@@ -7,6 +7,8 @@ import {
   automaticPaceStatus,
   computeTimeEstimate,
   formatActiveTime,
+  formatPaceInterval,
+  getAutomaticPace,
   MIN_TIMESTAMPED_MAPS,
   MIN_ACTIVE_MS,
 } from './timeEstimate';
@@ -89,6 +91,25 @@ describe('computeTimeEstimate', () => {
     expect(est).not.toBeNull();
     expect(est!.excludedGaps).toBe(0);
     expect(est!.activeMs).toBe(20 * MIN);
+  });
+});
+
+describe('map-copy intervals', () => {
+  it('assigns each gap to the earlier copy, retaining the break and the newest pending map', () => {
+    const timed = mapsFromGaps([3.8, 4, 4.2, 28 + 2 / 3]).map((map, id) => ({ ...map, id }));
+    const { estimate, intervals } = getAutomaticPace([timed[2], { id: 8, parsedAt: NaN }, timed[1], timed[0], timed[4], timed[3]]);
+    expect(estimate).toMatchObject({ activeMs: 12 * MIN, mapsPerHour: 15, excludedGaps: 1 });
+    expect(intervals.map(({ map, durationMs, excluded }) => [
+      map.id, durationMs === null ? null : formatPaceInterval(durationMs), excluded,
+    ])).toEqual([[0, '3m 48s', false], [1, '4m 00s', false], [2, '4m 12s', false],
+      [3, '28m 40s', true], [4, null, false]]);
+  });
+
+  it('keeps a zero-length measured gap distinct from the pending copy while collecting', () => {
+    const { intervals, estimate } = getAutomaticPace([{ parsedAt: 0 }, {}, { parsedAt: 0 }]);
+    expect(estimate).toBeNull();
+    expect(intervals.map(row => row.durationMs)).toEqual([0, null]);
+    expect(formatPaceInterval(0)).toBe('0m 00s');
   });
 });
 
