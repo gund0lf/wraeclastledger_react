@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '1.0.114', date: 'Unreleased',
+    version: '1.0.114', date: '2026-12-03',
     changes: ['When the server enables strategy editing, Strategy Browser will show edit and cost history. Authors can use Edit strategy to review changes and confirm them in Discord.',
       'When the server enables author removal, authors can remove their listing. Once its Discord card is gone, they can share again from the original saved session as a new listing with fresh votes.',
       'The share preview now stays visible as the dialog closes. When strategy editing becomes available, Share will also show how much room Discord has for notes. Choose Share without them to keep the full text for the editor.'],
