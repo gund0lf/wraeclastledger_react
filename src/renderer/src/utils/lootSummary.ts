@@ -8,7 +8,7 @@ import {
 } from '../../../shared/manualLoot';
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { categorise, ITEM_CATEGORIES } from './lootCategories';
-import { diffLootItems } from './lootUtils';
+import { diffLootItems, lootValueChange } from './lootUtils';
 
 export const LOOT_SUMMARY_VERSION = 1 as const;
 export const LOOT_SUMMARY_ROW_LIMIT = 30;
@@ -49,7 +49,7 @@ export interface LootSummaryCategory {
 }
 
 export interface LootSummary {
-  version: typeof LOOT_SUMMARY_VERSION;
+  version: 1 | 2;
   rowLimit: typeof LOOT_SUMMARY_ROW_LIMIT;
   rows: LootSummaryRow[];
   categories: LootSummaryCategory[];
@@ -73,6 +73,7 @@ export interface LootSummary {
 }
 
 export interface BuildLootSummaryInput {
+  inventoryProfit?: boolean;
   baselineItems: LootItem[];
   lootItems: LootItem[];
   baselineTotal: number;
@@ -129,7 +130,7 @@ export type CompactLootSummary = {
 export type CompactShareLootSummary = [
   unknown[],
   [number, number][],
-  [number, number, number, number, number, number, number, number, number, number, number, number],
+  [number, number, number, number, number, number, number, number, number, number, number, number, 2?],
 ];
 
 const bytesToBase64Url = (bytes: Uint8Array): string => {
@@ -333,6 +334,7 @@ export const compactShareLootSummary = (summary: LootSummary): CompactShareLootS
     summary.omittedManualValue,
     summary.marketRevaluation,
   ];
+  if (summary.version === 2) totals.push(2);
   return [rows, categories, totals];
 };
 
@@ -343,7 +345,7 @@ export function expandCompactShareLootSummary(
   try {
     if (!Array.isArray(value) || value.length !== 3
       || !Array.isArray(value[0]) || !Array.isArray(value[1])
-      || !Array.isArray(value[2]) || value[2].length !== 12) return null;
+      || !Array.isArray(value[2]) || (value[2].length !== 12 && !(value[2].length === 13 && value[2][12] === 2))) return null;
     const rows = value[0].map((candidate: unknown) => {
       if (!Array.isArray(candidate)) throw new TypeError('Invalid compact share loot row');
       const kind = candidate[0];
@@ -386,9 +388,10 @@ export function expandCompactShareLootSummary(
       omittedCsvRows, omittedCsvValue, omittedManualRows, omittedManualValue,
       marketRevaluation] = totals;
     const csvNet = csvPositive + csvNegative + csvAdjustment;
-    const inventoryFlow = csvNet - marketRevaluation - csvAdjustment;
+    const version = totals.length === 13 ? 2 : 1;
+    const inventoryFlow = csvNet - csvAdjustment - (version === 1 ? marketRevaluation : 0);
     return expandCompactLootSummary({
-      v: LOOT_SUMMARY_VERSION,
+      v: version,
       r: rows,
       c: categories,
       t: [
@@ -419,9 +422,9 @@ export function lootSummaryWireLine(summary: LootSummary): string {
 export function expandCompactLootSummary(value: unknown): LootSummary | null {
   try {
     const compact = value as CompactLootSummary;
-    if (compact.v !== LOOT_SUMMARY_VERSION || !Array.isArray(compact.r) || !Array.isArray(compact.c) || !Array.isArray(compact.t)) return null;
+    if ((compact.v !== 1 && compact.v !== 2) || !Array.isArray(compact.r) || !Array.isArray(compact.c) || !Array.isArray(compact.t)) return null;
     if (compact.r.length > LOOT_SUMMARY_ROW_LIMIT || compact.c.length > ITEM_CATEGORIES.length
-      || (compact.t.length !== 13 && compact.t.length !== 15)) return null;
+      || (compact.t.length !== 15 && !(compact.v === 1 && compact.t.length === 13))) return null;
     if (!compact.r.every(isValidCompactLootRow)) return null;
     if (!compact.c.every((entry) => Array.isArray(entry) && entry.length === 2
       && isLootCategory(entry[0]) && Number.isFinite(Number(entry[1])) && Number(entry[1]) >= 0)) return null;
@@ -432,7 +435,7 @@ export function expandCompactLootSummary(value: unknown): LootSummary | null {
     const inventoryFlow = compact.t.length === 15 ? compact.t[13] : csvNet - csvAdjustment;
     const marketRevaluation = compact.t.length === 15 ? compact.t[14] : 0;
     if (!approximately(csvNet, csvPositive + csvNegative + csvAdjustment)
-      || !approximately(csvNet, inventoryFlow + marketRevaluation + csvAdjustment)
+      || !approximately(csvNet, inventoryFlow + (compact.v === 1 ? marketRevaluation : 0) + csvAdjustment)
       || !approximately(
         reportedReturn,
         csvNet + manualTotal + gemCorrection + investmentCorrection,
@@ -460,7 +463,7 @@ export function expandCompactLootSummary(value: unknown): LootSummary | null {
       && (row.quantity > 0 || row.valuation !== undefined));
     const categories = compact.c.map(([category, amount]) => ({ category, value: rounded(Number(amount)) }));
     return {
-      version: LOOT_SUMMARY_VERSION,
+      version: compact.v,
       rowLimit: LOOT_SUMMARY_ROW_LIMIT,
       rows, categories,
       hasBaseline: hasBaseline === 1,
@@ -504,29 +507,22 @@ export function buildLootSummary(input: BuildLootSummaryInput): LootSummary | nu
   if (input.lootItems.length === 0) return null;
 
   const includedCurrent = input.lootItems.filter((item) => !item.excluded);
-  const hasBaseline = input.baselineTotal > 0;
-  const diff = diffLootItems(hasBaseline ? input.baselineItems : [], includedCurrent);
-  const gains = diff.filter((row) => row.delta > 0);
-  const losses = diff.filter((row) => row.delta < 0);
+  const hasBaseline = input.baselineTotal > 0 || input.baselineItems.length > 0;
+  const diff = diffLootItems(hasBaseline ? input.baselineItems : [], includedCurrent, true);
+  let marketRevaluation = 0;
+  let inventoryFlow = 0;
+  const valuedRows = diff.map(row => {
+    const change = lootValueChange(row);
+    marketRevaluation += change.marketRevaluation;
+    inventoryFlow += change.inventoryFlow;
+    return input.inventoryProfit ? { ...row, delta: change.inventoryFlow } : row;
+  });
+  const gains = valuedRows.filter(row => row.delta > 0).sort((a, b) => b.delta - a.delta);
   const csvPositive = gains.reduce((sum, row) => sum + row.delta, 0);
-  const csvNegative = losses.reduce((sum, row) => sum + row.delta, 0);
+  const csvNegative = valuedRows.reduce((sum, row) => sum + Math.min(row.delta, 0), 0);
   const includedCurrentTotal = includedCurrent.reduce((sum, item) => sum + item.total, 0);
-  const csvNet = includedCurrentTotal - (hasBaseline ? input.baselineTotal : 0);
-  // Old/imported sessions can have only baselineTotal or a rounded total that
-  // differs from the item rows. Keep the residual explicit so reconciliation
-  // remains truthful instead of silently forcing the table to add up.
+  const csvNet = includedCurrentTotal - input.baselineTotal - (input.inventoryProfit ? marketRevaluation : 0);
   const csvAdjustment = csvNet - csvPositive - csvNegative;
-  const decomposition = diff.reduce((totals, row) => {
-    const baselineUnitValue = row.baseQty > 0 ? row.baseTotal / row.baseQty : 0;
-    // If an item was fully spent, the Return snapshot has no price. Value the
-    // quantity movement at its baseline unit value instead of inventing a
-    // market crash to zero.
-    const currentUnitValue = row.currQty > 0 ? row.currTotal / row.currQty : baselineUnitValue;
-    const inventoryFlow = (row.currQty - row.baseQty) * currentUnitValue;
-    totals.inventoryFlow += inventoryFlow;
-    totals.marketRevaluation += row.delta - inventoryFlow;
-    return totals;
-  }, { inventoryFlow: 0, marketRevaluation: 0 });
 
   const manualRows: LootSummaryRow[] = input.manualLootItems
     .filter((item) => item.total > 0 && item.name.trim().length > 0)
@@ -580,7 +576,7 @@ export function buildLootSummary(input: BuildLootSummaryInput): LootSummary | nu
     .sort((a, b) => b.value - a.value);
 
   return {
-    version: LOOT_SUMMARY_VERSION,
+    version: input.inventoryProfit ? 2 : 1,
     rowLimit: LOOT_SUMMARY_ROW_LIMIT,
     rows,
     categories,
@@ -589,8 +585,8 @@ export function buildLootSummary(input: BuildLootSummaryInput): LootSummary | nu
     csvNegative: rounded(csvNegative),
     csvNet: rounded(csvNet),
     csvAdjustment: rounded(csvAdjustment),
-    inventoryFlow: rounded(decomposition.inventoryFlow),
-    marketRevaluation: rounded(decomposition.marketRevaluation),
+    inventoryFlow: rounded(inventoryFlow),
+    marketRevaluation: rounded(marketRevaluation),
     manualTotal: rounded(manualRows.reduce((sum, row) => sum + row.value, 0)),
     gemCorrection: rounded(input.gemCorrection),
     investmentCorrection: rounded(input.investmentCorrection),

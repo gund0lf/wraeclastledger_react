@@ -53,7 +53,7 @@ const lootIdentity: Check<Record<string, string | number | null> | null> = v => 
   literal('quality-base', 'chart', 'syndicate-reward')(o.kind)
   return Object.fromEntries(Object.entries(o).map(([k, val]) => [k, ['quality', 'memory_strands'].includes(k) ? nullable(integer(100))(val) : text(val)]))
 }
-const loot = nullable(shape({ version: literal(1), row_limit: literal(30), rows: array(shape({ name: string(160), category: string(80), source: string(40), quantity: num, value_chaos: num,
+const loot = nullable(shape({ version: literal(1, 2, 3), row_limit: literal(30), rows: array(shape({ name: string(160), category: string(80), source: string(40), quantity: num, value_chaos: num,
   note: nullable(string(500)), valuation: nullable(shape({ baseline_quantity: num, current_quantity: num, baseline_value_chaos: num, current_value_chaos: num })),
   identity: lootIdentity }), 30), categories: array(shape({ category: string(80), value_chaos: num }), 100), has_baseline: bool,
   manual_total_chaos: metric, inventory_flow_chaos: metric, market_revaluation_chaos: metric,

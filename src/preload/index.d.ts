@@ -32,6 +32,8 @@ declare global {
   interface Window {
     electron: ElectronAPI
     api: {
+      csvFilePath: (file: File) => string
+      revealLootCsv: (path: string) => Promise<boolean>
       authorHandoff: AuthorBridge
       usesManagedOverlayBounds: boolean
       sessionRepository: SessionRepositoryBridge

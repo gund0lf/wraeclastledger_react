@@ -83,6 +83,7 @@ const RECENT_INTERVALS = 5;
 const AutomaticPaceGuide = ({ maps, historical }: { maps: MapData[]; historical: boolean }) => {
   const { estimate: pace, intervals } = useMemo(() => getAutomaticPace(maps), [maps]);
   const [expanded, setExpanded] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const detailsId = useId();
   const status = automaticPaceStatus(pace, intervals.length);
 
@@ -144,26 +145,32 @@ const AutomaticPaceGuide = ({ maps, historical }: { maps: MapData[]; historical:
           </Popover.Dropdown>
         </Popover>
         <ActionIcon size="sm" variant="subtle" color="gray" aria-label="Time between map copies"
-          aria-expanded={expanded} aria-controls={detailsId} onClick={() => setExpanded(!expanded)}>
+          aria-expanded={expanded} aria-controls={detailsId} onClick={() => { setExpanded(!expanded); setShowAll(false); }}>
           {expanded ? <IconChevronUp size={15} /> : <IconChevronDown size={15} />}
         </ActionIcon>
       </Group>
       <div id={detailsId} hidden={!expanded} className="session-log-intervals">
         <Group justify="space-between" gap="xs">
           <Text size="xs" fw={600}>Time between map copies</Text>
-          {intervals.length > RECENT_INTERVALS && <Text size="xs" c="dimmed">Latest {RECENT_INTERVALS} of {intervals.length}</Text>}
+          {intervals.length > RECENT_INTERVALS && <Group gap={6}>
+            <Text size="xs" c="dimmed">{showAll ? `All ${intervals.length}` : `Latest ${RECENT_INTERVALS} of ${intervals.length}`}</Text>
+            <Button size="compact-xs" variant="subtle" aria-expanded={showAll} aria-controls={detailsId + '-rows'}
+              onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : `Show all ${intervals.length}`}</Button>
+          </Group>}
         </Group>
         {!intervals.length && <Text size="xs" c="dimmed">No timestamped map copies.</Text>}
-        {expanded && intervals.slice(-RECENT_INTERVALS).reverse().map(({ map, durationMs, excluded }) => (
-          <div className="session-log-interval" key={map.id}>
-            <Text size="xs">{map.name || 'Unnamed map'}</Text>
-            <Text size="xs" ta="right">{durationMs !== null && formatPaceInterval(durationMs)}</Text>
-            <Text size="xs" c={excluded && pace ? 'yellow' : 'dimmed'}>
-              {durationMs === null ? (historical ? 'No later copy' : 'Waiting for next copy')
-                : !pace ? 'Measured' : excluded ? 'Excluded as break' : 'Counted'}
-            </Text>
-          </div>
-        ))}
+        <div id={detailsId + '-rows'} className={showAll ? 'session-log-interval-list-all' : undefined}>
+          {expanded && intervals.slice(showAll ? 0 : -RECENT_INTERVALS).reverse().map(({ map, durationMs, excluded }) => (
+            <div className="session-log-interval" key={map.id}>
+              <Text size="xs">{map.name || 'Unnamed map'}</Text>
+              <Text size="xs" ta="right">{durationMs !== null && formatPaceInterval(durationMs)}</Text>
+              <Text size="xs" c={excluded && pace ? 'yellow' : 'dimmed'}>
+                {durationMs === null ? (historical ? 'No later copy' : 'Waiting for next copy')
+                  : !pace ? 'Measured' : excluded ? 'Excluded as break' : 'Counted'}
+              </Text>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -174,10 +181,10 @@ export const SessionLogModule = () => {
   const { ref: panelRef, width: panelWidth } = useElementSize();
   const showDeliriumColumn = useDedicatedDeliriumColumn(panelWidth);
   const {
-    maps, removeMap, addMap, undoLastMap, clearMaps,
+    sessionNonce, activeSessionId, maps, removeMap, addMap, undoLastMap, clearMaps,
     isWatching, toggleWatch, sessionLifecycle,
   } = useSessionKeys(
-    'maps', 'removeMap', 'addMap', 'undoLastMap', 'clearMaps',
+    'sessionNonce', 'activeSessionId', 'maps', 'removeMap', 'addMap', 'undoLastMap', 'clearMaps',
     'isWatching', 'toggleWatch', 'sessionLifecycle',
   );
 
@@ -341,7 +348,7 @@ export const SessionLogModule = () => {
         </Alert>
       )}
 
-      <AutomaticPaceGuide maps={maps} historical={sessionLifecycle === 'historical'} />
+      <AutomaticPaceGuide key={sessionNonce + (activeSessionId ?? '')} maps={maps} historical={sessionLifecycle === 'historical'} />
 
       <div className="session-log-table-shell">
         <ScrollArea className="session-log-table-scroll" style={{ flex: 1 }}>

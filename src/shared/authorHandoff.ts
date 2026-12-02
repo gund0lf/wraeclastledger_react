@@ -19,7 +19,7 @@ export type AuthorManagement =
   | { kind: 'unregister'; intent: { registration_id: string } }
 export type AuthorRequest =
   | { action: 'available' }
-  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' }
+  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' }
   | { action: 'read'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
@@ -86,7 +86,7 @@ export function closedAuthorObject(value: unknown, keys: string[]): value is Rec
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 // Older servers return their ordinary state document for an unrecognised format.
-export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2'): boolean | null {
+export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2'): boolean | null {
   const fields = ['schema_version', 'epoch', 'author_actions_available']
   if (!closedAuthorObject(state, fields) && !closedAuthorObject(state, [...fields, 'share_formats'])) return null
   if (state.schema_version !== 1 || typeof state.epoch !== 'string' || !AUTHOR_UUID.test(state.epoch)

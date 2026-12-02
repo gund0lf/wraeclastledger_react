@@ -102,6 +102,7 @@ export function buildCompareColumn(session: SavedSession): CompareColumn {
     lootItems: session.lootItems,
     manualLootItems: session.manualLootItems ?? [],
     baselineTotal: session.baselineTotal,
+    baselineItems: session.baselineItems,
     investmentNeutralization: neutralization,
   });
   return {

@@ -8,9 +8,10 @@ type OptionalTotals = 'inventoryFlow' | 'marketRevaluation' | 'manualTotal' |
   'omittedCsvRows' | 'omittedCsvValue' | 'omittedManualRows' | 'omittedManualValue'
 
 /** Display vocabulary shared by the existing card and the public reader. */
-export type StrategyLootPresentation = Omit<LootSummary, OptionalTotals | 'rows' | 'categories'> & {
+export type StrategyLootPresentation = Omit<LootSummary, OptionalTotals | 'rows' | 'categories' | 'version'> & {
   [K in OptionalTotals]: number | null
 } & {
+  version: 1 | 2 | 3
   rows: Array<Omit<LootSummaryRow, 'category' | 'source'> & {
     category: string; source: string; identityDescription?: string
   }>

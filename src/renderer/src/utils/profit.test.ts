@@ -5,6 +5,7 @@ import { COVENS_AFFIXES } from '../../../shared/gameData/nightmareBuilderRewards
 import { allocatedChoiceNodes } from './atlasChoices';
 import { parseMapClipboard, recoverExactModifierCount } from './mapParser';
 import { describeMapEffects } from './profit';
+import { parseLootCsv } from './lootUtils';
 import { deriveShareTags } from './shareTags';
 import { deriveAtlasCalcSettingsSnapshot } from '../../../shared/atlasStats';
 /**
@@ -63,6 +64,19 @@ const observedMap = (explicitModCount?: number, isUnidentified = false): MapData
   moreScarabs: 0, moreDivCards: 0, modCount: explicitModCount ?? 0,
   explicitModCount, isOriginator: false, isEmpoweredMirage: false,
   isNightmare: false, isCorrupted: false, isUnidentified,
+});
+
+it('values gained and spent quantities even when a price change cancels the visible stash delta', () => {
+  const header = 'Name,Tab,Quantity,Price,Total\n';
+  const baselineItems = parseLootCsv(header + 'A,One,1,10,10\nA,Two,1,10,10\nB,One,3,4,12\nC,One,4,6,24');
+  const lootItems = parseLootCsv(header + 'A,One,4,5,20\nC,One,4,3,12\nNew,One,1,20,20');
+  const result = computeProfit({
+    settings: baseSettings({ baseMapCost: 2 }), mapCount: 2, baselineItems, baselineTotal: 56, lootItems,
+    manualLootItems: [{ id: 'm', name: 'Manual', category: 'Other', quantity: 1, total: 6, note: '' }],
+    investmentNeutralization: 3,
+  });
+  // Inventory is +10 for A, -12 for B and +20 for New. C lost value at the same quantity.
+  expect(result).toMatchObject({ marketRevaluation: -22, lootGain: 27, totalInvest: 4, net: 23, cPerMap: 11.5 });
 });
 
 /** The Sad fixture — preservation variant. */

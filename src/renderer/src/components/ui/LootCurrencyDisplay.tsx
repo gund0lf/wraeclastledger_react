@@ -12,6 +12,7 @@ interface LootCurrencyProps {
   divinePrice: number | null | undefined;
   mode: LootCurrencyMode;
   signed?: boolean;
+  detail?: string[];
   color?: string;
   align?: 'left' | 'right';
 }
@@ -32,15 +33,22 @@ export const LootCurrencyValue = ({
   divinePrice,
   mode,
   signed = false,
+  detail,
   color,
   align = 'right',
 }: LootCurrencyProps) => {
   const display = lootCurrencyPresentation(chaosValue, divinePrice, mode, { sign: signed });
-  const label = tooltipLabel(chaosValue, divinePrice, mode, signed);
+  const conversion = tooltipLabel(chaosValue, divinePrice, mode, signed);
+  const label = detail
+    ? <>{conversion && <div>{conversion}</div>}{detail.map(line => <div key={line}>{line}</div>)}</>
+    : conversion;
   return (
-    <Tooltip label={label} disabled={label === null} withArrow>
+    <Tooltip label={label} disabled={label === null} multiline={Boolean(detail)}
+      maw={detail ? 'min(320px, calc(100vw - 24px))' : undefined}
+      events={{ hover: true, focus: true, touch: false }} withArrow>
       <Text
         component="span"
+        tabIndex={detail ? 0 : undefined}
         fw={700}
         ta={align}
         style={{

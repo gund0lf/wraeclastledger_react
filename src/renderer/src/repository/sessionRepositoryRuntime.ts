@@ -896,6 +896,7 @@ export function freshWorkingPayload(known = confirmedLeagueSync()): JsonObject {
   return encodeSessionPayload({
     maps: [],
     lootItems: [],
+    csvSources: {},
     baselineItems: [],
     baselineTotal: 0,
     manualLootItems: [],
@@ -1065,7 +1066,7 @@ function installStoreSubscription(): void {
     const sessionChanged = SESSION_PAYLOAD_STATE_KEYS.some((key) => state[key] !== previous[key]);
     if (sessionChanged) {
       const discrete = state.maps !== previous.maps || state.lootItems !== previous.lootItems ||
-        state.baselineItems !== previous.baselineItems || state.baselineTotal !== previous.baselineTotal ||
+        state.csvSources !== previous.csvSources || state.baselineItems !== previous.baselineItems || state.baselineTotal !== previous.baselineTotal ||
         state.manualLootItems !== previous.manualLootItems || state.manualStatistics !== previous.manualStatistics ||
         state.manualRunTimer !== previous.manualRunTimer;
       queueSessionSave(discrete, !isAutomaticSessionMutation());

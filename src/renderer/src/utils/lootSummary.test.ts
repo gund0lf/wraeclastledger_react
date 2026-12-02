@@ -25,6 +25,19 @@ const manual = (name: string, total: number, note = ''): ManualLootItem => ({
 });
 
 describe('buildLootSummary', () => {
+  it('counts only acquired items at return prices and preserves market movement through both share formats', () => {
+    const summary = buildLootSummary({
+      baselineItems: [item('Stored', 20, '2'), item('Acquired', 40, '2')],
+      lootItems: [item('Stored', 100, '2'), item('Acquired', 90, '3')],
+      baselineTotal: 60, manualLootItems: [], gemCorrection: 0, investmentCorrection: 0,
+      inventoryProfit: true, reportedReturn: 30,
+    })!;
+    expect(summary).toMatchObject({ version: 2, inventoryFlow: 30, marketRevaluation: 100, reportedReturn: 30,
+      csvNet: 30, rows: [{ name: 'Acquired', quantity: 1, value: 30 }] });
+    expect(decodeLootSummary(encodeLootSummary(summary))).toEqual(summary);
+    expect(expandCompactShareLootSummary(compactShareLootSummary(summary), 30)).toEqual(summary);
+  });
+
   it.each([undefined, 0, 40, 100])('round-trips strands %s through both evidence formats', (memoryStrands) => {
     const identity: QualityBaseLootIdentity = {
       kind: 'quality-base', equipmentGroup: 'weapon', base: 'Kinetic Wand', quality: 27,

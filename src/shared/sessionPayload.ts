@@ -10,6 +10,7 @@ export const SESSION_PAYLOAD_KEYS = [
   'lootItems',
   'baselineItems',
   'baselineTotal',
+  'csvSources',
   'manualLootItems',
   'manualStatistics',
   'manualRunTimer',
@@ -21,7 +22,7 @@ export const SESSION_PAYLOAD_KEYS = [
 ] as const;
 
 export type SessionPayloadKey = typeof SESSION_PAYLOAD_KEYS[number];
-export type SessionPayloadFields = { [Key in SessionPayloadKey]: JsonValue };
+export type SessionPayloadFields = { [Key in Exclude<SessionPayloadKey, 'csvSources'>]: JsonValue } & { csvSources?: JsonValue };
 
 export const SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY = {
   maps: 'maps',
@@ -36,19 +37,19 @@ export const SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY = {
   investmentNeutralization: 'investmentNeutralization',
   investmentDismissed: 'investmentDismissed',
   strategySourceContext: 'strategySourceContext',
-} as const satisfies Record<SessionPayloadKey, string>;
+} as const satisfies Record<Exclude<SessionPayloadKey, 'csvSources'>, string>;
 
 export type PortableSessionPayloadKey =
-  typeof SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY[SessionPayloadKey];
+  typeof SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY[Exclude<SessionPayloadKey, 'csvSources'>];
 export type PortableSessionPayloadFields = { [Key in PortableSessionPayloadKey]: JsonValue };
 
 export function createSessionPayload(fields: SessionPayloadFields): JsonObject {
-  return Object.fromEntries(SESSION_PAYLOAD_KEYS.map((key) => [key, fields[key]])) as JsonObject;
+  return Object.fromEntries(SESSION_PAYLOAD_KEYS.map((key) => [key, key === 'csvSources' ? fields.csvSources ?? {} : fields[key]])) as JsonObject;
 }
 
 export function hasExactSessionPayloadKeys(value: JsonObject): boolean {
   const actual = Object.keys(value).sort();
-  const expected = [...SESSION_PAYLOAD_KEYS].sort();
+  const expected = SESSION_PAYLOAD_KEYS.filter(key => key !== 'csvSources' || Object.hasOwn(value, key)).sort();
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 }
 

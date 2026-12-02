@@ -116,11 +116,11 @@ describe('WP14 session payload codec', () => {
     expect(Object.keys(SESSION_PAYLOAD_STATE_KEY_BY_PAYLOAD_KEY).sort())
       .toEqual([...SESSION_PAYLOAD_KEYS].sort());
     expect(Object.keys(SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY).sort())
-      .toEqual([...SESSION_PAYLOAD_KEYS].sort());
+      .toEqual(SESSION_PAYLOAD_KEYS.filter(key => key !== 'csvSources').sort());
     expect(new Set(Object.values(SESSION_PAYLOAD_STATE_KEY_BY_PAYLOAD_KEY)).size)
       .toBe(SESSION_PAYLOAD_KEYS.length);
     expect(new Set(Object.values(SESSION_PAYLOAD_PORTABLE_KEY_BY_PAYLOAD_KEY)).size)
-      .toBe(SESSION_PAYLOAD_KEYS.length);
+      .toBe(SESSION_PAYLOAD_KEYS.length - 1);
     expect(decodeSessionPayload(encoded, DEFAULT_SETTINGS)).toMatchObject({
       baselineTotal: 17,
       manualLootItems: [{
@@ -169,6 +169,9 @@ describe('WP14 session payload codec', () => {
       strategySourceContext: { marker: 'strategy-source' },
     });
 
-    expect(sessionPayloadFromPortableFields(portableFieldsFromSessionPayload(payload))).toEqual(payload);
+    const sources = { baseline: { name: 'before.csv', path: '/local/before.csv', importedAt: null } };
+    const portable = portableFieldsFromSessionPayload({ ...payload, csvSources: sources });
+    expect(JSON.stringify(portable)).not.toContain('before.csv');
+    expect(sessionPayloadFromPortableFields(portable)).toEqual({ ...payload, csvSources: {} });
   });
 });

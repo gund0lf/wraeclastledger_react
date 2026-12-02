@@ -22,6 +22,7 @@ export const FIELD_OWNERSHIP = {
   lootItems: 'session-payload',
   baselineItems: 'session-payload',
   baselineTotal: 'session-payload',
+  csvSources: 'session-payload',
   manualLootItems: 'session-payload',
   manualStatistics: 'session-payload',
   manualRunTimer: 'session-payload',

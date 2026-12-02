@@ -424,8 +424,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
                 value={`+${fmt1(effect * 100)}%`} detail={atlasSource} active />;
             })}
           </div>}
-        </section>
-        <div className="atlas-calc-bonus-row">
+        {(breakdownOpen || !settings.atlasBonus) && <div className="atlas-calc-bonus-row">
           <div>
             <Text size="xs" fw={600}>Atlas Bonus</Text>
             <Text size="xs" c="dimmed" className="atlas-calc-source-label">
@@ -435,13 +434,15 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
           <Tooltip label={`Completing all ${completion.objectives} Atlas Bonus Objectives grants ${bonusLabel}. Atlas progress resets each league.`} multiline w={260}>
             <Switch
               size="xs"
+              aria-label="Atlas Bonus"
               checked={settings.atlasBonus}
               onChange={(event) => setAtlasBonus(event.currentTarget.checked)}
               label={settings.atlasBonus ? bonusLabel : 'Off'}
               labelPosition="left"
             />
           </Tooltip>
-        </div>
+        </div>}
+        </section>
       </Stack>
     </Card>
   );

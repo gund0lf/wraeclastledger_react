@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SessionSettings, LootItem } from '../types';
 import { buildDiscordExport, formatDiscordExport, postedCardExport, ExportMapStats, type DiscordExportInput } from './discordExport';
+import { lootSummaryWireLine } from './lootSummary';
 import { parseDiscordExport } from './parseDiscordExport';
 import { summarizeCovensRewards } from './covensObservations';
 import { buildCovensShare } from './covensShare';
@@ -238,10 +239,17 @@ describe('buildDiscordExport pre-refactor byte compatibility', () => {
     expect(new Set(golden.cases.map(item => item.name)).size).toBe(wireRegressionCases.length);
   });
 
-  it.each(wireRegressionCases)('$name keeps every emitted UTF-8 byte', ({ name, input }) => {
+  it.each(wireRegressionCases)('$name preserves the export bytes for its evidence format', ({ name, input }) => {
     const expected = golden.cases.find(item => item.name === name);
     expect(expected).toBeDefined();
-    expect(Buffer.from(buildDiscordExport(input), 'utf8')).toEqual(Buffer.from(expected!.output, 'utf8'));
+    let expectedOutput = expected!.output;
+    if (name === 'structured-loot-and-manual-addition') {
+      const legacy = parseDiscordExport(expectedOutput)?.lootSummary;
+      expect(legacy?.version).toBe(1);
+      expect(legacy?.marketRevaluation).toBe(0);
+      expectedOutput = expectedOutput.replace(lootSummaryWireLine(legacy!), lootSummaryWireLine({ ...legacy!, version: 2 }));
+    }
+    expect(Buffer.from(buildDiscordExport(input), 'utf8')).toEqual(Buffer.from(expectedOutput, 'utf8'));
   });
 });
 

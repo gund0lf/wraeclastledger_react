@@ -310,3 +310,9 @@
     padding-inline: 12px;
   }
 }
+
+.session-log-interval-list-all {
+  max-height: min(32vh, 22rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}

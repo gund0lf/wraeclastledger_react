@@ -11,8 +11,8 @@ import { authorServiceOrigin } from '../shared/strategyApi'
 import { AUTHOR_HANDOFF_CHANNEL } from '../shared/authorHandoff'
 import { deriveRepositoryPaths } from './sessionRepositoryCore'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'path'
+import { copyFile, mkdir, writeFile, stat } from 'node:fs/promises'
+import { join, isAbsolute, extname } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { autoUpdater } from 'electron-updater'
@@ -581,6 +581,17 @@ ipcMain.on('clipboard:set-watch', (event, on: unknown, token: unknown) => {
   if (!isMainClipboardSender(event.sender, event.senderFrame, owner) || typeof on !== 'boolean') return;
   if (on && !isClipboardWatchToken(token)) return;
   setClipboardWatch(on, on ? token as string : undefined);
+});
+ipcMain.handle('loot:reveal-csv', async (event, path: unknown) => {
+  const owner = watchWindow && !watchWindow.isDestroyed() ? watchWindow.webContents : null;
+  if (!isMainClipboardSender(event.sender, event.senderFrame, owner) || typeof path !== 'string'
+      || !isAbsolute(path) || /^[\\/]{2}/.test(path) || /[\x00-\x1f]/.test(path)
+      || extname(path).toLowerCase() !== '.csv') return false;
+  try {
+    if (!(await stat(path)).isFile()) return false;
+    shell.showItemInFolder(path);
+    return true;
+  } catch { return false; }
 });
 ipcMain.handle('clipboard:get-bridge-status', () => clipboardBridgeStatus);
 ipcMain.handle('discord-share:brotli-encode', (_event, payloadJson: unknown) => {

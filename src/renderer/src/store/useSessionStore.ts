@@ -273,6 +273,8 @@ export interface SessionState {
   setAuthorPreferences: (value: AuthorPreferences) => void;
   maps: MapData[];
   lootItems: LootItem[];
+  csvSources: import('../types').CsvSources;
+  setCsvSources: (sources: import('../types').CsvSources) => void;
   baselineItems: LootItem[];
   baselineTotal: number;
   manualLootItems: ManualLootItem[];
@@ -385,8 +387,8 @@ export interface SessionState {
   updateAdvSetting: <K extends keyof SessionSettings>(key: K, value: SessionSettings[K]) => void;
   updateScarab: (index: number, field: keyof ScarabSlot, value: string | number) => void;
   clearScarab: (index: number) => void;
-  setLootItems: (items: LootItem[]) => void;
-  setBaselineItems: (items: LootItem[]) => void;
+  setLootItems: (items: LootItem[], source?: import('../types').CsvSource) => void;
+  setBaselineItems: (items: LootItem[], source?: import('../types').CsvSource) => void;
   setBaselineTotal: (total: number) => void;
   toggleLootItemExcluded: (id: string) => void;
   addManualLootItem: (item: Omit<ManualLootItem, 'id'>) => void;
@@ -483,7 +485,7 @@ export function mergePersistedSessionState(
 
 export const useSessionStore = create<SessionStoreState>()(
     (set, get) => ({
-      maps: [], lootItems: [], baselineItems: [], baselineTotal: 0, manualLootItems: [], manualStatistics: {},
+      maps: [], lootItems: [], baselineItems: [], csvSources: {}, baselineTotal: 0, manualLootItems: [], manualStatistics: {},
       manualRunTimer: { ...EMPTY_MANUAL_RUN_TIMER }, manualTimerRecoveryMs: null,
       settings: { ...DEFAULT_SETTINGS },
       authorPreferences: emptyAuthorPreferences(),
@@ -516,7 +518,7 @@ export const useSessionStore = create<SessionStoreState>()(
       },
       clearSession: () => {
         repositoryActions?.checkpointBeforeDestructive();
-        set({ maps: [], lootItems: [], baselineItems: [], baselineTotal: 0, manualLootItems: [], manualStatistics: {}, manualRunTimer: { ...EMPTY_MANUAL_RUN_TIMER }, manualTimerRecoveryMs: null });
+        set({ maps: [], lootItems: [], baselineItems: [], csvSources: {}, baselineTotal: 0, manualLootItems: [], manualStatistics: {}, manualRunTimer: { ...EMPTY_MANUAL_RUN_TIMER }, manualTimerRecoveryMs: null });
       },
       dismissActivationCheckpointNotice: () => set({ activationCheckpointNotice: null }),
       toggleWatch: () => set((s) => (
@@ -571,7 +573,7 @@ export const useSessionStore = create<SessionStoreState>()(
           return { settings: { ...s.settings, scarabs: sc } };
         }),
 
-      setLootItems: (items) => {
+      setLootItems: (items, source) => {
         repositoryActions?.checkpointBeforeDestructive();
         // Auto-exclude gems if a gem name is configured
         const gemName = get().settings.advGemName?.trim().toLowerCase();
@@ -594,11 +596,12 @@ export const useSessionStore = create<SessionStoreState>()(
           }
           return {
             lootItems: processed,
+            csvSources: { ...s.csvSources, current: source },
             manualStatistics,
           };
         });
       },
-      setBaselineItems: (items) => {
+      setBaselineItems: (items, source) => {
         repositoryActions?.checkpointBeforeDestructive();
         set((s) => {
           const hadCompleteSnapshots = s.baselineItems.length > 0 && s.lootItems.length > 0;
@@ -616,11 +619,13 @@ export const useSessionStore = create<SessionStoreState>()(
           }
           return {
             baselineItems: items,
+            csvSources: { ...s.csvSources, baseline: source },
             baselineTotal: items.reduce((a, b) => a + b.total, 0),
             manualStatistics,
           };
         });
       },
+      setCsvSources: (csvSources) => set({ csvSources }),
       setBaselineTotal: (total) => set({ baselineTotal: total }),
       toggleLootItemExcluded: (id) =>
         set((s) => ({ lootItems: s.lootItems.map((i) => i.id === id ? { ...i, excluded: !i.excluded } : i) })),
@@ -634,6 +639,7 @@ export const useSessionStore = create<SessionStoreState>()(
         repositoryActions?.checkpointBeforeDestructive();
         set((s) => ({
           lootItems: [],
+          csvSources: {},
           baselineItems: [],
           baselineTotal: 0,
           manualLootItems: [],
@@ -927,19 +933,19 @@ export const useSessionStore = create<SessionStoreState>()(
           return;
         }
         flushActiveSessionAutoSave();
-        const { maps, lootItems, baselineItems, baselineTotal, manualLootItems, manualStatistics, manualRunTimer, settings, sessionNotes, investmentNeutralization, investmentDismissed } = get();
+        const { maps, lootItems, baselineItems, baselineTotal, csvSources, manualLootItems, manualStatistics, manualRunTimer, settings, sessionNotes, investmentNeutralization, investmentDismissed } = get();
         const id = new Date().toISOString();
         set((s) => ({
-          savedSessions: { ...s.savedSessions, [id]: { id, name, createdAt: id, maps: maps.map(stripRawText), lootItems: [...lootItems], baselineItems: [...baselineItems], baselineTotal, manualLootItems: [...manualLootItems], manualStatistics: cloneManualStatistics(manualStatistics), manualRunTimer: normalizeManualRunTimer(manualRunTimer), settings: { ...settings }, notes: sessionNotes, investmentNeutralization, investmentDismissed } },
+          savedSessions: { ...s.savedSessions, [id]: { id, name, createdAt: id, maps: maps.map(stripRawText), lootItems: [...lootItems], baselineItems: [...baselineItems], baselineTotal, csvSources, manualLootItems: [...manualLootItems], manualStatistics: cloneManualStatistics(manualStatistics), manualRunTimer: normalizeManualRunTimer(manualRunTimer), settings: { ...settings }, notes: sessionNotes, investmentNeutralization, investmentDismissed } },
           activeSessionId: id, activeSessionName: name,
         }));
       },
       updateCurrentSession: () => {
         if (get().repositoryStatus === 'ready') return;
-        const { maps, lootItems, baselineItems, baselineTotal, manualLootItems, manualStatistics, manualRunTimer, settings, sessionNotes, investmentNeutralization, investmentDismissed, activeSessionId, activeSessionName, savedSessions } = get();
+        const { maps, lootItems, baselineItems, baselineTotal, csvSources, manualLootItems, manualStatistics, manualRunTimer, settings, sessionNotes, investmentNeutralization, investmentDismissed, activeSessionId, activeSessionName, savedSessions } = get();
         if (!activeSessionId || !savedSessions[activeSessionId]) return;
         set((s) => ({
-          savedSessions: { ...s.savedSessions, [activeSessionId]: { ...s.savedSessions[activeSessionId], name: activeSessionName ?? s.savedSessions[activeSessionId].name, maps: maps.map(stripRawText), lootItems: [...lootItems], baselineItems: [...baselineItems], baselineTotal, manualLootItems: [...manualLootItems], manualStatistics: cloneManualStatistics(manualStatistics), manualRunTimer: normalizeManualRunTimer(manualRunTimer), settings: { ...settings }, notes: sessionNotes, investmentNeutralization, investmentDismissed } },
+          savedSessions: { ...s.savedSessions, [activeSessionId]: { ...s.savedSessions[activeSessionId], name: activeSessionName ?? s.savedSessions[activeSessionId].name, maps: maps.map(stripRawText), lootItems: [...lootItems], baselineItems: [...baselineItems], baselineTotal, csvSources, manualLootItems: [...manualLootItems], manualStatistics: cloneManualStatistics(manualStatistics), manualRunTimer: normalizeManualRunTimer(manualRunTimer), settings: { ...settings }, notes: sessionNotes, investmentNeutralization, investmentDismissed } },
         }));
       },
       loadSession: (id) => {
@@ -978,7 +984,7 @@ export const useSessionStore = create<SessionStoreState>()(
         });
         // A loaded historical session keeps its OWN atlasBonus snapshot; no
         // per-league seeding applies, so clear any pending seed / held choice.
-        set({ maps, lootItems: [...session.lootItems], baselineItems: [...(session.baselineItems ?? [])], baselineTotal: session.baselineTotal ?? 0, manualLootItems: [...(session.manualLootItems ?? [])], manualStatistics: normalizeLocalManualStatistics(session.manualStatistics), manualRunTimer: normalizeManualRunTimer(session.manualRunTimer), manualTimerRecoveryMs: null, settings: { ...DEFAULT_SETTINGS, ...session.settings }, sessionNotes: session.notes ?? '', investmentNeutralization: session.investmentNeutralization ?? 0, investmentDismissed: session.investmentDismissed ?? false, activeSessionId: id, activeSessionName: session.name, isWatching: false, pendingAtlasBonusSeed: false, pendingAtlasBonusValue: null, loadedStrategyInfo: null, sessionLifecycle: 'historical', liveSessionId: null });
+        set({ maps, lootItems: [...session.lootItems], baselineItems: [...(session.baselineItems ?? [])], csvSources: session.csvSources ?? {}, baselineTotal: session.baselineTotal ?? 0, manualLootItems: [...(session.manualLootItems ?? [])], manualStatistics: normalizeLocalManualStatistics(session.manualStatistics), manualRunTimer: normalizeManualRunTimer(session.manualRunTimer), manualTimerRecoveryMs: null, settings: { ...DEFAULT_SETTINGS, ...session.settings }, sessionNotes: session.notes ?? '', investmentNeutralization: session.investmentNeutralization ?? 0, investmentDismissed: session.investmentDismissed ?? false, activeSessionId: id, activeSessionName: session.name, isWatching: false, pendingAtlasBonusSeed: false, pendingAtlasBonusValue: null, loadedStrategyInfo: null, sessionLifecycle: 'historical', liveSessionId: null });
       },
       deleteSession: (id) =>
         get().repositoryStatus === 'ready' && repositoryActions
@@ -1006,6 +1012,7 @@ export const useSessionStore = create<SessionStoreState>()(
         set((s) => ({
           maps: [],
           lootItems: [],
+          csvSources: {},
           baselineItems: [],
           baselineTotal: 0,
           manualLootItems: [],

@@ -64,7 +64,7 @@ export function payloadFromPortable(session: JsonObject): JsonObject {
     investmentDismissed: normalized.investmentDismissed,
     strategySourceContext: normalized.strategySourceContext,
   };
-  return fields;
+  return { ...fields, csvSources: {} };
 }
 
 /** Report differing fields, never dump the user's complete maps/loot/notes. */

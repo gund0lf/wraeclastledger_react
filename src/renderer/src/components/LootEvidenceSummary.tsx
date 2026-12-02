@@ -56,6 +56,7 @@ export const LootEvidenceSummary = ({
       <Group justify="space-between" align="center">
         <Group gap={5}>
           <SectionLabel>Loot breakdown</SectionLabel>
+          {summary.version === 3 && <Text size="xs" c="dimmed">Mixed profit methods · older runs include stash price changes.</Text>}
           <LootCurrencyPair
             chaosValue={summary.reportedReturn}
             divinePrice={divinePrice}
@@ -208,7 +209,7 @@ export const LootEvidenceSummary = ({
               Inventory movement: {displayValue(summary.inventoryFlow === undefined ? summary.csvNet - summary.csvAdjustment : summary.inventoryFlow, true)}
             </Text>
             <Text size="xs" c={summary.marketRevaluation ? 'blue' : 'dimmed'}>
-              Market revaluation: {displayValue(summary.marketRevaluation === undefined ? 0 : summary.marketRevaluation, true)}
+              {summary.version === 2 ? 'Market change outside profit' : 'Market revaluation'}: {displayValue(summary.marketRevaluation === undefined ? 0 : summary.marketRevaluation, true)}
             </Text>
             {summary.csvAdjustment !== 0 && <Text size="xs" c="dimmed">CSV adjustment: {displayValue(summary.csvAdjustment, true)}</Text>}
             {summary.gemCorrection !== 0 && <Text size="xs" c="dimmed">Gem correction: {displayValue(summary.gemCorrection, true)}</Text>}

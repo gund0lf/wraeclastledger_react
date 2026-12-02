@@ -19,6 +19,24 @@ export interface DiffRow {
   category?: LootCategory;
 }
 
+function groupItems(items: LootItem[]): Map<string, { item: LootItem; quantity: number; total: number }> {
+  const grouped = new Map<string, { item: LootItem; quantity: number; total: number }>();
+  for (const item of items) {
+    const group = grouped.get(item.name) ?? { item, quantity: 0, total: 0 };
+    group.quantity += parseInt(item.quantity, 10) || 0;
+    group.total += item.total;
+    grouped.set(item.name, group);
+  }
+  return grouped;
+}
+
+export function lootValueChange(row: DiffRow) {
+  const unit = row.currQty > 0 ? row.currTotal / row.currQty
+    : row.baseQty > 0 ? row.baseTotal / row.baseQty : 0;
+  const inventoryFlow = (row.currQty - row.baseQty) * unit;
+  return { inventoryFlow, marketRevaluation: row.delta - inventoryFlow };
+}
+
 /**
  * Parse a WealthyExile CSV export into LootItems.
  * Handles quoted fields, BOM, CRLF, and malformed rows gracefully.
@@ -49,24 +67,24 @@ export const parseLootCsv = (csv: string): LootItem[] => {
 
 /**
  * Compute the delta between a baseline and a current loot snapshot.
- * Rows with |delta| < 0.01c are omitted.
+ * A quantity change remains visible even if repricing exactly offsets its value.
  * Returns rows sorted by delta descending (biggest gains first).
  */
-export function diffLootItems(baseline: LootItem[], current: LootItem[]): DiffRow[] {
-  const bMap = new Map(baseline.map((i) => [i.name, i]));
-  const cMap = new Map(current.map((i) => [i.name, i]));
+export function diffLootItems(baseline: LootItem[], current: LootItem[], allValues = false): DiffRow[] {
+  const bMap = groupItems(baseline);
+  const cMap = groupItems(current);
   const rows: DiffRow[] = [];
   for (const name of new Set([...bMap.keys(), ...cMap.keys()])) {
     const b = bMap.get(name), c = cMap.get(name);
     const delta = (c?.total ?? 0) - (b?.total ?? 0);
-    if (Math.abs(delta) < 0.01) continue;
+    if (!allValues && Math.abs(delta) < 0.01 && (b?.quantity ?? 0) === (c?.quantity ?? 0)) continue;
     rows.push({
-      name, tab: c?.tab ?? b?.tab ?? '', delta,
-      baseQty: parseInt(b?.quantity ?? '0') || 0,
-      currQty: parseInt(c?.quantity ?? '0') || 0,
+      name, tab: c?.item.tab ?? b?.item.tab ?? '', delta,
+      baseQty: b?.quantity ?? 0,
+      currQty: c?.quantity ?? 0,
       baseTotal: b?.total ?? 0,
       currTotal: c?.total ?? 0,
-      category: c?.category ?? b?.category,
+      category: c?.item.category ?? b?.item.category,
     });
   }
   return rows.sort((a, b) => b.delta - a.delta);

@@ -59,6 +59,7 @@ function assertClassifierHandlesSessionPayloadKey(key: SessionPayloadKey): void 
   switch (key) {
     case 'maps':
     case 'lootItems':
+    case 'csvSources':
     case 'baselineItems':
     case 'baselineTotal':
     case 'manualLootItems':

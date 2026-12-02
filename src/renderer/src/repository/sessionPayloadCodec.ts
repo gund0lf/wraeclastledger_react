@@ -9,6 +9,7 @@ import { normalizeLocalManualStatistics } from '../utils/manualStatistics';
 import { normalizeManualRunTimer } from '../utils/manualRunTimer';
 import { recoverExactModifierCount } from '../utils/mapParser';
 import type { SessionState } from '../store/useSessionStore';
+import { normalizeCsvSources } from '../utils/lootCsvSources';
 import { migrateStrategyTarget } from '../../../shared/strategyTarget';
 
 export type SessionPayloadSource = Pick<
@@ -25,15 +26,16 @@ export type SessionPayloadSource = Pick<
   | 'investmentNeutralization'
   | 'investmentDismissed'
   | 'loadedStrategyInfo'
->;
+> & Partial<Pick<SessionState, 'csvSources'>>;
 
-export type DecodedSessionPayload = SessionPayloadSource;
+export type DecodedSessionPayload = SessionPayloadSource & Pick<SessionState, 'csvSources'>;
 
 export const SESSION_PAYLOAD_STATE_KEY_BY_PAYLOAD_KEY = {
   maps: 'maps',
   lootItems: 'lootItems',
   baselineItems: 'baselineItems',
   baselineTotal: 'baselineTotal',
+  csvSources: 'csvSources',
   manualLootItems: 'manualLootItems',
   manualStatistics: 'manualStatistics',
   manualRunTimer: 'manualRunTimer',
@@ -81,7 +83,7 @@ export function encodeSessionPayload(source: SessionPayloadSource): JsonObject {
   const fields = Object.fromEntries(Object.entries(SESSION_PAYLOAD_STATE_KEY_BY_PAYLOAD_KEY)
     .map(([payloadKey, stateKey]) => [
       payloadKey,
-      toJsonValue(source[stateKey], `$.${payloadKey}`),
+      toJsonValue(stateKey === 'csvSources' ? source.csvSources ?? {} : source[stateKey], `$.${payloadKey}`),
     ])) as SessionPayloadFields;
   return createSessionPayload(fields);
 }
@@ -130,6 +132,7 @@ export function decodeSessionPayload(
     lootItems: Array.isArray(payload.lootItems) ? payload.lootItems as unknown as SessionState['lootItems'] : [],
     baselineItems: Array.isArray(payload.baselineItems)
       ? payload.baselineItems as unknown as SessionState['baselineItems'] : [],
+    csvSources: normalizeCsvSources(payload.csvSources),
     baselineTotal: typeof payload.baselineTotal === 'number' ? payload.baselineTotal : 0,
     manualLootItems: Array.isArray(payload.manualLootItems)
       ? payload.manualLootItems as unknown as SessionState['manualLootItems'] : [],

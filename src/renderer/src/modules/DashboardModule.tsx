@@ -8,10 +8,10 @@ import {
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { useState, useMemo, useRef, useEffect, useReducer } from 'react';
-import { useSessionKeys } from '../store/useSessionStore';
+import { useSessionKeys, useSessionStore } from '../store/useSessionStore';
 import { QUALITY_STAT_EFFECTS, chiselForLeague, DELIRIUM_ORB_LIST } from '../utils/constants';
 import { LootCategory, ManualLootItem, MapData, LootItem } from '../types';
-import { parseLootCsv, diffLootItems } from '../utils/lootUtils';
+import { parseLootCsv, diffLootItems, lootValueChange } from '../utils/lootUtils';
 import { deviceInvestmentLosses } from '../utils/deviceInvestmentLosses';
 import {
   IconCoins, IconFileImport, IconPencil, IconPlus, IconPackage,
@@ -46,6 +46,8 @@ import {
 } from '../utils/lootCategories';
 import { LOOT_SUMMARY_ROW_LIMIT, MANUAL_LOOT_NAME_MAX, MANUAL_LOOT_NOTE_MAX } from '../utils/lootSummary';
 import { StatTile } from '../components/ui/StatTile';
+import { ImportedLootCsvs } from '../components/ImportedLootCsvs';
+import { csvSource } from '../utils/lootCsvSources';
 import { GettingStartedCard } from '../components/GettingStartedCard';
 import { CollapsibleSection as Section } from '../components/ui/CollapsibleSection';
 import { COLOR, FONT } from '../utils/uiTokens'
@@ -86,6 +88,7 @@ const STAT_LABELS: Record<string, string> = {
 const ICON_SIZE = 24; // density pass: 20 was undersized next to 12px row text
 
 interface CsvCandidate {
+  file: File;
   name: string;
   items: LootItem[];
   total: number;
@@ -208,9 +211,9 @@ export const DashboardModule = () => {
   // session total is derived LIVE from settings + map count (the stored
   // settings.rollingCostPerMap was stale and is removed in migration v16).
   const profit = useMemo(() => computeProfit({
-    settings, maps, mapCount: maps.length, lootItems, baselineTotal, investmentNeutralization,
+    settings, maps, mapCount: maps.length, lootItems, baselineItems, baselineTotal, investmentNeutralization,
     manualLootItems,
-  }), [maps, settings, lootItems, baselineTotal, investmentNeutralization, manualLootItems]);
+  }), [maps, settings, lootItems, baselineItems, baselineTotal, investmentNeutralization, manualLootItems]);
 
   // WP9 Tier 1: local pace estimate from parsedAt gaps. Null until >= 5
   // timestamped maps; never persisted, never shared, never load-bearing.
@@ -222,6 +225,7 @@ export const DashboardModule = () => {
 
   const fileInputRef   = useRef<HTMLInputElement>(null);
   const pendingRoleRef = useRef<'baseline' | 'current' | null>(null);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [pendingItems, setPendingItems] = useState<LootItem[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
   const [blOpen,     { open: openBl,   close: closeBl   }] = useDisclosure(false);
@@ -262,8 +266,8 @@ export const DashboardModule = () => {
   // Choices live only in this mounted editor and its current session scope.
   useEffect(() => {
     dispatchManual({ type: 'reset-session' });
-    closeManual();
-  }, [activeSessionId, sessionNonce, closeManual]);
+    closeManual(); closeBl(); closePair(); setPairCandidates([]); setPendingFile(null); setPendingItems([]);
+  }, [activeSessionId, sessionNonce, closeManual, closeBl, closePair]);
 
   useEffect(() => {
     if (!manualOpen || manualFocusRequest === 0) return;
@@ -468,14 +472,19 @@ export const DashboardModule = () => {
   // Shared by the file picker and drag-and-drop. Role comes from
   // pendingRoleRef: null -> the "baseline or loot?" modal asks.
   const processCsvFile = (file: File) => {
+    const origin = useSessionStore.getState();
+    const role = pendingRoleRef.current;
+    pendingRoleRef.current = null;
     const reader = new FileReader();
     reader.onload = async (ev) => {
       const items = await parseClassifiedCsv(ev.target?.result as string);
-      if (!items.length) return;
+      const current = useSessionStore.getState();
+      if (!items.length || current.sessionNonce !== origin.sessionNonce || current.activeSessionId !== origin.activeSessionId) return;
+      const source = csvSource(file, new Date().toISOString());
       const total = items.reduce((a, b) => a + b.total, 0);
-      if (pendingRoleRef.current === 'baseline') { setBaselineItems(items); pendingRoleRef.current = null; if (hasCurrent) { setLootView('diff'); setDiffTab('gains'); } return; }
-      if (pendingRoleRef.current === 'current')  { setLootItems(items); pendingRoleRef.current = null; if (hasBaseline) { setLootView('diff'); setDiffTab('gains'); } return; }
-      setPendingItems(items); setPendingTotal(total); openBl();
+      if (role === 'baseline') { setBaselineItems(items, source); if (hasCurrent) { setLootView('diff'); setDiffTab('gains'); } return; }
+      if (role === 'current')  { setLootItems(items, source); if (hasBaseline) { setLootView('diff'); setDiffTab('gains'); } return; }
+      setPendingFile(file); setPendingItems(items); setPendingTotal(total); openBl();
     };
     reader.readAsText(file, 'utf-8');
   };
@@ -484,7 +493,7 @@ export const DashboardModule = () => {
     reader.onload = async (ev) => {
       const items = await parseClassifiedCsv(ev.target?.result as string);
       resolve(items.length > 0
-        ? { name: file.name, items, total: items.reduce((sum, item) => sum + item.total, 0) }
+        ? { file, name: file.name, items, total: items.reduce((sum, item) => sum + item.total, 0) }
         : null);
     };
     reader.onerror = () => {
@@ -497,8 +506,9 @@ export const DashboardModule = () => {
     const baseline = pairCandidates[baselineIndex];
     const current = pairCandidates[baselineIndex === 0 ? 1 : 0];
     if (!baseline || !current) return;
-    setBaselineItems(baseline.items);
-    setLootItems(current.items);
+    const importedAt = new Date().toISOString();
+    setBaselineItems(baseline.items, csvSource(baseline.file, importedAt));
+    setLootItems(current.items, csvSource(current.file, importedAt));
     setLootView('diff');
     setDiffTab('gains');
     setPairCandidates([]);
@@ -515,7 +525,10 @@ export const DashboardModule = () => {
     if (files.length === 0) return;
     pendingRoleRef.current = null; // dropped files always ask their role
     if (files.length === 2) {
+      const origin = useSessionStore.getState();
       Promise.all(files.map(readCsvCandidate)).then((candidates) => {
+        const current = useSessionStore.getState();
+        if (current.sessionNonce !== origin.sessionNonce || current.activeSessionId !== origin.activeSessionId) return;
         if (candidates.every((candidate): candidate is CsvCandidate => candidate !== null)) {
           setPairCandidates(candidates);
           openPair();
@@ -539,8 +552,8 @@ export const DashboardModule = () => {
       <Modal opened={blOpen} onClose={closeBl} title="How should this CSV be used?" size="sm">
         <Stack gap="md">
           <Text size="sm"><Text span fw={700}>{pendingItems.length} items</Text> worth <Text span fw={700} c="teal">{fcSep(pendingTotal, false, 1)}</Text></Text>
-          <Button variant="light" color="yellow" leftSection={<IconPackage size={13} />} onClick={() => { setBaselineItems(pendingItems); setPendingItems([]); closeBl(); }} fullWidth>Set as Baseline ({fcSep(pendingTotal, false, 1)})</Button>
-          <Button variant="light" color="teal" leftSection={<IconCoins size={13} />} onClick={() => { setLootItems(pendingItems); setPendingItems([]); closeBl(); if (hasBaseline) { setLootView('diff'); setDiffTab('gains'); } }} fullWidth>Use as Session Loot</Button>
+          <Button variant="light" color="yellow" leftSection={<IconPackage size={13} />} onClick={() => { setBaselineItems(pendingItems, pendingFile ? csvSource(pendingFile, new Date().toISOString()) : undefined); setPendingItems([]); closeBl(); }} fullWidth>Set as Baseline ({fcSep(pendingTotal, false, 1)})</Button>
+          <Button variant="light" color="teal" leftSection={<IconCoins size={13} />} onClick={() => { setLootItems(pendingItems, pendingFile ? csvSource(pendingFile, new Date().toISOString()) : undefined); setPendingItems([]); closeBl(); if (hasBaseline) { setLootView('diff'); setDiffTab('gains'); } }} fullWidth>Use as Session Loot</Button>
           <Button variant="subtle" color="gray" onClick={closeBl} fullWidth>Cancel</Button>
         </Stack>
       </Modal>
@@ -1026,7 +1039,7 @@ export const DashboardModule = () => {
               </div>
               {profit.hasBl && (
                 <div style={{ background: 'var(--mantine-color-dark-6)', border: '1px solid var(--mantine-color-dark-4)', borderRadius: 8, padding: '5px 8px', textAlign: 'center' }}>
-                  <Text size="xs" c="dimmed" mb={1}>Loot gain (vs baseline)</Text>
+                  <Text size="xs" c="dimmed" mb={1}>{profit.marketRevaluation === null ? 'Loot gain (snapshot difference)' : 'Farm loot gain'}</Text>
                   <Group gap={4} justify="center" align="baseline" wrap="nowrap">
                     <Text size="sm" fw={600} c={profit.lootGain >= 0 ? 'teal' : 'red'} style={{ fontVariantNumeric: 'tabular-nums' }}>{fcSep(profit.lootGain, true)}</Text>
                     {divPrice !== null && <Text size="xs" c="dimmed">({(profit.lootGain / divPrice).toFixed(2)}d)</Text>}
@@ -1034,6 +1047,10 @@ export const DashboardModule = () => {
                 </div>
               )}
             </SimpleGrid>
+            {profit.marketRevaluation !== null && <Group justify="space-between">
+              <Text size="xs" c="dimmed">Market revaluation</Text>
+              <LootCurrencyValue chaosValue={profit.marketRevaluation} divinePrice={divPrice} mode={lootCurrencyMode} signed />
+            </Group>}
             {!profit.hasReturn && <Text size="xs" c="dimmed" fs="italic" pt={2}>No return CSV — loot not in profit</Text>}
             {pace && (
               <Group className="dashboard-pace-row" justify="space-between" py={3}>
@@ -1236,6 +1253,8 @@ export const DashboardModule = () => {
             </Group>
           </Group>
 
+          <ImportedLootCsvs key={sessionNonce + (activeSessionId ?? '')} />
+
           {(manualLootItems.length > 0 || investmentNeutralization > 0 ||
             (detectedMatches.length > 0 && investmentNeutralization === 0 && investmentDismissed)) && (
             <div className="dashboard-loot-status-grid">
@@ -1381,12 +1400,14 @@ export const DashboardModule = () => {
                         <Table.Thead><Table.Tr><Table.Th>Item</Table.Th><Table.Th>Qty</Table.Th><Table.Th ta="right">{diffTab === 'gains' ? 'Gained' : 'Reduced'}</Table.Th></Table.Tr></Table.Thead>
                         <Table.Tbody>
                           {activeDiff.slice(0, visibleDiffRows).map((r) => {
+                            const { inventoryFlow, marketRevaluation } = lootValueChange(r);
                             return (
                             <Table.Tr key={r.name}>
                               <Table.Td><Group gap={6} wrap="nowrap"><ResolvedLootIcon name={r.name} tab={r.tab} category={r.category} resolver={resolver} loading={iconsLoading} /><Text size="xs" lineClamp={1}>{r.name}</Text></Group></Table.Td>
                               <Table.Td><Text size="xs" c="dimmed">{r.baseQty} → {r.currQty}</Text></Table.Td>
                               <Table.Td ta="right">
                                 <LootCurrencyValue
+                                  detail={[`Quantity change: ${fcSep(inventoryFlow, true)}`, `Market revaluation: ${fcSep(marketRevaluation, true)}`]}
                                   chaosValue={r.delta}
                                   divinePrice={divPrice}
                                   mode={lootCurrencyMode}

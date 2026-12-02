@@ -121,9 +121,10 @@ export function buildDiscordExport(input: DiscordExportInput): string {
 
   const n = maps.length;
   const profit = computeProfit({
-    settings, maps, mapCount: n, lootItems, manualLootItems, baselineTotal, investmentNeutralization,
+    settings, maps, mapCount: n, lootItems, manualLootItems, baselineItems, baselineTotal, investmentNeutralization,
   });
   const lootSummary = buildLootSummary({
+    inventoryProfit: profit.marketRevaluation !== null || !profit.hasBl,
     baselineItems,
     lootItems,
     baselineTotal,

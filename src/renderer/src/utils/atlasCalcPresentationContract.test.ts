@@ -30,9 +30,10 @@ describe('Atlas Calc source-derived presentation contract', () => {
     expect(source).toContain('title="Atlas tree"');
     expect(source).toContain('title="How it’s calculated"');
     expect(source).toContain('meta={breakdownMeta}');
-    expect(source.indexOf('className="atlas-calc-bonus-row"')).toBeGreaterThan(
-      source.lastIndexOf('</section>'),
-    );
+    const bonus = source.indexOf('className="atlas-calc-bonus-row"');
+    expect(bonus).toBeGreaterThan(source.indexOf('className="atlas-calc-total"'));
+    expect(bonus).toBeLessThan(source.lastIndexOf('</section>'));
+    expect(source).toContain('(breakdownOpen || !settings.atlasBonus)');
   });
 
   it('keeps collapsed summaries inside their available width', () => {

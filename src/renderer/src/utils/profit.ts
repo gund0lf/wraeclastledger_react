@@ -1,5 +1,6 @@
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
+import { diffLootItems, lootValueChange } from './lootUtils';
 import { enchantInvestment } from './mapEnchants';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 /**
@@ -159,6 +160,7 @@ export interface ProfitInputs {
   lootItems: LootItem[];
   manualLootItems?: ManualLootItem[];
   baselineTotal: number;
+  baselineItems?: LootItem[];
   investmentNeutralization?: number;
 }
 
@@ -171,6 +173,7 @@ export interface ProfitResult extends CostBreakdown {
   gemBuyOffset: number;
   /** rawReturn + gemBuyOffset + neutralization, minus baseline when present. 0 when no return CSV. */
   lootGain: number;
+  marketRevaluation: number | null;
   net: number;
   cPerMap: number;
   divPerMap: number;
@@ -192,19 +195,25 @@ export function computeProfit(input: ProfitInputs): ProfitResult {
   const manualReturn = hasReturn
     ? (input.manualLootItems ?? []).reduce((sum, item) => sum + Math.max(0, item.total || 0), 0)
     : 0;
-  const hasBl     = baselineTotal > 0 && hasReturn;
+  const baseline = input.baselineItems ?? [];
+  const hasBl = (baselineTotal > 0 || baseline.length > 0) && hasReturn;
+  // Old sessions can contain only the opening total. Their price movement is unknown.
+  const marketRevaluation = hasBl && baseline.length > 0
+    ? diffLootItems(baseline, lootItems.filter(item => !item.excluded), true)
+      .reduce((sum, row) => sum + lootValueChange(row).marketRevaluation, 0)
+    : null;
   const gemBuyOffset =
     hasBl && settings.advGemName?.trim() && settings.advGemCount > 0 && settings.advGemBuyPrice > 0
       ? settings.advGemCount * settings.advGemBuyPrice
       : 0;
   const adjReturn = rawReturn + manualReturn + gemBuyOffset + neutralization;
-  const lootGain  = hasReturn ? (hasBl ? adjReturn - baselineTotal : adjReturn) : 0;
+  const lootGain  = hasReturn ? (hasBl ? adjReturn - baselineTotal - (marketRevaluation ?? 0) : adjReturn) : 0;
   const net       = lootGain - costs.totalInvest;
   const div       = settings.divinePrice || 1;
 
   return {
     ...costs,
-    rawReturn, manualReturn, gemBuyOffset, lootGain, net, div, hasReturn, hasBl,
+    rawReturn, manualReturn, gemBuyOffset, lootGain, marketRevaluation, net, div, hasReturn, hasBl,
     cPerMap:   mapCount > 0 ? net / mapCount : 0,
     divPerMap: mapCount > 0 ? (net / div) / mapCount : 0,
   };

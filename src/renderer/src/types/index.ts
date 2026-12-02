@@ -22,6 +22,13 @@ export interface ExclusionPreset {
   literalRegex?: string;
 }
 
+export interface CsvSource {
+  name: string;
+  path: string | null;
+  importedAt: string | null;
+}
+export type CsvSources = Partial<Record<'baseline' | 'current', CsvSource>>;
+
 export interface LootItem {
   id: string; name: string; tab: string;
   quantity: string; price: string; total: number; excluded: boolean;
@@ -302,7 +309,7 @@ export interface SessionSettings {
 export interface SavedSession {
   id: string; name: string; createdAt: string;
   maps: MapData[]; lootItems: LootItem[];
-  baselineItems: LootItem[]; baselineTotal: number;
+  baselineItems: LootItem[]; baselineTotal: number; csvSources?: CsvSources;
   manualLootItems?: ManualLootItem[];
   manualStatistics?: ManualSessionStatistics;
   manualRunTimer?: ManualRunTimer;

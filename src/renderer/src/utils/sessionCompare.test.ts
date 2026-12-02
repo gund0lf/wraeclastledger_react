@@ -91,7 +91,7 @@ describe('buildCompareColumn', () => {
     });
 
     const col = buildCompareColumn(session);
-    const p = computeProfit({ settings, mapCount: 3, lootItems: session.lootItems, baselineTotal: 1000 });
+    const p = computeProfit({ settings, mapCount: 3, lootItems: session.lootItems, baselineItems: session.baselineItems, baselineTotal: 1000 });
     const m = computeMultiplier(settings);
 
     expect(col.n).toBe(3);
@@ -154,7 +154,7 @@ describe('buildCompareColumn', () => {
     // the correction adds straight into loot gain -> net
     expect(withFix.net).toBeCloseTo(without.net + 500);
     // and matches the engine when the same correction is passed
-    const p = computeProfit({ settings, mapCount: 2, lootItems: base.lootItems, baselineTotal: 1000, investmentNeutralization: 500 });
+    const p = computeProfit({ settings, mapCount: 2, lootItems: base.lootItems, baselineItems: base.baselineItems, baselineTotal: 1000, investmentNeutralization: 500 });
     expect(withFix.net).toBeCloseTo(p.net);
   });
 
