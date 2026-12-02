@@ -346,3 +346,29 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.strategy-history-marker, .strategy-history-toggle, .strategy-history .text-button {
+  background: transparent;
+  color: var(--mantine-color-blue-4);
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.strategy-history-marker:hover, .strategy-history-toggle:hover { text-decoration: underline; }
+.strategy-history { margin-bottom: 12px; }
+.strategy-history-toggle { display: block; margin-inline: auto; }
+.strategy-revision { padding-block: 6px; }
+.strategy-revision summary { cursor: pointer; }
+.strategy-revision table { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.strategy-correction-preview { display: grid; gap: 3px; }
+
+.share-without-notes {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mantine-color-anchor);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

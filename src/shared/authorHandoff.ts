@@ -1,3 +1,4 @@
+import { validStrategyEdit, type StrategyEdit } from './strategyEdits'
 import type { AuthorReceipt } from './authorRecognition'
 import type { AuthorSubmissionMetadata } from './authorSubmission'
 import { normalizePublicAuthorName } from './authorNames'
@@ -12,12 +13,16 @@ export const AUTHOR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9
 export interface AuthorContext { sessionId: string; generation: string }
 export type ShareStorageCode = 'encryption_unavailable' | 'damaged' | 'full' | 'io' | 'recovery_required'
 export type AuthorScope = { kind: 'all_eligible' } | { kind: 'selected'; strategy_ids: string[] }
-export type AuthorManagement =
+export type AuthorManagement = StrategyEdit
   | { kind: 'recovery'; intent: null }
   | { kind: 'initial_assignment'; intent: { author: AuthorSubmissionMetadata['author']; scope: AuthorScope } }
   | { kind: 'reassignment'; intent: { registration_id: string; scope: AuthorScope } }
   | { kind: 'unregister'; intent: { registration_id: string } }
 export type AuthorRequest =
+  | { action: 'listing' | 'share-again'; context: AuthorContext; sessionIdentity: string; shareId: string; targetGeneration: string | null }
+  | { action: 'defer-notes'; sessionId: string; sessionIdentity: string; notes: string }
+  | { action: 'editor-notes'; strategyId: string }
+  | { action: 'editor-capabilities' }
   | { action: 'available' }
   | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' }
   | { action: 'read' | 'read-duplicate-description'; path: string }
@@ -37,10 +42,17 @@ export type AuthorRequest =
   | { action: 'prepare'; context: AuthorContext; operation: AuthorManagement }
   | { action: 'publication'; context: AuthorContext; core: string; metadata: AuthorSubmissionMetadata; confirmation: boolean; newIntent: false; sessionIdentity: string; targetGeneration?: string | null; recoveryConfirmed?: true }
   | { action: 'status' | 'paste' | 'accept' | 'cancel'; context: AuthorContext; requestId: string }
+export interface EditorCapabilities { removal: boolean; corrections: boolean; details: boolean }
+export function editorFeatureEnabled(state: unknown, key: string): boolean {
+  return closedAuthorObject(state, ['schema_version', 'epoch', 'author_actions_available', key]) &&
+    state.schema_version === 1 && typeof state.epoch === 'string' && AUTHOR_UUID.test(state.epoch) &&
+    state.author_actions_available === true && state[key] === true
+}
 export interface AuthorServiceState { schema_version: 1; epoch: string; author_actions_available: boolean }
 export type AuthorOutcome =
   | { status: 'recovered' }
-  | { status: 'published'; strategy_id: string; revision: number }
+  | { status: 'published' | 'edited' | 'corrected'; strategy_id: string; revision: number }
+  | { status: 'removed'; strategy_id: string }
   | { status: 'assigned' | 'retired'; registration_id: string; count: number }
 export interface AuthorStatus {
   request_id: string; epoch: string
@@ -55,6 +67,11 @@ export interface PublicationOperation {
 }
 export interface AuthorConfirmation extends AuthorReceipt { outcome: AuthorOutcome }
 export interface AuthorResults {
+  listing: import('./shareListing').ListingStatus
+  'share-again': import('./shareListing').ListingStatus
+  'defer-notes': null
+  'editor-notes': string | null
+  'editor-capabilities': EditorCapabilities
   available: boolean
   'share-formats': boolean
   read: unknown
@@ -109,6 +126,8 @@ export function validAuthorContext(value: unknown): value is AuthorContext {
 }
 export function validateAuthorManagement(value: unknown): AuthorManagement {
   if (!closedAuthorObject(value, ['kind', 'intent'])) throw new Error('Invalid author operation')
+  if (validStrategyEdit(value)) return value.kind === 'correct_run_costs'
+    ? { ...value, intent: { ...value.intent, runs: [...value.intent.runs].sort((a,b) => a.ordinal - b.ordinal) } } : value
   const i = value.intent
   if (value.kind === 'recovery' && i === null) return { kind: 'recovery', intent: null }
   const validRegistration = (id: unknown): id is string => typeof id === 'string' && AUTHOR_UUID.test(id)
@@ -136,10 +155,11 @@ export function validateAuthorManagement(value: unknown): AuthorManagement {
 
 export function parseAuthorOutcome(value: unknown): AuthorOutcome {
   if (closedAuthorObject(value, ['status']) && value.status === 'recovered') return { status: 'recovered' }
-  if (closedAuthorObject(value, ['status', 'strategy_id', 'revision']) && value.status === 'published' &&
+  if (closedAuthorObject(value, ['status','strategy_id']) && value.status === 'removed' && typeof value.strategy_id === 'string' && AUTHOR_UUID.test(value.strategy_id)) return { status: 'removed', strategy_id: value.strategy_id }
+  if (closedAuthorObject(value, ['status', 'strategy_id', 'revision']) && (value.status === 'published' || value.status === 'edited' || value.status === 'corrected') &&
     typeof value.strategy_id === 'string' && AUTHOR_UUID.test(value.strategy_id) &&
     Number.isInteger(value.revision) && (value.revision as number) > 0 && (value.revision as number) <= 2147483647)
-    return { status: 'published', strategy_id: value.strategy_id, revision: value.revision as number }
+    return { status: value.status, strategy_id: value.strategy_id, revision: value.revision as number }
   if (closedAuthorObject(value, ['status', 'registration_id', 'count']) &&
     (value.status === 'assigned' || value.status === 'retired') &&
     typeof value.registration_id === 'string' && AUTHOR_UUID.test(value.registration_id) &&

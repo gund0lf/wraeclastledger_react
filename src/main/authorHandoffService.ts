@@ -1,3 +1,4 @@
+import { editorFeatureEnabled } from '../shared/authorHandoff'
 import { createHash } from 'node:crypto'
 import { AuthorHandoffVault, ProtectedShareStorageError, ShareRecoveryConfirmationError, PendingNameRequestError, type NameShareBinding } from './authorHandoffVault'
 import { DurableShareTracker } from './durableShareTracker'
@@ -102,6 +103,7 @@ export async function authorJsonFetch(url: string, init: RequestInit, fetcher = 
 
 export class AuthorHandoffService {
   private durable: DurableShareTracker
+  private features = { removal: false, corrections: false, details: false }
   private active: string | null = null
   private fingerprint: string | null = null
   private pending = new Map<string, { context: AuthorContext; clientId: string; completionToken?: string; nameShare?: NameShareBinding }>()
@@ -131,10 +133,10 @@ export class AuthorHandoffService {
     this.durable.stop()
   }
   private current(c: AuthorContext) { return this.active === contextKey(c) }
-  private async call(path: string, method = 'GET', body?: unknown, authorization?: string) {
+  private async call(path: string, method = 'GET', body?: unknown, authorization?: string, accept?: string) {
     if (!this.options.origin) throw new Error('Author service is disabled')
     return (this.options.exchange ?? authorJsonFetch)(this.options.origin + '/desktop/v1/author-handoffs' + path,
-      { method, headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
+      { method, headers: { 'Content-Type': 'application/json', ...(accept ? { Accept: accept } : {}), ...(authorization ? { Authorization: authorization } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   }
   private requireContext(value: unknown): AuthorContext {
@@ -179,7 +181,9 @@ export class AuthorHandoffService {
     this.prepared.set(local.client_request_id, { context: c, clientId: local.client_request_id, resumable: !!nameShare })
     try {
       if (!this.current(c)) throw new Error('Author operation changed')
-      const result = await this.call('', 'POST', { schema_version: 1, ...local, kind, payload_sha256: payload, intent })
+      const body = { schema_version: 1, ...local, kind, payload_sha256: payload, intent }
+      if (Buffer.byteLength(JSON.stringify(body)) > 8192) throw new AuthorExchangeError('The request exceeds the 8 KiB limit.')
+      const result = await this.call('', 'POST', body)
       if (!exact(result, ['request_id', 'expires_at']) || !id(result.request_id) || !validDate(result.expires_at))
         throw new Error('Invalid author request response')
       await this.options.vault.bind(local.client_request_id, result.request_id, result.expires_at)
@@ -223,6 +227,16 @@ export class AuthorHandoffService {
   }
   private async dispatch(input: unknown): Promise<unknown> {
     if (exact(input, ['action']) && input.action === 'available') return this.options.origin !== null
+    if (exact(input, ['action']) && input.action === 'editor-capabilities') {
+      const probe = async (format: string) => this.options.origin
+        ? editorFeatureEnabled(await this.call('/state?format=' + format).catch(() => null), format.replaceAll('-', '_'))
+        : false
+      const [removal, corrections, details] = await Promise.all([
+        probe('author-removal-v1'), probe('run-cost-corrections-v1'), probe('strategy-details-v1'),
+      ])
+      this.features = { removal, corrections, details }
+      return this.features
+    }
     if (!this.options.origin) throw new Error('Disabled')
     if ((exact(input, ['action']) || exact(input, ['action','format']) && (input.format === 'covens-costs-v1' || input.format === 'covens-enchants-v1' || input.format === 'covens-enchants-v2' || input.format === 'farm-profit-v2')) && input.action === 'share-formats') {
       const format = 'format' in input ? input.format as 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' : 'covens-v1'
@@ -310,6 +324,33 @@ export class AuthorHandoffService {
       await this.durable.wake(view.id)
       this.requireContext(c)
       return this.durable.view(view.id) ?? view
+    }
+    if (exact(input, ['action','context','sessionIdentity','shareId','targetGeneration']) &&
+      (input.action === 'listing' || input.action === 'share-again')) {
+      const c = this.requireContext(input.context)
+      const identity = await this.selectedSession(c, input.sessionIdentity)
+      if (!this.features.removal || !id(input.shareId) || input.targetGeneration !== null && !id(input.targetGeneration))
+        throw new Error('Listing status unavailable')
+      const generation = input.targetGeneration as string | null, shareId = input.shareId
+      const result = await this.options.vault.listing(identity, generation, shareId, input.action === 'share-again',
+        auth => this.call('/shares/' + shareId, 'GET', undefined, auth, 'application/vnd.wraeclastledger.share-lifecycle-v2+json'),
+        () => this.current(c))
+      await this.selectedSession(c, identity)
+      return result
+    }
+    if (exact(input, ['action','sessionId','sessionIdentity','notes']) && input.action === 'defer-notes') {
+      const { sessionId, sessionIdentity, notes } = input
+      if (!this.features.details || typeof sessionIdentity !== 'string' || typeof sessionId !== 'string' ||
+        !sessionIdentity || sessionIdentity.length > 128 || !sessionId || sessionId.length > 128 ||
+        typeof notes !== 'string' || !notes || notes.length > 4000 || !this.options.readShareCore) throw new Error('Invalid notes draft')
+      await this.options.readShareCore(sessionId, sessionIdentity)
+      await this.options.vault.deferNotes(sessionIdentity, notes)
+      await this.options.readShareCore(sessionId, sessionIdentity)
+      return null
+    }
+    if (exact(input, ['action', 'strategyId']) && input.action === 'editor-notes') {
+      if (!this.features.details || !id(input.strategyId)) throw new Error('Notes draft unavailable')
+      return this.options.vault.editorNotes(input.strategyId)
     }
     if (exact(input, ['action','shareId']) && input.action === 'share-noticed') {
       if (!id(input.shareId)) throw new Error('Invalid share notice')
@@ -485,7 +526,7 @@ export class AuthorHandoffService {
       try {
         prepared = await this.options.vault.prepareDurable({ sessionIdentity, sessionId: c.sessionId,
           targetGeneration: targetGeneration as string | null, operation, epoch: state.epoch, core, metadata: meta,
-          sessionCreatedAt, recoveryConfirmed: input.recoveryConfirmed === true },
+          retainReader: this.features.removal, sessionCreatedAt, recoveryConfirmed: input.recoveryConfirmed === true },
         (body, auth) => this.call('/shares', 'PUT', body, auth))
       } catch (error) {
         await this.durable.wake()

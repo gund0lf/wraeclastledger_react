@@ -22,6 +22,8 @@ import { observeShareWindowPresentation, type ShareWindowPresentation } from '..
 import { ShareStorageRecovery } from './ShareStorageRecovery'
 import { useUIStore } from '../store/useUIStore'
 
+import { ShareListingStatus } from './ShareListingStatus'
+
 function ShareStatusHeading({ children, icon, color }: { children: ReactNode; icon: ReactNode; color?: string }) {
   return <Box style={{ position: 'relative', maxWidth: '100%' }}>
     <Box aria-hidden style={{ position: 'absolute', right: 'calc(100% + 7px)', top: '50%', transform: 'translateY(-50%)', display: 'flex' }}>{icon}</Box>
@@ -29,7 +31,8 @@ function ShareStatusHeading({ children, icon, color }: { children: ReactNode; ic
   </Box>
 }
 
-export function AuthorShareControls({ core, raw, blockReason, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
+export function AuthorShareControls({ removalEnabled, core, raw, blockReason, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
+  removalEnabled?: boolean
   legacyCostFormat: boolean
   onCapabilityIssue: (message: string) => boolean
   onCostSupport: (supported: boolean) => void
@@ -327,6 +330,10 @@ export function AuthorShareControls({ core, raw, blockReason, restorationError, 
       <Button size="compact-xs" variant="subtle" onClick={() => onManage('recover')}>Recover your name</Button>
     </Group>}
   </Stack>
+  const completePanel = complete && <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGreenBg, borderRadius: 6, textAlign: 'center' }}>
+      <ShareStatusHeading icon={<IconCheck size={19} color={COLOR.profit} />} color={COLOR.profit}>{shareStatusText(share!)}</ShareStatusHeading>
+      <Text size="xs" c="dimmed" maw={300}>{verifiedHere ? `${verifiedHere} is verified on this PC.` : resultDescription}</Text>
+    </Stack>
   return <Stack gap="xs">
     {fieldContainer && createPortal(fields, fieldContainer)}
     {visibleError && <Alert ref={errorElement} color="orange" p="xs" role="alert" title="Sharing needs attention">{visibleError}</Alert>}
@@ -352,10 +359,12 @@ export function AuthorShareControls({ core, raw, blockReason, restorationError, 
     {share && sessionIdentity && !storageRecovery && <AuthorOperationPanel context={context} share={share} sessionIdentity={sessionIdentity}
       onChange={setShare} onError={setObservationError}
       onStorageError={code => setStorageRecovery(code === 'damaged' || code === 'recovery_required')} observeOnly />}
-    {observationError || storageRecovery ? null : complete ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGreenBg, borderRadius: 6, textAlign: 'center' }}>
-      <ShareStatusHeading icon={<IconCheck size={19} color={COLOR.profit} />} color={COLOR.profit}>{shareStatusText(share)}</ShareStatusHeading>
-      <Text size="xs" c="dimmed" maw={300}>{verifiedHere ? `${verifiedHere} is verified on this PC.` : resultDescription}</Text>
-    </Stack> : checking ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGoldBg, borderRadius: 6, textAlign: 'center' }}>
+    {observationError || storageRecovery ? null : complete ? removalEnabled && ready && sessionIdentity ? <ShareListingStatus key={context.generation + share.id}
+      context={context} sessionIdentity={sessionIdentity} shareId={share.id} targetGeneration={targetGeneration}
+      onReserved={() => {
+        setReady(false); setWire(null); setShare(null); windowPresentation.current = null
+        setRecoveryGeneration(value => value + 1)
+      }}>{completePanel}</ShareListingStatus> : completePanel : checking ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGoldBg, borderRadius: 6, textAlign: 'center' }}>
       <ShareStatusHeading icon={<Loader size={19} color={COLOR.orange} />} color={COLOR.orange}>Checking share status…</ShareStatusHeading>
       <Text size="xs" c="dimmed" maw={300}>Can&apos;t reach the server right now. Retrying…</Text>
     </Stack> : needsReview ? <Alert color="orange" p="sm" role="status">{shareStatusText(share!)}</Alert>

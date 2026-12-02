@@ -2,7 +2,7 @@ import {
   Modal, Stack, Text, Alert, TextInput, NumberInput, Combobox, Pill, useCombobox,
   Textarea, Group, SegmentedControl, Divider, Button, CopyButton,
 } from '@mantine/core';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { cloneElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { IconBrandDiscord, IconCheck, IconPlus, IconPlaylistAdd, IconRefresh, IconLock } from '@tabler/icons-react';
 import { useSessionKeys, useSessionStore } from '../store/useSessionStore';
 import { restoreShareDraft } from '../utils/shareDraft';
@@ -39,6 +39,8 @@ import {
 } from '../utils/evidencePreflight';
 import './ShareModal.css';
 import { AuthorShareControls } from './AuthorShareControls';
+import { useEditorCapabilities } from '../utils/useEditorCapabilities';
+import { notesAllowanceText } from '../utils/editorNotesBudget';
 import { cardOverflowMessage } from '../utils/exportBudget';
 import { ManagePublicNames } from './ManagePublicNames';
 import { migrateStrategyTarget } from '../../../shared/strategyTarget';
@@ -641,7 +643,24 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     || shareIncomplete
     || costsIncomplete;
   const unsupportedSavedTarget = authorReview === false && settings.strategyTarget != null && settings.strategyTarget.state !== 'legacy_review';
-  const cardOverflow = cardOverflowMessage(budget.pooledPlainCardLength);
+  const features = useEditorCapabilities(opened && authorReview === true);
+  const allowDeferredNotes = features.details && !currentShareTarget && !sharePosted && !!currentSessionIdentity;
+  const showNotesHint = allowDeferredNotes && !budget.fitsPlain && stratNotes.length > 0 && budget.notesRemaining < 0;
+  const cardOverflow = cardOverflowMessage(budget.pooledPlainCardLength, showNotesHint);
+  const [savingNotes, setSavingNotes] = useState(false);
+  const [notesError, setNotesError] = useState('');
+  async function shareWithoutNotes() {
+    if (!currentSessionIdentity || savingNotes) return;
+    setSavingNotes(true); setNotesError('');
+    try {
+      const result = await window.api.authorHandoff({ action: 'defer-notes', sessionId: draftSessionId,
+        sessionIdentity: currentSessionIdentity, notes: stratNotes });
+      if (!activeDraftView.current.opened || activeDraftView.current.key !== draftKey) return;
+      if (!result.ok) throw new Error(result.error);
+      editDescription({ notes: '' });
+    } catch { setNotesError('Could not save your notes draft. Try again.'); }
+    finally { setSavingNotes(false); }
+  }
   const previewBlockReason = tagIssue ?? (previewWithheld ? 'Review the sharing requirements above the bot card preview.' : cardOverflow);
   const copyDisabled = authorReview !== false || unsupportedSavedTarget || previewWithheld || discordWireResult.pending
     || !discordWire || discordWire.length > DISCORD_SHARE_COMMAND_MAX || !budget.fitsPlain;
@@ -695,7 +714,8 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const IntentIcon = targetOperation === 'replace' ? IconRefresh : targetOperation === 'evidence' ? IconPlaylistAdd : IconPlus;
   const contentSizedDialog = manageNames || shareArchived || missingPostedDetails;
 
-  return (
+  const lastOpen = useRef<React.ReactElement<React.ComponentProps<typeof Modal>> | null>(null);
+  const dialog = (
     <Modal opened={opened} onClose={manageNames ? () => setManageNames(false) : onClose}
       title={manageNames ? 'Public names' : 'Share My Session'} size={500} yOffset={8}
       classNames={{ content: 'share-dialog' }}
@@ -940,18 +960,26 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         <Stack gap={2}>
           <Textarea size="xs" label={<>Notes <Text span inherit c={COLOR.textDim}>optional · shown on the card</Text></>}
             placeholder={sharePosted ? undefined : "What the setup can't show"}
-            value={postedDetails?.notes ?? stratNotes} onChange={(e) => editDescription({ notes: e.currentTarget.value })}
+            value={postedDetails?.notes ?? stratNotes} onChange={(e) => {
+              if (showNotesHint && !e.currentTarget.value) void shareWithoutNotes();
+              else editDescription({ notes: e.currentTarget.value });
+            }}
             disabled={evidenceTargetId !== null || shareTracking || sharePosted || draftLoading}
             // Never hard-cut text the user already typed: if the budget shrinks
             // (e.g. more scarabs added), the red counter + disabled copy handle it.
-            maxLength={Math.max(budget.notesMax, stratNotes.length)}
+            readOnly={savingNotes}
+            maxLength={Math.max(allowDeferredNotes ? 4000 : budget.notesMax, stratNotes.length)}
             autosize minRows={2} maxRows={4} />
-          {!sharePosted && <Text size="xs" c={budget.notesRemaining < 0 || (!authorReview && !budget.fitsWire) ? 'red' : 'dimmed'} style={{ fontSize: FONT.small }}>
+          {notesError && <Text size="xs" c="red" role="alert">{notesError}</Text>}
+          {showNotesHint ? <Text size="xs" role="status">These notes are too long for the Discord card.{' '}
+            <button type="button" className="share-without-notes" disabled={savingNotes} onClick={shareWithoutNotes}>Share without them</button>,
+            then add them in full afterward via Strategy Browser → open your strategy → Edit strategy → Notes.</Text>
+            : !sharePosted && <Text size="xs" c={budget.notesRemaining < 0 || (!authorReview && !budget.fitsWire) ? 'red' : 'dimmed'} style={{ fontSize: FONT.small }}>
             {!authorReview && !budget.fitsWire
               ? DISCORD_CODE_TOO_LONG
               : budget.notesRemaining < 0
               ? cardOverflow
-              : `${budget.notesRemaining} characters left for notes in the posted card.`}
+              : allowDeferredNotes ? notesAllowanceText(budget.notesMax, stratNotes.length) : `${budget.notesRemaining} characters left for notes in the posted card.`}
           </Text>}
         </Stack>
         <Text fw={600} c="dimmed" mt={4} style={{ fontSize: FONT.small, letterSpacing: '.08em' }}>SESSION</Text>
@@ -1065,7 +1093,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
           {formatIssue === COVENS_SHARE_UNAVAILABLE && <Button size="xs" onClick={onClose}>Close</Button>}
         </Group>}
         {!sharePosted && !formatIssue && costFormatNeeded && costsSupported === false && <Text size="sm">{LEGACY_COST_NOTICE}</Text>}
-        {authorReview && opened && <AuthorShareControls enabled={!manageNames}
+        {authorReview && opened && <AuthorShareControls removalEnabled={features.removal} enabled={!manageNames}
           legacyCostFormat={costFormatNeeded && costsSupported === false}
           onCostSupport={setCostsSupported}
           onCapabilityIssue={message => {
@@ -1114,4 +1142,8 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       {authorReview && manageNames && <ManagePublicNames embedded opened={opened} initialAction={manageNamesAction} onClose={() => setManageNames(false)} />}
     </Modal>
   );
+  useLayoutEffect(() => { if (opened) lastOpen.current = dialog; });
+  return !opened && lastOpen.current ? cloneElement(lastOpen.current, {
+    opened: false, onExitTransitionEnd: () => { lastOpen.current = null; }
+  }) : dialog;
 };

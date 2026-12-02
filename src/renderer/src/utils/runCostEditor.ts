@@ -1,0 +1,55 @@
+import type { SafeRun } from '../../../shared/safeStrategy'
+import type { RunCorrection } from '../../../shared/strategyEdits'
+import { hasItemizedEmbers } from '../../../shared/covensShareCosts'
+import { enchantName } from './covensCardCosts'
+
+export interface CostInput { key: string; label: string; amount: number; unit: string; multiplier: number }
+export function editableCosts(run: SafeRun): CostInput[] {
+  const split = run.cost_split, count = run.observed.map_count, total = run.economics.total_invest_chaos
+  if (!split || !count || total === null) return []
+  const fields: CostInput[] = [
+    { key: 'map_and_rolling_chaos', label: 'Map and rolling costs (whole run)', amount: split.map_and_rolling_chaos, unit: 'c', multiplier: 1 },
+    { key: 'threads_after_savings_chaos', label: 'Thread cost after Atlas savings (whole run)', amount: split.threads_after_savings_chaos, unit: 'c', multiplier: 1 },
+  ]
+  const covens = run.covens
+  if (!covens) return fields
+  const rows = [...(covens.enchants ?? [])]
+  if (covens.ember && !hasItemizedEmbers(covens)) rows.push({ ...covens.ember, used: covens.ember_used ?? count })
+  const enchants: CostInput[] = []
+  let accounted = split.map_and_rolling_chaos + split.threads_after_savings_chaos
+  for (const row of rows) {
+    if (!row.used) continue
+    const price = row.price_each
+    if (!price) return fields
+    const rate = price.unit === 'divine' ? run.economics.divine_price_chaos : 1
+    if (!rate || rate <= 0) return fields
+    const multiplier = row.used * rate
+    accounted += multiplier * price.amount
+    enchants.push({ key: row.id, label: enchantName(row.id) + ' price · ' + row.used + ' maps', amount: price.amount,
+      unit: price.unit === 'chaos' ? 'c each' : 'd each', multiplier })
+  }
+  return accounted - total <= 4 * Number.EPSILON * accounted ? [...fields, ...enchants] : fields
+}
+
+export function previewRunCosts(run: SafeRun, draft: Record<string, number | string>) {
+  const correction: RunCorrection = { ordinal: run.ordinal }
+  let delta = 0
+  for (const field of editableCosts(run)) {
+    if (!(field.key in draft) || draft[field.key] === field.amount) continue
+    const amount = draft[field.key]
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) throw Error('Enter a non-negative cost.')
+    if (field.key === 'map_and_rolling_chaos' || field.key === 'threads_after_savings_chaos') correction[field.key] = amount
+    else (correction.enchant_prices ??= []).push({ id: field.key, amount })
+    delta += (amount - field.amount) * field.multiplier
+  }
+  return { correction, changed: Object.keys(correction).length > 1, delta,
+    investment: run.economics.total_invest_chaos === null ? null : run.economics.total_invest_chaos + delta,
+    net: run.economics.net_profit_chaos === null ? null : run.economics.net_profit_chaos - delta }
+}
+
+export function sharedEnchantPrices(runs: SafeRun[]) {
+  if (runs.length < 2) return []
+  const fields = runs.map(editableCosts)
+  return fields[0].filter(f => f.unit.endsWith(' each') &&
+    fields.every(list => list.some(candidate => candidate.key === f.key && candidate.unit === f.unit)))
+}

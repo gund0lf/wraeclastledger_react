@@ -1,3 +1,6 @@
+import { StrategyEditor } from './StrategyEditor'
+import { StrategyHistory } from './StrategyHistory'
+import { useEditorCapabilities } from '../utils/useEditorCapabilities'
 import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { safeIdentityKey, type SafeDetail, type SafeRun } from '../../../shared/safeStrategy'
@@ -82,9 +85,13 @@ function CostLine({ name, value, total = false }: { name: string; value: number 
 }
 const panelStyle = { background: COLOR.surfaceSectionBg, border: `1px solid ${COLOR.border}`, borderRadius: 6, padding: 10 };
 
-export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
-  detail: SafeDetail; onLoad: () => void; onContinue: () => void; onName: () => void
+export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSaved }: {
+  detail: SafeDetail; onLoad: () => void; onContinue: () => void; onName: () => void; onSaved: () => void
 }) {
+  const features = useEditorCapabilities(d.scope === 'current')
+  const [editing, setEditing] = useState(false)
+  const canEdit = d.scope === 'current' && d.lifecycle.state === 'current' && (features.details || features.corrections || features.removal)
+  const canName = d.attribution === null || d.scope === 'current' && d.attribution.status === 'active'
   const prefs = useSessionStore(s => s.authorPreferences)
   const [runs, setRuns] = useState<SafeRun[] | null>(null), [error, setError] = useState<string | null>(null), [retry, setRetry] = useState(0)
   const key = safeIdentityKey(d)
@@ -121,6 +128,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
   const compatibility = checkStrategyCompat({ scarabs: d.setup.scarabs.map(s => ({ name: s.name, cost: s.price_each_chaos ?? 0 })),
     chisel: d.setup.chisel, atlas_tree_url: d.setup.atlas.url, game_data_patch_version: d.setup.game_data.patch_version })
   return <div data-safe-detail className="strategy-card-expanded strategy-card-triptych strategy-card-refined" style={{ padding: '16px 20px' }}>
+    <StrategyHistory key={key} api={features.corrections ? safeStrategyReader : undefined} strategy={d}>{marker => <>
     <div className="strategy-card-header" style={{ marginBottom: 14, paddingBottom: 14, borderBottom: `1px solid ${COLOR.border}` }}>
       <div className="strategy-card-hero">
         <Stack className="strategy-card-hero-identity" gap={6}>
@@ -136,7 +144,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
           </Stack>
           <Stack className="strategy-card-hero-facts" gap={2}>
             <Text size="xs" c="dimmed" tt="uppercase">{recordedCount(d.observed.map_count, 'map')} · {safeNumber(d.observed.mod_average)} mod</Text>
-            <Text size="xs" c="dimmed">Latest activity <Text span c="gray.3">{formatRelativeAge(d.updated_at ?? d.published_at)}</Text> · Time {d.coverage.timed_map_count === 0 || d.coverage.timed_minutes === null ? '–' : formatActiveTime(d.coverage.timed_minutes * 60_000)}</Text>
+            <Text size="xs" c="dimmed">{marker ? 'Updated' : 'Latest activity'} <Text span c="gray.3">{formatRelativeAge(d.updated_at ?? d.published_at)}</Text>{marker && <> · {recordedCount(d.coverage.map_count, 'map')} · {marker}</>} · Time {d.coverage.timed_map_count === 0 || d.coverage.timed_minutes === null ? '–' : formatActiveTime(d.coverage.timed_minutes * 60_000)}</Text>
             <Text size="xs" c="dimmed">Divine {pooled ? 'per-run snapshots' : safeNumber(money.quote, 'c')} · Div/hr {safeNumber(d.coverage.net_divines_per_hour)}</Text>
             <Text size="xs" c="dimmed">Game data r{d.setup.game_data.revision ?? '—'} · {d.setup.game_data.patch_version ?? 'unrecorded'} · Atlas {safeNumber(d.setup.atlas.points)}/{safeNumber(d.setup.atlas.points_max)}</Text>
             <Text size="xs" c="dimmed">Author mult. <Text span c="blue">{multiplier == null ? '–' : `${multiplier.toFixed(3)}×`}</Text></Text>
@@ -150,6 +158,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
       <EconomicTile label="Profit / map" primaryValue={money.perMapChaos} secondaryValue={d.economics.net_per_map_divines === null ? null : money.perMap} color={(d.economics.net_profit_chaos ?? 0) < 0 ? COLOR.loss : COLOR.gold} />
       <EconomicTile label="Cost / map" primaryValue={money.cost} secondaryValue={costDivines === null ? null : formatDivineValue(costDivines)} color={COLOR.warning} />
     </div>
+    </>}</StrategyHistory>
     <div className="strategy-card-loot-panel" style={{ ...panelStyle, padding: 8, marginBottom: 12 }}><Loot loot={d.loot} quote={money.quote} /></div>
     {error && <Alert color="orange" p="xs">{error}<Button size="compact-xs" onClick={() => setRetry(v => v + 1)}>Retry evidence</Button></Alert>}
     {runs && <details className="strategy-card-runs-panel" style={{ ...panelStyle, marginBottom: 8 }}>
@@ -246,8 +255,11 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName }: {
       <Button size="xs" variant="light" disabled={!reusable} onClick={onLoad}>Load Build Settings</Button>
       {d.setup.atlas.url && <Button size="xs" variant="default" onClick={() => window.open(d.setup.atlas.url!, '_blank', 'noopener,noreferrer')}>Atlas Tree · {safeNumber(d.setup.atlas.points)} / {safeNumber(d.setup.atlas.points_max)}</Button>}
       <Button size="xs" variant="light" disabled={!continuing} onClick={onContinue}>Continue strategy</Button>
-      {(d.attribution === null || d.scope === 'current' && d.attribution.status === 'active') && <Button size="xs" variant="default" onClick={onName}>{d.attribution === null ? 'Name this strategy' : 'Manage attribution'}</Button>}
+      {canEdit && <Button size="xs" variant="default" onClick={() => setEditing(true)}>Edit strategy</Button>}
+      {!canEdit && canName && <Button size="xs" variant="default" onClick={onName}>{d.attribution === null ? 'Name this strategy' : 'Manage attribution'}</Button>}
     </Group>
+    {canEdit && editing && <StrategyEditor detail={d} runs={runs} features={features} canName={canName} onName={onName}
+      close={() => setEditing(false)} saved={() => { setEditing(false); onSaved() }} />}
     <Stack gap={3} mt="xs" align="center">
       {!continuing && <Text size="xs" c="dimmed">{d.scope === 'frozen' ? 'Frozen strategies cannot be continued.' : d.continuation_setup.status === 'unavailable'
         ? safeContinuationMessage(d.continuation_setup.reason, d.attribution === null) : 'Confirm the assigned public name to continue. Discord verifies ownership.'}</Text>}

@@ -319,3 +319,39 @@ it('a status outage after acceptance never invites posting again or forgets that
   online = true
   await vi.waitFor(() => expect(tracker.view(first.view.id)).toMatchObject({ status: 'processing', accepted: true }), { timeout: 4000 })
 })
+
+it('retains a private publication reader and deferred notes across compaction, then replays one reserved successor', async () => {
+  const f = await setup(), { sessionIdentity } = f.input
+  const removal = randomUUID(), strategy = randomUUID(), fullNotes = 'Full notes for the editor'
+  await f.vault.deferNotes(sessionIdentity, fullNotes)
+  const { view } = await f.vault.prepareDurable({ ...f.input, retainReader: true }, f.exchange)
+  expect(await f.reopen().editorNotes(strategy)).toBeNull()
+  const complete = { ...f.saved.value!, state: 'complete' as const, outcome: { strategy_id: strategy, revision: 1 } }
+  await f.vault.observeDurable(view.id, async () => complete)
+  await f.vault.noticeDurable(view.id)
+  expect(await f.reopen().editorNotes(strategy)).toBe(fullNotes)
+  expect(await f.reopen().editorNotes(randomUUID())).toBeNull()
+  const status = { ...complete, listing: { status: 'author_removed', removal_id: removal } }
+  const check = vi.fn(async () => status)
+  const inspect = (session: string, reserve: boolean) => f.reopen().listing(session, null, view.id, reserve, check, () => true)
+  expect(await inspect('duplicate-session', true)).toBe('missing_record')
+  expect(check).not.toHaveBeenCalled()
+  expect(await inspect(sessionIdentity, true)).toBe('author_removed')
+  expect(check).toHaveBeenCalledWith(f.saved.authorization)
+  expect(await inspect(sessionIdentity, true)).toBe('author_removed')
+  expect(await f.reopen().durableForSession(sessionIdentity, null)).toBeNull()
+  const requests: unknown[] = []
+  const prepare = (fail: boolean) => f.reopen().prepareDurable({ ...f.input, retainReader: true }, async raw => {
+    requests.push(raw)
+    const request = raw as { previous_share_id: string; removal_id: string; draft: { id: string } }
+    expect(request.previous_share_id).toBe(view.id)
+    expect(request.removal_id).toBe(removal)
+    if (fail) throw new Error('answer lost')
+    return { ...complete, id: request.draft.id, state: 'ready', outcome: null }
+  })
+  await expect(prepare(true)).rejects.toThrow('answer lost')
+  const next = await prepare(false)
+  expect(next.view.id).not.toBe(view.id)
+  expect(requests[0]).toEqual(requests[1])
+  expect(await f.reopen().durableForSession(sessionIdentity, null)).toMatchObject({ id: next.view.id })
+})

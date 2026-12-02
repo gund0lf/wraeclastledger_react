@@ -7,6 +7,8 @@ import { useSessionStore } from '../store/useSessionStore'
 import { AuthorConfirmationPanel } from './AuthorConfirmationPanel'
 import { COLOR, FONT } from '../utils/uiTokens'
 
+type NameAction = Extract<AuthorManagement['kind'], 'recovery' | 'initial_assignment' | 'reassignment' | 'unregister'>
+
 const inputStyles = { input: { background: COLOR.bgInset } }
 
 export function ManagePublicNames({ opened, onClose, selectedStrategy, embedded = false, initialAction }: { opened: boolean; onClose: () => void; embedded?: boolean;
@@ -14,7 +16,7 @@ export function ManagePublicNames({ opened, onClose, selectedStrategy, embedded 
   selectedStrategy?: { id: string; scope: 'current' | 'frozen'; snapshotKey: string | null } }) {
   const preferences = useSessionStore((s) => s.authorPreferences)
   const sessionId = useSessionStore((s) => `${s.activeSessionId ?? 'working'}:${s.sessionNonce}`)
-  const [kind, setKind] = useState<AuthorManagement['kind']>('recovery')
+  const [kind, setKind] = useState<NameAction>('recovery')
   const [actionOpen, setActionOpen] = useState(false)
   const selectedId = selectedStrategy?.id ?? null
   useEffect(() => { if (opened && selectedId) setKind('initial_assignment') }, [opened, selectedId])
@@ -138,7 +140,7 @@ export function ManagePublicNames({ opened, onClose, selectedStrategy, embedded 
       {(!embedded || actionOpen) && <>
       <Divider />
       {!embedded && <Select size="xs" label="Discord action" styles={inputStyles} value={kind} allowDeselect={false} disabled={!!request}
-        onChange={(v) => { if (v) setKind(v as AuthorManagement['kind']) }} data={[
+        onChange={(v) => { if (v) setKind(v as NameAction) }} data={[
           { value: 'recovery', label: 'Recover my public names' },
           { value: 'initial_assignment', label: 'Name my unnamed strategies' },
           { value: 'reassignment', label: 'Reassign my eligible strategies' },

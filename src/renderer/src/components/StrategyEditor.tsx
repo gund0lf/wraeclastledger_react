@@ -1,0 +1,164 @@
+import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberInput, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { useEffect, useRef, useState } from 'react'
+import type { SafeDetail, SafeRun } from '../../../shared/safeStrategy'
+import type { EditorCapabilities, PreparedAuthorRequest } from '../../../shared/authorHandoff'
+import { editRequestBytes, validStrategyEdit, type StrategyEdit, type StrategyFields } from '../../../shared/strategyEdits'
+import { safeStrategyReader } from '../utils/safeStrategyReader'
+import { editorNotesMax, notesAllowanceText } from '../utils/editorNotesBudget'
+import { editableCosts, previewRunCosts, sharedEnchantPrices } from '../utils/runCostEditor'
+import { TAG_OPTIONS } from '../utils/strategyConstants'
+import { authorCommandHelp } from '../utils/authorCommandHelp'
+import { startAuthorPolling } from '../utils/authorPolling'
+import { safeNumber } from '../utils/safeStrategyPresentation'
+
+interface Props {
+  detail: SafeDetail; runs: SafeRun[] | null; features: EditorCapabilities
+  canName: boolean; onName: () => void; close: () => void; saved: () => void
+}
+
+export function StrategyEditor({ detail, runs, features, canName, onName, close, saved }: Props) {
+  const [title, setTitle] = useState(detail.title ?? ''), [notes, setNotes] = useState(detail.notes ?? '')
+  const touchedNotes = useRef(false)
+  useEffect(() => {
+    if (!features.details || detail.notes || !detail.revision) return
+    const ctrl = new AbortController()
+    const revision = detail.revision
+    void (async () => {
+      const reply = await window.api.authorHandoff({ action: 'editor-notes', strategyId: detail.id })
+      if (!reply.ok) throw new Error('Could not read the saved notes draft.')
+      if (!reply.value || ctrl.signal.aborted) return
+      // An intervening title or cost change preserves this draft. An explicit
+      // notes edit, including removal, takes precedence over the local draft.
+      if (revision > 1) {
+        let before: number | undefined
+        do {
+          const page = await safeStrategyReader.changeHistory(detail.id, revision, ctrl.signal, before)
+          if (page.entries.some(entry => entry.changes.some(change => change.field === 'notes'))) return
+          before = page.next_before ?? undefined
+        } while (before !== undefined && !ctrl.signal.aborted)
+      }
+      if (!ctrl.signal.aborted && !touchedNotes.current) setNotes(reply.value)
+    })().catch(() => { if (!ctrl.signal.aborted) setError('Could not read the saved notes draft.') })
+    return () => ctrl.abort()
+  }, [features.details, detail.id, detail.notes, detail.revision])
+  const [tags, setTags] = useState(detail.tags)
+  const [mode, setMode] = useState<'details' | 'costs' | 'remove'>('details')
+  const [selected, setSelected] = useState<number[]>([])
+  const [drafts, setDrafts] = useState<Record<number, Record<string, number | string>>>({})
+  const [applyAll, setApplyAll] = useState(false)
+  const [error,setError] = useState(''), [busy,setBusy] = useState(false)
+  const [request,setRequest] = useState<PreparedAuthorRequest | null>(null)
+  const [context] = useState(() => ({ sessionId: 'strategy:' + detail.id, generation: crypto.randomUUID() }))
+  const mounted = useRef(true)
+  const onSaved = useRef(saved)
+  onSaved.current = saved
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false; void window.api.authorHandoff({ action: 'activate', context: null }) }
+  }, [])
+  useEffect(() => {
+    if (!request) return
+    let current = true
+    const poll = startAuthorPolling(async () => {
+      const result = await window.api.authorHandoff({ action: 'status', context, requestId: request.request_id })
+      if (!current) return false
+      if (!result.ok) { setError(result.error); return !result.terminal }
+      const outcome = result.value.outcome
+      if (outcome && 'strategy_id' in outcome && outcome.strategy_id === detail.id &&
+        ['edited','corrected','removed'].includes(outcome.status)) { onSaved.current(); return false }
+      if (['cancelled','expired','consumed'].includes(result.value.status)) {
+        setError('This request has ended. Close the editor and try again.'); return false
+      }
+      return true
+    }, () => { if (current) setError('Couldn’t confirm the strategy’s status.') })
+    return () => { current = false; poll.stop() }
+  }, [request,context,detail.id])
+  const revision = { strategy_id: detail.id, revision: detail.revision ?? 0 }
+  const fields: StrategyFields = {}
+  if (title.trim() !== (detail.title ?? '')) fields.title = title.trim()
+  if (notes.trim() !== (detail.notes ?? '')) fields.notes = notes.trim()
+  if (JSON.stringify(tags) !== JSON.stringify(detail.tags)) fields.tags = tags
+  const eligible = runs?.filter(r => editableCosts(r).length) ?? []
+  const chosen = eligible.filter(r => runs?.length === 1 || selected.includes(r.ordinal))
+  const commonPrices = sharedEnchantPrices(chosen)
+  const sharingPrices = applyAll && commonPrices.length > 0
+  const notesMax = editorNotesMax(detail, runs?.[0], title, tags)
+  let validation = ''
+  let previews: Array<ReturnType<typeof previewRunCosts> & { run: SafeRun }> = []
+  try { previews = chosen.map(run => ({ ...previewRunCosts(run, drafts[run.ordinal] ?? {}), run })) }
+  catch (e) { validation = (e as Error).message }
+  const edit: StrategyEdit = mode === 'remove' ? { kind: 'author_remove', intent: revision } : mode === 'details'
+    ? { kind: 'edit_strategy_details', intent: { ...revision, fields } }
+    : { kind: 'correct_run_costs', intent: { ...revision, runs: previews.filter(p => p.changed).map(p => p.correction) } }
+  if (mode === 'details' && notes.length > 4000) validation = 'Notes exceed the 4,000-character limit.'
+  if (editRequestBytes(edit) > 8192) validation = 'The request exceeds the 8 KiB limit.'
+  async function submit() {
+    if (busy || validation || !validStrategyEdit(edit)) return
+    setBusy(true); setError('')
+    try {
+      const a = await window.api.authorHandoff({ action: 'activate', context })
+      if (!mounted.current) return
+      if (!a.ok) throw Error(a.error)
+      const r = await window.api.authorHandoff({ action: 'prepare', context, operation: edit })
+      if (!mounted.current) return
+      if (!r.ok) throw Error(r.error)
+      setRequest(r.value)
+    } catch (e) { if (mounted.current) setError((e as Error).message) }
+    finally { if (mounted.current) setBusy(false) }
+  }
+  function changeCost(affected: SafeRun[], key: string, value: string | number) {
+    setDrafts(prev => {
+      const next = { ...prev }
+      for (const r of affected) next[r.ordinal] = { ...next[r.ordinal], [key]: value }
+      return next
+    })
+  }
+  return <Modal opened onClose={close} title="Edit strategy" size="lg">
+    <Stack gap="sm">
+      <Text fw={600}>{detail.title || 'Untitled strategy'} · Revision {detail.revision}</Text>
+      {request ? <>
+        <Text size="sm">{authorCommandHelp('preview')}</Text>
+        <CopyButton value={request.request_id}>{({ copied,copy }) => <Button onClick={copy}>{copied ? 'Request copied' : 'Copy request ID'}</Button>}</CopyButton>
+      </> : mode === 'remove' ? <>
+        <Text fw={700}>Remove my strategy?</Text>
+        <Text size="sm">This removes the listing from the website and Strategy Browser and deletes its Discord card. Sharing again requires the original saved session and creates a new listing. Votes do not carry over.</Text>
+        <Group><Button variant="default" onClick={() => setMode('details')}>Cancel</Button><Button color="red" loading={busy} onClick={submit}>Confirm in Discord</Button></Group>
+      </> : <>
+        <Group>{features.details && <Button variant={mode === 'details' ? 'light' : 'subtle'} onClick={() => setMode('details')}>Strategy details</Button>}
+          {features.corrections && <Button variant={mode === 'costs' ? 'light' : 'subtle'} onClick={() => setMode('costs')}>Run costs</Button>}</Group>
+        {mode === 'details' && features.details && <>
+          <TextInput label="Title" maxLength={80} value={title} onChange={e => setTitle(e.currentTarget.value)} />
+          <MultiSelect searchable label="Tags" maxValues={24} data={[...TAG_OPTIONS.filter(t => t.value),
+            ...detail.tags.filter(tag => !TAG_OPTIONS.some(t => t.value === tag)).map(value => ({ value, label:value }))]}
+            value={tags} onChange={setTags} />
+          <Textarea label="Notes" autosize minRows={3} maxRows={10} value={notes} onChange={e => { touchedNotes.current = true; setNotes(e.currentTarget.value) }}
+            description={notes.length.toLocaleString('en-US') + ' / 4,000 characters'} />
+          <Text size="xs" c="dimmed">{notesMax === null ? 'The app and website show your full notes. Discord shows as much as fits.' : notesAllowanceText(notesMax, notes.length)}</Text>
+        </>}
+        {mode === 'costs' && features.corrections && <>
+          {!runs ? <Text size="sm">Loading run evidence…</Text> : !eligible.length && <Text size="sm">No eligible run costs were recorded.</Text>}
+          {!!runs && runs.length > 1 && <Stack gap="xs">{eligible.map(r => <Checkbox key={r.ordinal} checked={selected.includes(r.ordinal)}
+            label={'Run ' + r.ordinal + ' · ' + (r.contributed_on ?? 'Date unrecorded') + ' · ' + r.observed.map_count + ' maps'}
+            onChange={e => setSelected(e.currentTarget.checked ? [...selected,r.ordinal] : selected.filter(n => n !== r.ordinal))} />)}</Stack>}
+          {commonPrices.length > 0 && <Checkbox label="Apply the same enchant price to selected runs" checked={sharingPrices} onChange={e => setApplyAll(e.currentTarget.checked)} />}
+          {sharingPrices && commonPrices.map(f => {
+            const values = chosen.map(r => drafts[r.ordinal]?.[f.key] ?? editableCosts(r).find(field => field.key === f.key)!.amount)
+            return <NumberInput key={f.key} label={f.label.split(' · ')[0] + ' · selected runs'} suffix={f.unit} min={0}
+              placeholder="Different prices" value={values.every(v => v === values[0]) ? values[0] : ''}
+              onChange={value => changeCost(chosen, f.key, value)} />
+          })}
+          {chosen.map(r => <Stack key={r.ordinal} gap="xs"><Text fw={600}>Run {r.ordinal}</Text>{editableCosts(r).filter(f =>
+            !sharingPrices || !commonPrices.some(shared => shared.key === f.key)).map(f =>
+            <NumberInput key={f.key} label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount}
+              onChange={v => changeCost([r],f.key,v)} />)}</Stack>)}
+          {previews.filter(p => p.changed).map(p => <Text size="sm" key={p.run.ordinal}>Run {p.run.ordinal} · Investment {safeNumber(p.run.economics.total_invest_chaos,'c')} → {safeNumber(p.investment,'c')} · Net profit {safeNumber(p.run.economics.net_profit_chaos,'c')} → {safeNumber(p.net,'c')}</Text>)}
+          {chosen.length > 1 && previews.some(p => p.changed) && <Text size="sm">Strategy net profit {safeNumber(detail.economics.net_profit_chaos,'c')} → {safeNumber(detail.economics.net_profit_chaos === null ? null : detail.economics.net_profit_chaos - previews.reduce((sum,p) => sum + p.delta,0),'c')}</Text>}
+        </>}
+        {(mode === 'details' ? features.details : features.corrections) && <Button disabled={!!validation || !validStrategyEdit(edit)} loading={busy} onClick={submit}>Confirm in Discord</Button>}
+        {canName && <Button variant="default" onClick={() => { close(); onName() }}>{detail.attribution === null ? 'Name this strategy' : 'Manage attribution'}</Button>}
+        {features.removal && <Button color="red" variant="subtle" onClick={() => setMode('remove')}>Remove my strategy</Button>}
+      </>}
+      {(validation || error) && <Alert color="red">{validation || error}</Alert>}
+    </Stack>
+  </Modal>
+}

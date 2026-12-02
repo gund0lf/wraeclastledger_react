@@ -1,3 +1,4 @@
+import { readListing, type ListingStatus } from '../shared/shareListing'
 import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { readFile, open, rename, mkdir, stat, lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -28,7 +29,13 @@ interface PendingAuthorRequest {
   nameShare?: ResumableName
   creationPayloadSha256?: string
 }
+interface PublicationReader { id: string; reader: string; epoch: string }
+interface Successor extends PublicationReader { sessionIdentity: string; removalId: string; nextId: string }
+interface DeferredNotes { sessionIdentity: string; shareId: string | null; notes: string }
 interface VaultRecord {
+  readers?: PublicationReader[]
+  successors?: Successor[]
+  deferredNotes?: DeferredNotes[]
   version: 1
   installationId: string
   recoveredAt?: number
@@ -62,6 +69,21 @@ function fullRecordsFit(data: VaultRecord, progressMetadata = false): boolean {
   return (data.shares?.length ?? 0) <= 512 && Buffer.byteLength(JSON.stringify(charged)) <= fullRecordBudget
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const validIdentity = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 128
+function validReader(v: PublicationReader) {
+  return !!v && uuid.test(v.id) && uuid.test(v.epoch) && typeof v.reader === 'string' && /^[A-Za-z0-9_-]{43}$/.test(v.reader)
+}
+function validLifecycleData(data: VaultRecord): boolean {
+  const {readers = [], successors = [], deferredNotes = []} = data
+  return Array.isArray(readers) && readers.every(v => closedAuthorObject(v, ['id','reader','epoch']) && validReader(v)) &&
+    new Set(readers.map(v => v.id)).size === readers.length &&
+    Array.isArray(successors) && successors.every(v => closedAuthorObject(v, ['id','reader','epoch','nextId','removalId','sessionIdentity']) &&
+      validReader(v) && validIdentity(v.sessionIdentity) && uuid.test(v.nextId) && uuid.test(v.removalId) && v.nextId !== v.id) &&
+    new Set(successors.map(v => v.sessionIdentity)).size === successors.length &&
+    Array.isArray(deferredNotes) && deferredNotes.every(v => closedAuthorObject(v, ['sessionIdentity','shareId','notes']) &&
+      validIdentity(v.sessionIdentity) && (v.shareId === null || uuid.test(v.shareId)) && typeof v.notes === 'string' && v.notes.length <= 4000) &&
+    new Set(deferredNotes.map(v => v.sessionIdentity)).size === deferredNotes.length
+}
 function validNameShare(value: unknown): value is ResumableName {
   return closedAuthorObject(value, ['shareId', 'draftRevision', 'expiresAt']) &&
     typeof value.shareId === 'string' && uuid.test(value.shareId) &&
@@ -205,7 +227,7 @@ export class AuthorHandoffVault {
     catch { throw new ProtectedShareStorageError('damaged') }
     if (
       !data || typeof data !== 'object' || Array.isArray(data) || data.version !== 1 ||
-      !uuid.test(data.installationId) ||
+      !uuid.test(data.installationId) || !validLifecycleData(data) ||
       (data.recoveredAt !== undefined && !validRecoveryTime(data.recoveredAt)) ||
       (data.shares !== undefined && (!Array.isArray(data.shares) ||
         data.shares.some(s => !validDurableShare(s)) || new Set(data.shares.map(s => s.id)).size !== data.shares.length)) ||
@@ -344,9 +366,63 @@ export class AuthorHandoffVault {
   durableForSession(sessionIdentity: string, targetGeneration: string | null): Promise<DurableShareView | null> {
     return this.run(async () => {
       const data = await this.load()
+      const reserved = !targetGeneration && data.successors?.find(s => s.sessionIdentity === sessionIdentity)
       const s = data.shares?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === targetGeneration)
       const done = data.completed?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === targetGeneration)
+      if (reserved && (s?.id ?? done?.id) === reserved.id) return null
       return s ? shareView(s) : done ? this.completedDisplayView(done) : null
+    })
+  }
+  listing(sessionIdentity: string, generation: string | null, id: string, reserve: boolean,
+    check: (authorization: string) => Promise<unknown>, current: () => boolean): Promise<ListingStatus> {
+    return this.run(async () => {
+      const data = await this.load()
+      const s = data.shares?.find(s => s.id === id)
+      const done = data.completed?.find(s => s.id === id)
+      const view = s ? shareView(s) : done ? completedView(done) : null
+      if (!view || view.status !== 'complete' || !view.outcome || (s ?? done)?.sessionIdentity !== sessionIdentity ||
+        view.targetGeneration !== generation) return 'missing_record'
+      const proof = s ? { id, reader: s.readerSecret, epoch: s.epoch } : data.readers?.find(r => r.id === id)
+      if (!proof) return 'missing_record'
+      const raw = await check('Handoff ' + proof.reader)
+      if (!raw || typeof raw !== 'object' || !('listing' in raw)) return 'unknown'
+      const { listing, ...result } = raw
+      const receipt = parseDurableShareResult(result, id, view.draftRevision, view.operation)
+      if (!current() || receipt.epoch !== proof.epoch || receipt.state !== 'complete' ||
+        receipt.outcome?.strategy_id !== view.outcome.strategy_id || receipt.outcome.revision !== view.outcome.revision) return 'unknown'
+      const decision = readListing(listing)
+      if (!reserve || !decision.removalId) return decision.status
+      if (generation !== null || view.operation.kind !== 'publication') return 'original_session_required'
+      const previous = data.successors?.find(v => v.sessionIdentity === sessionIdentity)
+      if (previous?.id === id && previous.removalId === decision.removalId) return 'author_removed'
+      data.successors = [...data.successors?.filter(v => v.sessionIdentity !== sessionIdentity) ?? [],
+        { ...proof, sessionIdentity, removalId: decision.removalId, nextId: randomUUID() }]
+      await this.save(data)
+      return 'author_removed'
+    })
+  }
+  deferNotes(sessionIdentity: string, notes: string): Promise<void> {
+    return this.run(async () => {
+      const data = await this.load()
+      const share = data.shares?.find(s => s.sessionIdentity === sessionIdentity && !s.targetGeneration)
+      if (!notes || notes.length > 4000 || share?.result && share.result.state !== 'ready' ||
+        data.completed?.some(s => s.sessionIdentity === sessionIdentity && !s.targetGeneration))
+        throw new Error('The saved session changed. Reopen it and try again.')
+      data.deferredNotes = [...data.deferredNotes?.filter(v => v.sessionIdentity !== sessionIdentity) ?? [],
+        { sessionIdentity, shareId: share?.id ?? null, notes }]
+      await this.save(data)
+    })
+  }
+  editorNotes(strategyId: string): Promise<string | null> {
+    return this.run(async () => {
+      const data = await this.load()
+      for (const draft of data.deferredNotes ?? []) {
+        const accepted = data.completed?.find(s => s.id === draft.shareId) ??
+          data.shares?.find(s => s.id === draft.shareId && s.result?.state === 'complete')
+        if (accepted && accepted.sessionIdentity === draft.sessionIdentity && accepted.operation.kind === 'publication' &&
+          ('outcome' in accepted ? accepted.outcome : accepted.result?.outcome)?.strategy_id === strategyId) return draft.notes
+      }
+      return null
     })
   }
   /** A pre-capability local draft needs no encrypted store. Once that store
@@ -374,10 +450,17 @@ export class AuthorHandoffVault {
   }
   prepareDurable(input: { sessionIdentity: string; sessionId: string; targetGeneration: string | null;
     operation: PublicationOperation; epoch: string; core: string; metadata: AuthorSubmissionMetadata;
-    sessionCreatedAt?: number | null; recoveryConfirmed?: boolean },
+    retainReader?: boolean; sessionCreatedAt?: number | null; recoveryConfirmed?: boolean },
     exchange: (body: unknown, authorization: string) => Promise<unknown>): Promise<{ view: ActiveDurableShareView; metadata: AuthorSubmissionMetadata }> {
     return this.run(async () => {
       const data = await this.load()
+      const successor = input.operation.kind === 'publication' ? data.successors?.find(v => v.sessionIdentity === input.sessionIdentity) : undefined
+      if (successor) {
+        if (input.epoch !== successor.epoch) throw new Error('This share needs recovery review.')
+        data.completed = data.completed?.filter(v => v.id !== successor.id)
+        data.shares = data.shares?.filter(v => v.id !== successor.id)
+        data.readers = data.readers?.filter(v => v.id !== successor.id)
+      }
       if (data.completed?.some(s => s.sessionIdentity === input.sessionIdentity && s.targetGeneration === input.targetGeneration))
         throw new Error('This share is already processing or shared. Open it in the Strategy Browser and choose Continue to change it.')
       data.shares ??= []
@@ -386,23 +469,31 @@ export class AuthorHandoffVault {
         if (input.operation.kind === 'publication' && predatesRecovery(data, input.sessionCreatedAt) && input.recoveryConfirmed !== true)
           throw new ShareRecoveryConfirmationError()
         if (data.shares.length >= 512) throw new ProtectedShareStorageError('full')
-        s = { id: randomUUID(), readerSecret: randomBytes(32).toString('base64url'), sessionIdentity: input.sessionIdentity,
+        s = { id: successor?.nextId ?? randomUUID(), readerSecret: randomBytes(32).toString('base64url'), sessionIdentity: input.sessionIdentity,
           sessionId: input.sessionId, epoch: input.epoch, operation: input.operation, targetGeneration: input.targetGeneration,
           draft: null, proposed: null, result: null, noticed: false }
         data.shares.push(s)
       }
       if (s.epoch !== input.epoch || canonicalAuthorJson(s.operation) !== canonicalAuthorJson(input.operation))
         throw new Error('This share needs recovery review. Check the Strategy Browser before sharing again.')
+      if (successor && successor.nextId !== s.id) throw new Error('This share needs recovery review.')
+      if (input.retainReader && !data.readers?.some(v => v.id === s.id)) {
+        (data.readers ??= []).push({ id: s.id, reader: s.readerSecret, epoch: s.epoch })
+      }
+      const notes = data.deferredNotes?.find(v => v.sessionIdentity === input.sessionIdentity)
+      if (notes && !notes.shareId && input.operation.kind === 'publication') notes.shareId = s.id
       const commitProposal = async () => {
         const p = s.proposed!
         // Persist before the call. If its answer is lost, retry these exact bytes,
         // never mint another identity or advance the draft speculatively.
         await this.save(data)
-        const response = await exchange({ id: s.id, installation_id: data.installationId,
+        const draft = { id: s.id, installation_id: data.installationId,
           reader_secret_hash: domainHash('WL-SHARE-READER/1', Buffer.from(s.readerSecret, 'base64url')),
           epoch: s.epoch, previous_revision: s.draft?.revision ?? 0, draft_revision: p.revision,
           payload_sha256: p.payloadSha256, kind: s.operation.kind,
-          target_id: s.operation.strategy_id, target_revision: s.operation.revision }, 'Handoff ' + s.readerSecret)
+          target_id: s.operation.strategy_id, target_revision: s.operation.revision }
+        const response = await exchange(successor ? { previous_share_id: successor.id, previous_reader: successor.reader,
+          removal_id: successor.removalId, draft } : draft, 'Handoff ' + s.readerSecret)
         const result = parseDurableShareResult(response, s.id, p.revision, s.operation)
         if (result.epoch !== s.epoch || result.state === 'restore_review') throw new Error('Share preparation needs recovery review')
         s.draft = p; s.proposed = null; s.result = result

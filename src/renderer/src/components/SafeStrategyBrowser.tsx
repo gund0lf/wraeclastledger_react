@@ -72,7 +72,7 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
               invalidate(); scroll.current = viewport.current?.scrollTop ?? 0
               void requests.expand(r.id); viewport.current?.scrollTo({ top: 0 }); viewport.current?.focus()
             }} /></div></div>
-          {expanded === r.id && (detail ? <SafeStrategyDetail key={safeIdentityKey(detail)} detail={detail}
+          {expanded === r.id && (detail ? <SafeStrategyDetail key={safeIdentityKey(detail)} detail={detail} onSaved={refresh}
             onLoad={() => onLoad(detail, onError)} onContinue={() => onContinue(detail, onError)} onName={() => onName(detail)} />
             : !current?.error && <Loader m="sm" size="sm" />)}
         </div>

@@ -1,3 +1,4 @@
+import { validateHistory } from './strategyChangeHistory'
 import { getManifest } from './gameData'
 import { parseSafeCatalogue, parseSafeDetail, parseSafeEvidence, parseSafeList, sameSafeIdentity, safeIdentityKey, safeSortOrder,
   type SafeDetail, type SafeIdentity, type SafeList, type SafeRun, type SafeSnapshot } from '../../../shared/safeStrategy'
@@ -15,6 +16,14 @@ export const safeDetailPath = (i: Pick<SafeIdentity, 'scope' | 'snapshot_key' | 
 export class SafeStrategyReader {
   private evidenceCache = new Map<string, Promise<SafeRun[]>>()
   constructor(private read: SafeRead = bridge) {}
+  async changeHistory(id: string, revision: number, signal: AbortSignal, before?: number) {
+    signal.throwIfAborted()
+    const path = '/web/v2/strategies/' + id + '/evidence?format=change-history-v1'
+    const page = await this.read(path + (before === undefined ? '' : '&before=' + before))
+    signal.throwIfAborted()
+    validateHistory(page, revision, before)
+    return page
+  }
   async list(path: string): Promise<SafeList> {
     const page = parseSafeList(await this.read(path))
     const url = new URL(path, 'http://127.0.0.1'), snapshot = url.pathname.match(/retrospectives\/([^/]+)\//)?.[1] ?? null
