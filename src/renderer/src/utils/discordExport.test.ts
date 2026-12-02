@@ -83,11 +83,9 @@ it.each([[1839, 'channel'], [2000, 'channel'], [2001, 'command'], [6000, 'comman
     expect(discordPasteTarget('a'.repeat(Number(length)))).toBe(expected);
     const token = 'a'.repeat(Number(length));
     if (expected === 'too-long') {
-      expect(() => discordClipboardText(token, true)).toThrow('too long');
-      expect(() => discordClipboardText(token, false)).toThrow('too long');
+      expect(() => discordClipboardText(token)).toThrow('6,000-character command limit');
     } else {
-      expect(discordClipboardText(token, true)).toBe(expected === 'command' ? '/wledger-share payload:' + token : token);
-      expect(discordClipboardText(token, false)).toBe(token);
+      expect(discordClipboardText(token)).toBe(expected === 'command' ? '/wledger-share payload:' + token : token);
     }
   });
 it('previews the observed distribution and omits Atlas choices and unobserved Thread drops on a Covens card', () => {

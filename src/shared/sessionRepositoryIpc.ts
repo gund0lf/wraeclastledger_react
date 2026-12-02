@@ -114,6 +114,7 @@ export type SessionRepositoryRequest =
       checkpointReason?: 'destructive';
       freshEmptyWorking?: true;
       inheritShareIntentFrom?: SessionTarget;
+      duplicateFrom?: { sessionId: string; generation: number };
     }
   | { operation: 'rename'; sessionId: string; name: string; expectedGeneration: number }
   | { operation: 'delete'; sessionId: string; expectedGeneration: number }
@@ -581,6 +582,7 @@ export function parseSessionRepositoryRequest(value: unknown): SessionRepository
     if (value.checkpointReason !== undefined) keys.push('checkpointReason');
     if (value.freshEmptyWorking !== undefined) keys.push('freshEmptyWorking');
     if (value.inheritShareIntentFrom !== undefined) keys.push('inheritShareIntentFrom');
+    if (value.duplicateFrom !== undefined) keys.push('duplicateFrom');
     assertExactKeys(value, keys, 'save request');
     assertSaveTarget(value.target);
     assertGeneration(value.expectedGeneration, true);
@@ -606,6 +608,14 @@ export function parseSessionRepositoryRequest(value: unknown): SessionRepository
     if (value.inheritShareIntentFrom !== undefined) {
       if (value.target.kind !== 'new') throw new SessionRepositoryRequestError('share intent inheritance is valid only for a named copy');
       assertTarget(value.inheritShareIntentFrom);
+    }
+    if (value.duplicateFrom !== undefined) {
+      if (value.target.kind !== 'new' || value.inheritShareIntentFrom || !isPlainObject(value.duplicateFrom)) {
+        throw new SessionRepositoryRequestError('duplicateFrom requires a new independent named session');
+      }
+      assertExactKeys(value.duplicateFrom, ['sessionId', 'generation'], 'duplicate source');
+      assertTarget({ kind: 'session', sessionId: value.duplicateFrom.sessionId });
+      assertGeneration(value.duplicateFrom.generation, false);
     }
   } else if (operation === 'rename') {
     assertExactKeys(value, ['operation', 'sessionId', 'name', 'expectedGeneration'], 'rename request');

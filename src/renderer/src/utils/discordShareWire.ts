@@ -30,10 +30,11 @@ export function discordPasteTarget(token: string): 'channel' | 'command' | 'too-
   if (token.length > DISCORD_SHARE_COMMAND_MAX) return 'too-long';
   return token.length > DISCORD_SHARE_WIRE_MAX ? 'command' : 'channel';
 }
-export function discordClipboardText(token: string, includeCommand: boolean): string {
+export const DISCORD_CODE_TOO_LONG = 'This share code exceeds Discord’s 6,000-character command limit. Shorten the title or notes, or remove tags, then copy again.';
+export function discordClipboardText(token: string): string {
   const target = discordPasteTarget(token);
-  if (target === 'too-long') throw new Error('The share is too long for Discord. Shorten the notes.');
-  return includeCommand && target === 'command' ? `/wledger-share payload:${token}` : token;
+  if (target === 'too-long') throw new Error(DISCORD_CODE_TOO_LONG);
+  return target === 'command' ? `/wledger-share payload:${token}` : token;
 }
 const LEGACY_DISCORD_SHARE_WIRE_VERSION = 2 as const;
 export const DISCORD_SHARE_WIRE_MAX = 2000;

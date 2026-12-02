@@ -20,7 +20,7 @@ export type AuthorManagement =
 export type AuthorRequest =
   | { action: 'available' }
   | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' }
-  | { action: 'read'; path: string }
+  | { action: 'read' | 'read-duplicate-description'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
   | { action: 'share-refresh'; shareId?: string }
@@ -30,6 +30,7 @@ export type AuthorRequest =
   | { action: 'resume-name'; context: AuthorContext; sessionIdentity: string }
   | { action: 'name-saved'; context: AuthorContext; requestId: string }
   | { action: 'share-draft'; sessionId: string; sessionIdentity: string }
+  | { action: 'duplicate-share-source'; sessionId: string; sessionIdentity: string; targetGeneration: string | null }
   | { action: 'activate'; context: AuthorContext | null }
   | { action: 'storage-recovery-preview'; context: AuthorContext }
   | { action: 'storage-recovery-confirm'; context: AuthorContext; recoveryId: string; confirmed: true }
@@ -57,6 +58,7 @@ export interface AuthorResults {
   available: boolean
   'share-formats': boolean
   read: unknown
+  'read-duplicate-description': unknown
   state: AuthorServiceState
   'share-results': DurableShareView[]
   'share-refresh': null
@@ -66,6 +68,7 @@ export interface AuthorResults {
   'resume-name': PreparedAuthorRequest | null
   'name-saved': null
   'share-draft': { core: string; author?: AuthorSubmissionMetadata['author'] } | null
+  'duplicate-share-source': { core: string } | { strategyId: string } | null
   activate: null
   'storage-recovery-preview': { recoveryId: string }
   'storage-recovery-confirm': { recoveredAt: number }

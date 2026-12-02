@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Badge, Box, Button, Checkbox, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Box, Button, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconCopy, IconSettings } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { needsEnchantV2, compatibleShareCore } from '../../../shared/covensShareCosts'
@@ -9,7 +9,7 @@ import { shareCopyPresentation, shareStatusText, type DurableShareView } from '.
 import { invalidateAuthorEpoch } from '../../../shared/authorRecognition'
 import { normalizePublicAuthorName, PUBLIC_NAME_RETENTION_NOTICE, SHARE_STATUS_RETENTION_NOTICE } from '../../../shared/authorNames'
 import { DISCORD_MSG_LIMIT } from '../utils/exportBudget'
-import { discordClipboardText, discordPasteTarget, DISCORD_SHARE_COMMAND_MAX } from '../utils/discordShareWire'
+import { discordClipboardText, discordPasteTarget, DISCORD_CODE_TOO_LONG, DISCORD_SHARE_COMMAND_MAX } from '../utils/discordShareWire'
 import { COLOR, FONT } from '../utils/uiTokens'
 import { useSessionStore } from '../store/useSessionStore'
 import { AuthorConfirmationPanel } from './AuthorConfirmationPanel'
@@ -20,6 +20,7 @@ import { defaultShareConfirmation } from '../../../shared/shareIntent'
 import { AuthorOperationPanel } from './AuthorOperationPanel'
 import { observeShareWindowPresentation, type ShareWindowPresentation } from '../utils/shareWindowPresentation'
 import { ShareStorageRecovery } from './ShareStorageRecovery'
+import { useUIStore } from '../store/useUIStore'
 
 function ShareStatusHeading({ children, icon, color }: { children: ReactNode; icon: ReactNode; color?: string }) {
   return <Box style={{ position: 'relative', maxWidth: '100%' }}>
@@ -28,11 +29,11 @@ function ShareStatusHeading({ children, icon, color }: { children: ReactNode; ic
   </Box>
 }
 
-export function AuthorShareControls({ core, raw, blocked, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
+export function AuthorShareControls({ core, raw, blockReason, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
   legacyCostFormat: boolean
   onCapabilityIssue: (message: string) => boolean
   onCostSupport: (supported: boolean) => void
-  core: string; raw: string; blocked: boolean; onManage: (initialAction?: 'recover') => void; fieldContainer: HTMLElement | null; enabled: boolean
+  core: string; raw: string; blockReason: string | null; onManage: (initialAction?: 'recover') => void; fieldContainer: HTMLElement | null; enabled: boolean
   restorationError?: string | null
   onTrackingChange: (pending: boolean) => void; onClose: () => void
   onPostedChange: (posted: boolean) => void
@@ -54,8 +55,6 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
   const names = useCombobox({ onDropdownClose: () => names.resetSelectedOption() })
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [includeCommand, setIncludeCommand] = useState(false)
-  const [copiedCommand, setCopiedCommand] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [storageRecovery, setStorageRecovery] = useState(false)
   const [recoveryWarning, setRecoveryWarning] = useState<AuthorContext | null>(null)
@@ -221,7 +220,8 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         if (value.share) setShare(value.share)
       }
       if (value.share?.accepted) return
-      const clipboardText = discordClipboardText(value.token, includeCommand)
+      if (discordPasteTarget(value.token) === 'too-long') return
+      const clipboardText = discordClipboardText(value.token)
       // Clipboard writes happen only for this deliberate Copy action.
       try {
         await navigator.clipboard.writeText(clipboardText)
@@ -231,7 +231,6 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         return
       }
       if (active.current !== context) return
-      setCopiedCommand(clipboardText !== value.token)
       if (value.share) {
         const marked = await window.api.authorHandoff({ action: 'share-copied', context, sessionIdentity,
           shareId: value.share.id, draftRevision: value.share.draftRevision })
@@ -262,7 +261,15 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
   const verifyName = complete && !!nameRequest && !selected?.confirmed && !storageRecovery
   const needsRecoveryConfirmation = recoveryWarning === context
   const showCopy = !accepted && !checking && !needsReview && !observationError && !storageRecovery && !needsRecoveryConfirmation
-  const copyBlocked = !ready || blocked || !canChoose || !core || (selected != null && !selected.confirmed) || (!target && !selected && !newName)
+  const copyBlockReason = !canChoose ? (target?.state === 'acknowledged'
+    ? 'This update was already submitted. Open the strategy and choose Continue strategy to prepare another share.'
+    : 'Open the strategy and choose Continue strategy to confirm the saved target.')
+    : blockReason ?? (pasteTarget === 'too-long' ? DISCORD_CODE_TOO_LONG
+      : !ready ? 'Preparing sharing…' : !sessionIdentity ? 'Loading the saved session…'
+      : !core ? 'The share code could not be generated. Review the bot card preview.'
+      : selected && !selected.confirmed ? 'Verify your public name before copying.'
+      : !target && !selected && !newName ? 'Choose a public name before copying.' : null)
+  const copyBlocked = copyBlockReason !== null
   const resultDescription = share?.operation.kind === 'evidence' ? 'Your run is on the strategy’s Discord card.'
     : share?.operation.kind === 'replace' ? 'Your strategy and its Discord card are updated.' : 'Your card is in Discord.'
   const fields = <Stack gap={6}>
@@ -360,17 +367,17 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         <Text size="xs" c="dimmed" maw={300}>Copy and post this version.<br />Already posted the old one? Use Continue to change it.</Text>
       </Stack> : copy.pasteHint && !error ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.bgHover, borderRadius: 6, textAlign: 'center' }}>
         <ShareStatusHeading icon={<IconCopy size={19} />}>Copied</ShareStatusHeading>
-        <Text size="sm" maw={360}>{currentWire ? pasteTarget === 'command' ? copiedCommand
+        <Text size="sm" maw={360}>{currentWire ? pasteTarget === 'command'
           ? 'Paste in the sharing channel. When Discord shows /wledger-share with its payload filled in, press Enter.'
-          : 'Select /wledger-share in the sharing channel, paste into the payload field and press Enter.'
           : 'Paste in the sharing channel and press Enter.' : 'Copy again to check where to paste this share.'}</Text>
       </Stack> : null}
-    {showCopy && (!currentWire || pasteTarget === 'command') && <Checkbox
-      label="Include /wledger-share when copying a long code"
-      description="Discord requires this command for codes over 2,000 characters."
-      checked={includeCommand} disabled={busy} onChange={event => setIncludeCommand(event.currentTarget.checked)} />}
-    {showCopy && currentWire && <Text size="xs" c="dimmed" ta="center">
-      Code to paste · {currentWire.token.length}/{pasteTarget === 'channel' ? DISCORD_MSG_LIMIT : DISCORD_SHARE_COMMAND_MAX} characters · {pasteTarget === 'too-long' ? 'Shorten your notes to share.' :
+    {showCopy && copyBlockReason && !visibleError && <Text size="sm" ta="center" role="status">{copyBlockReason}</Text>}
+    {showCopy && !canChoose && <Button size="xs" variant="light" onClick={() => {
+      onClose()
+      useUIStore.getState().requestPanel('strategy-browser')
+    }}>Open Strategy Browser</Button>}
+    {showCopy && currentWire && pasteTarget !== 'too-long' && <Text size="xs" c="dimmed" ta="center">
+      Code to paste · {currentWire.token.length}/{pasteTarget === 'channel' ? DISCORD_MSG_LIMIT : DISCORD_SHARE_COMMAND_MAX} characters · {
         pasteTarget === 'command' ? 'Use /wledger-share.' : 'Fits in the sharing channel.'}
     </Text>}
     {showCopy && <Button size="sm" variant={changed ? 'filled' : copy.pasteHint ? 'default' : 'filled'}
@@ -378,7 +385,7 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
       leftSection={copy.pasteHint ? undefined : <IconCopy size={17} />}
       disabled={copyBlocked || pasteTarget === 'too-long'}
       loading={busy} onClick={() => void prepareAndCopy()}>
-      {pasteTarget === 'too-long' ? 'Shorten notes to copy' : error && currentWire ? 'Copy again' : copy.label === 'Copy to Discord' && legacyCostFormat ? 'Copy' : copy.label === 'Copy to Discord' && currentWire && pasteTarget === 'command' ? 'Copy for /wledger-share' : copy.label}
+      {error && currentWire ? 'Copy again' : copy.label === 'Copy to Discord' && legacyCostFormat ? 'Copy' : copy.label === 'Copy to Discord' && currentWire && pasteTarget === 'command' ? 'Copy for /wledger-share' : copy.label}
     </Button>}
     {verifyName && nameRequest &&
       <AuthorConfirmationPanel key={nameRequest.request_id} context={context} firstNameVerification

@@ -137,7 +137,12 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
         await applySetup(fresh.reusable_setup.value, action, fresh.league ?? undefined)
         action.assertCurrent()
       }
-      useSessionStore.getState().updateSetting('strategyTarget', target)
+      const session = useSessionStore.getState()
+      const prior = session.settings.strategyTarget
+      if (session.settings.shareDescription && (operation === 'evidence' || !prior || prior.state === 'legacy_review' || prior.id !== fresh.id)) {
+        session.updateSetting('shareDescription', { title: fresh.title ?? '', notes: fresh.notes ?? '', tags: [...fresh.tags] })
+      }
+      session.updateSetting('strategyTarget', target)
       if (!freshSession) onShare()
     }).catch(onError), freshSession, action.current)
   }

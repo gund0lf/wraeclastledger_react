@@ -27,6 +27,7 @@ import { sanitizeBrickInclusionEntries } from '../../../shared/brickMods';
 import { normalizeLootCurrencyMode } from '../utils/currencyDisplay';
 import { isAutomaticSessionMutation } from '../utils/sessionMutationOrigin';
 import { flushSessionInputDrafts } from '../utils/sessionInputDrafts';
+import { duplicateStrategySettings } from '../utils/duplicateStrategy';
 import {
   DEFAULT_SETTINGS,
   configureSessionRepositoryActions,
@@ -607,12 +608,21 @@ export async function nameCurrent(name: string): Promise<void> {
   await flushRepositoryNow();
   const previousWorkflow = repositoryWorkflow;
   if (!previousWorkflow) throw new Error('Repository workflow is not hydrated');
+  const source = useSessionStore.getState();
+  const duplicate = previousWorkflow.viewedTarget.kind === 'session';
+  if (duplicate && (!source.currentSessionIdentity || source.currentGeneration === null)) throw new Error('The session is still loading.');
+  const settings = duplicate ? await duplicateStrategySettings(source.settings,
+    `${source.activeSessionId}:${source.sessionNonce}`, source.currentSessionIdentity!, window.api.authorHandoff) : source.settings;
+  if (repositoryWorkflow !== previousWorkflow || useSessionStore.getState().currentSessionIdentity !== source.currentSessionIdentity ||
+      useSessionStore.getState().settings !== source.settings) throw new Error('The session changed. Try again.');
   const data = await repositoryClient().request({
     operation: 'save',
     target: { kind: 'new', name },
     expectedGeneration: null,
-    payload: sessionPayload(),
-    inheritShareIntentFrom: previousWorkflow.viewedTarget,
+    payload: sessionPayload({ ...useSessionStore.getState(), settings }),
+    ...(previousWorkflow.viewedTarget.kind === 'session'
+      ? { duplicateFrom: { sessionId: previousWorkflow.viewedTarget.sessionId, generation: source.currentGeneration! } }
+      : { inheritShareIntentFrom: previousWorkflow.viewedTarget }),
   });
   if (data.target.kind !== 'session' || !data.summary) throw new Error('Naming the session returned an invalid target');
   const duplicateTarget: SessionTarget = { kind: 'session', sessionId: data.target.sessionId };
@@ -622,6 +632,7 @@ export async function nameCurrent(name: string): Promise<void> {
   useSessionStore.setState((state) => ({
     activeSessionId: data.target.kind === 'session' ? data.target.sessionId : state.activeSessionId,
     activeSessionName: name,
+    settings,
     currentGeneration: data.generation,
     currentSessionIdentity: data.sessionIdentity ?? null,
     repositorySessions: [...state.repositorySessions.filter(({ id }) => id !== data.summary!.id), data.summary!],

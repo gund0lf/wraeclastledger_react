@@ -7,6 +7,7 @@ import {
   DISCORD_MSG_LIMIT,
   STRAT_NAME_MAX,
   compactPostedCardPreview,
+  cardOverflowMessage,
   computeCompactShareBudget,
   computeShareBudget,
   presentAuthoredTotals,
@@ -14,6 +15,11 @@ import {
 } from './exportBudget';
 
 describe('exportBudget', () => {
+  it('explains the exact overflow only when a card exceeds the limit', () => {
+    expect(cardOverflowMessage(2000)).toBeNull();
+    expect(cardOverflowMessage(2001)).toContain('1 character over');
+    expect(cardOverflowMessage(2020)).toContain('20 characters over');
+  });
   it('drops the hourly rate only when the rated card would exceed 2,000 characters', () => {
     const raw = '**Net Profit:** +100c\n**Session Time:** 60 min\n**Div / Map:** 1d | **Divine Price:** 100c';
     const rated = presentAuthoredTotals(raw);

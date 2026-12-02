@@ -19,7 +19,7 @@ const id = (v: unknown): v is string => typeof v === 'string' && AUTHOR_UUID.tes
 
 export class AuthorExchangeError extends Error {
   constructor(message: string, readonly terminal = false, readonly status?: number, readonly code?: string,
-    readonly retryAfterSeconds?: number) { super(message) }
+    readonly retryAfterSeconds?: number, readonly missingPublicStrategy = false) { super(message) }
 }
 const messages: Record<string, string> = {
   share_already_accepted: 'This share is already being processed or shared. Check its result in the Strategy Browser, then use Replace to change it.',
@@ -69,7 +69,9 @@ function exchangeError(status: number, parsed?: unknown, retryAfter?: string | n
     : code && Object.hasOwn(messages, code) ? messages[code]
     : status === 503 ? messages.author_service_unavailable
     : 'The author request could not be completed. Check its status or retry later.',
-  code === 'handoff_expired' || code === 'handoff_unavailable', status, code, seconds)
+  code === 'handoff_expired' || code === 'handoff_unavailable', status, code, seconds,
+  status === 404 && code === 'not_found' && exact(parsed, ['error', 'field', 'reason']) &&
+    parsed.field === 'strategy_id' && parsed.reason === 'unavailable')
 }
 /** Bounded streaming reader: an untrusted error body is never relayed or logged. */
 export async function authorJsonFetch(url: string, init: RequestInit, fetcher = fetch, maxBytes = 16384): Promise<unknown> {
@@ -214,7 +216,7 @@ export class AuthorHandoffService {
     try { return { ok: true, value: await this.dispatch(input) } }
     catch (e) { return { ok: false, error: e instanceof AuthorExchangeError || e instanceof ShareIntentError || e instanceof ProtectedShareStorageError || e instanceof ShareRecoveryConfirmationError || e instanceof PendingNameRequestError ? e.message :
       'Author confirmation could not be completed. Check the selected operation and try again.',
-      ...(exact(input, ['action','path']) && input.action === 'read' && e instanceof AuthorExchangeError && e.status === 400 ? { status: 400 } : {}),
+      ...(exact(input, ['action','path']) && (input.action === 'read' || input.action === 'read-duplicate-description') && e instanceof AuthorExchangeError && e.status !== undefined ? { status: e.status } : {}),
       ...(e instanceof ProtectedShareStorageError ? { storageCode: e.code } : {}),
       ...(e instanceof ShareRecoveryConfirmationError ? { recoveryConfirmationRequired: true as const } : {}),
       ...(e instanceof AuthorExchangeError && e.terminal ? { terminal: true } : {}) } }
@@ -353,32 +355,45 @@ export class AuthorHandoffService {
       if (request) this.pending.set(request.request_id, { context: c, clientId: request.client_request_id, nameShare: binding })
       return request
     }
-    if (exact(input, ['action', 'sessionId', 'sessionIdentity']) && input.action === 'share-draft') {
+    if ((exact(input, ['action', 'sessionId', 'sessionIdentity']) && input.action === 'share-draft') ||
+      (exact(input, ['action', 'sessionId', 'sessionIdentity', 'targetGeneration']) && input.action === 'duplicate-share-source')) {
       if (typeof input.sessionId !== 'string' || !input.sessionId || input.sessionId.length > 128 ||
         typeof input.sessionIdentity !== 'string' || !input.sessionIdentity || input.sessionIdentity.length > 128)
         throw new ShareIntentError('The selected session changed. Close and reopen Share.')
       if (!this.options.readShareCore) throw new ShareIntentError('Saved sharing details are unavailable. Close and reopen Share to retry.')
       // Local read only: no provider request, clipboard, capability or intent rotation.
       const previous = await this.options.readShareCore(input.sessionId, input.sessionIdentity)
-      const durable = await this.options.vault.readableDurableDraft(input.sessionIdentity)
+      const generation = input.action === 'duplicate-share-source' ? input.targetGeneration : null
+      if (generation !== null && !id(generation)) throw new Error('Invalid target generation')
+      const durable = await this.options.vault.readableDurableDraft(input.sessionIdentity, generation)
       // Repository selection can change while the protected store is being read,
       // before the renderer has sent its next activation.
       await this.options.readShareCore(input.sessionId, input.sessionIdentity)
+      if (input.action === 'duplicate-share-source') {
+        const core = durable?.archived ? durable.displaySnapshot?.core : durable?.core
+        if (core) return { core }
+        if (durable?.archived) return { strategyId: durable.outcome.strategy_id }
+        return generation === null && previous ? { core: previous.core } : null
+      }
       return durable && !durable.archived ? { core: durable.core, author: durable.author } : previous
     }
-    if (exact(input, ['action', 'path']) && input.action === 'read') {
+    if (exact(input, ['action', 'path']) && (input.action === 'read' || input.action === 'read-duplicate-description')) {
       if (typeof input.path !== 'string' || input.path.length > 4096 || /[\\#\r\n]/.test(input.path)) throw new Error('Invalid public read')
       const url = new URL(input.path, this.options.origin)
       const uuidPart = '[0-9a-f-]{36}'
       if (url.origin !== this.options.origin || !new RegExp(`^/web/v2/(?:strategies(?:/${uuidPart}(?:/evidence)?)?|retrospectives(?:/${uuidPart}/strategies(?:/${uuidPart}(?:/evidence)?)?)?)$`).test(url.pathname))
         throw new Error('Invalid public read')
+      const duplicate = input.action === 'read-duplicate-description'
+      if (duplicate && (!new RegExp(`^/web/v2/strategies/${uuidPart}$`).test(url.pathname) || url.search)) throw new Error('Invalid public read')
       try { return await (this.options.exchange ?? ((u, init) => authorJsonFetch(u, init, fetch, 2 * 1024 * 1024)))(url.href, { method: 'GET' }) }
       catch (error) {
+        const missing = duplicate && error instanceof AuthorExchangeError && error.missingPublicStrategy
+        const offline = duplicate && (error instanceof TypeError || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)))
         throw new AuthorExchangeError(error instanceof AuthorExchangeError && error.status !== undefined
           ? error.status === 429 ? rateLimitMessage(error.retryAfterSeconds, 'strategy')
             : publicReadMessages[error.status] ?? 'Could not load the public strategy data. Refresh and retry.'
           : 'Could not reach online strategies. Retry later. Local tracking and saved sessions are still available.', false,
-          error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
+          missing ? 404 : offline ? 0 : error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
       }
     }
     if (exact(input, ['action']) && input.action === 'state') {

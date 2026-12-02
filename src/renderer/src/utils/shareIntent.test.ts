@@ -115,6 +115,9 @@ it('share-draft IPC is a closed, identity-bound local read without activating on
   expect(await service.handle(request)).toEqual({ ok: true, value: null })
   await f.repository.prepareShareIntent(f.context.sessionId, core, metadata, false, f.sessionIdentity)
   expect(await service.handle(request)).toEqual({ ok: true, value: { core, author: metadata.author } })
+  const duplicateRequest = { ...request, action: 'duplicate-share-source', targetGeneration: null }
+  expect(await service.handle(duplicateRequest)).toEqual({ ok: true, value: { core } })
+  expect((await service.handle({ ...duplicateRequest, sessionIdentity: 'old-view' })).ok).toBe(false)
   for (const bad of [{ ...request, extra: true }, { ...request, sessionIdentity: '' },
     { ...request, sessionId: 'x'.repeat(129) }, { ...request, sessionIdentity: 'old-view' }])
     expect((await service.handle(bad)).ok).toBe(false)
@@ -273,7 +276,7 @@ it('an uncertain durable preparation keeps its persisted identity for a retry th
   expect(proposals[1]).toEqual(proposals[0])
 })
 
-it('keeps the same publication when an unnamed session is named or a saved session is duplicated', async () => {
+it('preserves the original publication when naming a run and starts an independent share when duplicating it', async () => {
   const f = await setup()
   const working = { kind: 'working' } as const
   await f.repository.save({ operation: 'save', target: working, expectedGeneration: null, payload: { maps: [] } })
@@ -287,10 +290,14 @@ it('keeps the same publication when an unnamed session is named or a saved sessi
   const second = await f.repository.prepareShareIntent(named.target.sessionId + ':2', core, metadata, false)
   expect(second.intentId).toBe(first.intentId)
   const duplicate = await f.repository.save({ operation: 'save', target: { kind: 'new', name: 'Synthetic duplicate' },
-    expectedGeneration: null, payload: loaded.payload, inheritShareIntentFrom: named.target })
+    expectedGeneration: null, payload: loaded.payload, duplicateFrom: { sessionId: named.target.sessionId, generation: named.generation } })
   if (duplicate.target.kind !== 'session') throw Error('Expected duplicate session')
   const third = await f.repository.prepareShareIntent(duplicate.target.sessionId + ':3', core, metadata, false)
-  expect(third.intentId).toBe(first.intentId)
+  expect(third.intentId).not.toBe(first.intentId)
+  expect(duplicate.summary!.createdAt).toBe(named.summary!.createdAt)
+  await expect(f.repository.save({ operation: 'save', target: { kind: 'new', name: 'Stale' },
+    expectedGeneration: null, payload: loaded.payload, duplicateFrom: { sessionId: named.target.sessionId, generation: named.generation + 1 } }))
+    .rejects.toThrow('source session changed')
   const portable = (await f.repository.exportDocument({ operation: 'export', sessionIds: [duplicate.target.sessionId] })).document
   expect(portable).not.toContain(first.intentId)
   expect(portable).not.toContain('share_intent_id')

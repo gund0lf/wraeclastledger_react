@@ -351,7 +351,7 @@ export class AuthorHandoffVault {
   }
   /** A pre-capability local draft needs no encrypted store. Once that store
    * exists, failure to open it must never masquerade as an absent draft. */
-  readableDurableDraft(sessionIdentity: string): Promise<DurableShareView | null> {
+  readableDurableDraft(sessionIdentity: string, targetGeneration: string | null = null): Promise<DurableShareView | null> {
     return this.run(async () => {
       try { await stat(join(this.directory, 'author-handoffs.enc')) }
       catch (error) {
@@ -363,8 +363,8 @@ export class AuthorHandoffVault {
       }
       try {
         const data = await this.load()
-        const s = data.shares?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === null)
-        const done = data.completed?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === null)
+        const s = data.shares?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === targetGeneration)
+        const done = data.completed?.find(s => s.sessionIdentity === sessionIdentity && s.targetGeneration === targetGeneration)
         return s ? shareView(s) : done ? this.completedDisplayView(done) : null
       } catch (error) {
         if (error instanceof ProtectedShareStorageError) throw error

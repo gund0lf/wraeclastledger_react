@@ -10,6 +10,8 @@ import { postedCardExport, buildDiscordExport, hasShareDivinePrice } from '../ut
 import { LEGACY_DELIRIUM_ORB_LIMIT } from '../../../shared/deliriumOrbs';
 import {
   buildDiscordSharePayload,
+  discordClipboardText,
+  DISCORD_CODE_TOO_LONG,
   DISCORD_SHARE_COMMAND_MAX,
 } from '../utils/discordShareWire';
 import { parseTimeInput } from '../utils/sessionTime';
@@ -37,6 +39,7 @@ import {
 } from '../utils/evidencePreflight';
 import './ShareModal.css';
 import { AuthorShareControls } from './AuthorShareControls';
+import { cardOverflowMessage } from '../utils/exportBudget';
 import { ManagePublicNames } from './ManagePublicNames';
 import { migrateStrategyTarget } from '../../../shared/strategyTarget';
 import { postedSharePresentation } from '../utils/postedSharePresentation';
@@ -238,6 +241,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const [shareTags,  setShareTags]  = useState<string[]>(initialTags);
   const [stratName,  setStratName]  = useState('');
   const [stratNotes, setStratNotes] = useState('');
+  const editDescription = (patch: Partial<NonNullable<typeof settings.shareDescription>>) => {
+    const description = { title: stratName, notes: stratNotes, tags: shareTags, ...patch };
+    setStratName(description.title); setStratNotes(description.notes); setShareTags(description.tags);
+    updateSetting('shareDescription', description);
+  };
   const [shareTracking, setShareTracking] = useState(false);
   const [sharePosted, setSharePosted] = useState(false);
   const [shareArchived, setShareArchived] = useState(false);
@@ -284,8 +292,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     }
     void restoreShareDraft(window.api.authorHandoff, draftSessionId, currentSessionIdentity, isCurrent).then((draft) => {
       if (!isCurrent() || draft === undefined) return;
-      setStratName(draft?.title ?? ''); setStratNotes(draft?.notes ?? '');
-      setShareTags(draft?.tags ?? initialTags);
+      const description = useSessionStore.getState().settings.shareDescription ?? draft;
+      setStratName(description?.title ?? ''); setStratNotes(description?.notes ?? '');
+      setShareTags(description?.tags ?? initialTags);
       setIsGroupPlay(draft?.group ?? settings.strategySourceParty?.group ?? false);
       setGroupSize(draft?.groupSize ?? settings.strategySourceParty?.size ?? 2);
       const estimate = computeTimeEstimate(maps);
@@ -353,7 +362,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
 
   // Re-sync tags when the modal is opened with new initial tags
   // (parent calls onOpen which triggers a new initialTags value)
-  useEffect(() => { setShareTags(initialTags); }, [initialTags]);
+  useEffect(() => { setShareTags(useSessionStore.getState().settings.shareDescription?.tags ?? initialTags); }, [initialTags]);
 
   // Prefill the session-time input from the Tier-1 local estimate (WP9):
   // computeTimeEstimate's activeMs already excludes break-like gaps, so the
@@ -362,18 +371,22 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   useEffect(() => {
     if (!opened) return;
     const est = computeTimeEstimate(maps);
+    const description = settings.shareDescription;
+    if (description) {
+      setStratName(description.title); setStratNotes(description.notes); setShareTags(description.tags);
+    }
     if (settings.strategySourceParty?.group !== null && settings.strategySourceParty?.group !== undefined) {
       setIsGroupPlay(settings.strategySourceParty.group);
       setGroupSize(settings.strategySourceParty.size ?? 2);
     }
     const savedTarget = settings.strategyTarget;
-    if (savedTarget && savedTarget.state !== 'legacy_review' && stratName.trim() === '') setStratName(savedTarget.title);
+    if (!description && savedTarget && savedTarget.state !== 'legacy_review' && stratName.trim() === '') setStratName(savedTarget.title);
     setTimeText(est ? String(Math.round(est.activeMs / 60_000)) : '');
     // Update run: prefill the strategy name from the target so an untouched
     // field can't blank the published name (the update replaces display
     // columns from THIS export). User edits still win — a rename via update
     // is legitimate (names are labels, not identity).
-    if (updateTargetId && updateTargetName && stratName.trim() === '') {
+    if (!description && updateTargetId && updateTargetName && stratName.trim() === '') {
       setStratName(updateTargetName);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately only on open
@@ -628,6 +641,8 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     || shareIncomplete
     || costsIncomplete;
   const unsupportedSavedTarget = authorReview === false && settings.strategyTarget != null && settings.strategyTarget.state !== 'legacy_review';
+  const cardOverflow = cardOverflowMessage(budget.pooledPlainCardLength);
+  const previewBlockReason = tagIssue ?? (previewWithheld ? 'Review the sharing requirements above the bot card preview.' : cardOverflow);
   const copyDisabled = authorReview !== false || unsupportedSavedTarget || previewWithheld || discordWireResult.pending
     || !discordWire || discordWire.length > DISCORD_SHARE_COMMAND_MAX || !budget.fitsPlain;
 
@@ -668,13 +683,14 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     ? currentShareTarget.operation : null;
   const targetTitle = currentShareTarget && currentShareTarget.state !== 'legacy_review'
     ? currentShareTarget.title || 'your strategy' : 'your strategy';
-  const intentTitle = targetOperation === 'evidence' ? (shareCompleted ? 'Run added' : 'Add a run')
-    : targetOperation === 'replace' ? (shareCompleted ? 'Runs replaced' : 'Replace runs')
+  const completedTarget = shareCompleted || currentShareTarget?.state === 'acknowledged';
+  const intentTitle = targetOperation === 'evidence' ? (completedTarget ? 'Run added' : 'Add a run')
+    : targetOperation === 'replace' ? (completedTarget ? 'Runs replaced' : 'Replace runs')
     : shareCompleted ? 'Strategy shared' : 'New strategy';
   const intentDescription = targetOperation === 'evidence'
-    ? `${shareCompleted ? 'Added to' : 'Adds this session to'} ${targetTitle}`
+    ? `${completedTarget ? 'Added to' : 'Adds this session to'} ${targetTitle}`
     : targetOperation === 'replace'
-      ? `${shareCompleted ? 'Replaced the runs of' : 'Replaces the runs of'} ${targetTitle}. Votes are kept.`
+      ? `${completedTarget ? 'Replaced the runs of' : 'Replaces the runs of'} ${targetTitle}. Votes are kept.`
       : shareCompleted ? 'Your strategy and its Discord card are published' : 'Creates a strategy and its Discord card';
   const IntentIcon = targetOperation === 'replace' ? IconRefresh : targetOperation === 'evidence' ? IconPlaylistAdd : IconPlus;
   const contentSizedDialog = manageNames || shareArchived || missingPostedDetails;
@@ -917,24 +933,24 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         <TextInput size="xs" label={<>Title <Text span inherit c={COLOR.textDim}>optional</Text></>}
           placeholder={sharePosted ? undefined : 'e.g. Shrine strat with Memory Tears'}
           maxLength={STRAT_NAME_MAX}
-          disabled={evidenceTargetId !== null || shareTracking || sharePosted}
-          value={postedDetails?.title ?? stratName} onChange={(e) => setStratName(e.currentTarget.value)} />
-        <ShareTagsField value={postedDetails?.tags ?? shareTags} onChange={setShareTags} choices={tagChoices}
+          disabled={evidenceTargetId !== null || shareTracking || sharePosted || draftLoading}
+          value={postedDetails?.title ?? stratName} onChange={(e) => editDescription({ title: e.currentTarget.value })} />
+        <ShareTagsField value={postedDetails?.tags ?? shareTags} onChange={tags => editDescription({ tags })} choices={tagChoices}
           disabled={evidenceTargetId !== null || shareTracking || sharePosted || draftLoading} />
         <Stack gap={2}>
           <Textarea size="xs" label={<>Notes <Text span inherit c={COLOR.textDim}>optional · shown on the card</Text></>}
             placeholder={sharePosted ? undefined : "What the setup can't show"}
-            value={postedDetails?.notes ?? stratNotes} onChange={(e) => setStratNotes(e.currentTarget.value)}
-            disabled={evidenceTargetId !== null || shareTracking || sharePosted}
+            value={postedDetails?.notes ?? stratNotes} onChange={(e) => editDescription({ notes: e.currentTarget.value })}
+            disabled={evidenceTargetId !== null || shareTracking || sharePosted || draftLoading}
             // Never hard-cut text the user already typed: if the budget shrinks
             // (e.g. more scarabs added), the red counter + disabled copy handle it.
             maxLength={Math.max(budget.notesMax, stratNotes.length)}
             autosize minRows={2} maxRows={4} />
           {!sharePosted && <Text size="xs" c={budget.notesRemaining < 0 || (!authorReview && !budget.fitsWire) ? 'red' : 'dimmed'} style={{ fontSize: FONT.small }}>
             {!authorReview && !budget.fitsWire
-              ? `Compact Discord submission exceeds the limit by ${budget.wireLength - DISCORD_MSG_LIMIT} characters — shorten the notes.`
+              ? DISCORD_CODE_TOO_LONG
               : budget.notesRemaining < 0
-              ? `Notes exceed the Discord card budget by ${-budget.notesRemaining} characters — trim them to share.`
+              ? cardOverflow
               : `${budget.notesRemaining} characters left for notes in the posted card.`}
           </Text>}
         </Stack>
@@ -1004,7 +1020,6 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         <Divider label="Bot card preview" labelPosition="left" />
         {!sharePosted && !previewWithheld && <Text size="xs" c={budget.fitsPlain ? 'dimmed' : 'red'}>
           {budget.pooledPlainCardLength.toLocaleString('en-US')} of 2,000 Discord card characters, including space for the heading.
-          {!budget.fitsPlain && ' · Shorten your notes to share.'}
         </Text>}
         {!sharePosted && discordWireError && !previewWithheld && (
           <Alert color="red" variant="light" p="xs">
@@ -1069,15 +1084,20 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
           onStorageRecovered={() => setStorageRecoveryGeneration(generation => generation + 1)}
           onClose={onClose}
           core={authorCore}
-          raw={discordExport} blocked={draftLoading || !!draftError || previewWithheld || !budget.fitsPlain}
+          raw={discordExport}
+          blockReason={draftLoading ? 'Restoring saved sharing details…' : draftError
+            ?? previewBlockReason}
           fieldContainer={authorFieldContainer}
           onManage={(initialAction) => { setManageNamesAction(initialAction); setManageNames(true); }} />}
         {authorReview === false && <Text size="xs" c="dimmed" ta="center">Code to paste
           {discordWire && ` · ${discordWire.length}/${submissionLimit} characters`}
           {discordWireResult.pending && ' · Preparing…'}
-          {discordWire && !budget.fitsDirectWire && (budget.fitsWire ? ' · Use /wledger-share.' : ' · Shorten your notes to share.')}
+          {discordWire && !budget.fitsDirectWire && budget.fitsWire && ' · Use /wledger-share.'}
         </Text>}
-        {authorReview === false && <CopyButton value={discordWire} timeout={2000}>
+        {authorReview === false && copyDisabled && <Text size="sm" ta="center" role="status">{previewBlockReason ??
+          (unsupportedSavedTarget ? 'Open the strategy and choose Continue strategy to confirm the saved target.'
+            : discordWireResult.pending ? 'Preparing sharing…' : !discordWire ? 'The share code could not be generated. Review the bot card preview.' : DISCORD_CODE_TOO_LONG)}</Text>}
+        {authorReview === false && <CopyButton value={budget.fitsWire ? discordClipboardText(discordWire) : ''} timeout={2000}>
           {({ copied, copy }) => (
             <Button leftSection={copied ? <IconCheck size={14} /> : <IconBrandDiscord size={14} />} onClick={copy}
               disabled={copyDisabled}

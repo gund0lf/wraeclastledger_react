@@ -1464,6 +1464,11 @@ export class FileSessionRepository implements SessionRepositoryPort {
       }
       const semanticHash = await computeSemanticHash(request.payload);
       let inheritedShare: ShareIntentSnapshot | null = null;
+      if (request.duplicateFrom) {
+        const source = await this.readBody({ kind: 'session', sessionId: request.duplicateFrom.sessionId });
+        if (source.generation !== request.duplicateFrom.generation) throw new ShareIntentError('The source session changed. Retry duplicating it.');
+        createdAt = source.createdAt;
+      }
       if (request.inheritShareIntentFrom) {
         if (request.target.kind !== 'new') throw new ShareIntentError('Only a named copy can inherit a share.');
         const source = await this.readBody(request.inheritShareIntentFrom);

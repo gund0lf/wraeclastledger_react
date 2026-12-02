@@ -29,6 +29,11 @@ import { authoredHourlyRate, compactCovensCard, fitCardBody } from '../../../sha
 
 export const DISCORD_MSG_LIMIT = 2000;
 
+export function cardOverflowMessage(length: number): string | null {
+  const excess = length - DISCORD_MSG_LIMIT;
+  return excess > 0 ? `The Discord card is ${excess.toLocaleString('en-US')} character${excess === 1 ? '' : 's'} over the 2,000-character limit. Shorten the title or notes, or remove tags.` : null;
+}
+
 /** Strategy names are labels, not documents (and not your private session
  *  names) - cap keeps the card budget stable and the Browser column sane. */
 export const STRAT_NAME_MAX = 80;

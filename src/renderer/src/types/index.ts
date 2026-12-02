@@ -213,6 +213,7 @@ export interface SessionSettings {
     values: Record<string, { price?: number; maps?: number }>;
   };
   strategyTarget?: import('../../../shared/strategyTarget').StrategyTarget | null;
+  shareDescription?: { title: string; notes: string; tags: string[] };
   strategySourceParty?: { group: boolean | null; size: number | null } | null;
   divinePrice: number;
   /** Durable provenance for the session's stored divine quote. */

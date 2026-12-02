@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.113',
+    date: 'Unreleased',
+    changes: ['Duplicate as new starts a new strategy and keeps the original title, notes, and tags. Use Continue strategy to update an existing strategy.',
+      'Copy to Discord automatically includes /wledger-share for codes over 2,000 characters. The share dialog explains what to change when copying is unavailable.'],
+  },
+  {
     version: '1.0.112',
     date: '2026-12-02',
     changes: ['Excluding a drop in the Loot Tracker now removes its farmed value from profit and new shares when both CSV snapshots are available.',

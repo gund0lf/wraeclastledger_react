@@ -130,6 +130,10 @@ export function decodeSessionPayload(
       ? { name: ember.name, price: Number.isFinite(ember.price) && ember.price >= 0 ? ember.price : 0 } : undefined;
   }
   const target = migrateStrategyTarget(settings as Record<string, unknown>);
+  const description = settings.shareDescription;
+  if (description !== undefined && (!description || typeof description.title !== 'string' ||
+      typeof description.notes !== 'string' || !Array.isArray(description.tags) ||
+      !description.tags.every(tag => typeof tag === 'string'))) throw new Error('Invalid saved strategy description');
   return {
     maps: Array.isArray(payload.maps)
       ? (payload.maps as unknown as SessionState['maps']).map(recoverExactModifierCount)

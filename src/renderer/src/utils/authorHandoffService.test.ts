@@ -83,6 +83,17 @@ it('masks malformed public responses and network errors without retrying another
     expect(fetcher).toHaveBeenCalledTimes(i + 1)
   }
 })
+it('distinguishes confirmed missing strategies from proxy errors and transport failures', async () => {
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'not_found', field: 'strategy_id', reason: 'unavailable' }), { status: 404 }))
+    .mockResolvedValueOnce(new Response('Missing gateway route', { status: 404 }))
+    .mockRejectedValueOnce(new TypeError('network unavailable'))
+  const { service } = await setup((url, init) => authorJsonFetch(url, init, fetcher))
+  const read = () => service.handle({ action: 'read-duplicate-description', path: '/web/v2/strategies/11111111-1111-4111-8111-111111111111' })
+  expect(await read()).toMatchObject({ ok: false, status: 404 })
+  expect(await read()).not.toHaveProperty('status')
+  expect(await read()).toMatchObject({ ok: false, status: 0 })
+})
 it.each(['headers', 'body'] as const)('bounds a hanging continuation version response at the %s stage, then retries without changing endpoints', async stage => {
   const fetcher = vi.fn(async (_url: string, init: RequestInit): Promise<Response> => {
     const signal = init.signal!
