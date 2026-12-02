@@ -12,7 +12,7 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     version: '1.0.111',
-    date: 'Unreleased',
+    date: '2026-12-02',
     changes: ['Farm profit separates inventory gains from price changes on banked loot. The Loot Tracker shows the baseline and return CSVs and can match older sessions to files you select.',
       'An enabled Atlas Bonus is tucked under How it’s calculated. Automatic pace can show all map-copy intervals or just the latest five.'],
   },
