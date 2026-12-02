@@ -30,6 +30,11 @@ export function discordPasteTarget(token: string): 'channel' | 'command' | 'too-
   if (token.length > DISCORD_SHARE_COMMAND_MAX) return 'too-long';
   return token.length > DISCORD_SHARE_WIRE_MAX ? 'command' : 'channel';
 }
+export function discordClipboardText(token: string, includeCommand: boolean): string {
+  const target = discordPasteTarget(token);
+  if (target === 'too-long') throw new Error('The share is too long for Discord. Shorten the notes.');
+  return includeCommand && target === 'command' ? `/wledger-share payload:${token}` : token;
+}
 const LEGACY_DISCORD_SHARE_WIRE_VERSION = 2 as const;
 export const DISCORD_SHARE_WIRE_MAX = 2000;
 const DISCORD_SHARE_OUTPUT_MAX = 128 * 1024;

@@ -140,7 +140,6 @@ export function buildDiscordExport(input: DiscordExportInput): string {
   const summary = summarizeObservedDelirium(maps);
   const observedDelirium = summary && summary.levelCounts.length <= 11 ? summary : null;
 
-  const excludedItems = lootItems.filter((l) => l.excluded);
   const gemNetPL = (settings.advGemCount * settings.advGemSellPrice) - (settings.advGemCount * settings.advGemBuyPrice);
   const league   = settings.leagueName;
 
@@ -182,7 +181,7 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     multiplyingModifiersFragmentCount: threadDevice ? null : multiplyingModifiers.count,
     strategyName: stratName, strategyNotes: stratNotes, typeTags: shareTags,
     isGroupPlay, groupSize, sessionMinutes,
-    excludedDrops: excludedItems.map(i => ({ name: i.name, value: i.total })),
+    excludedDrops: profit.excludedDrops,
     gemInfo: settings.advGemCount > 0 ? { count: settings.advGemCount,
       buy: settings.advGemCount * settings.advGemBuyPrice,
       sell: settings.advGemCount * settings.advGemSellPrice, net: gemNetPL } : null,

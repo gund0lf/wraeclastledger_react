@@ -6,6 +6,8 @@ import { allocatedChoiceNodes } from './atlasChoices';
 import { parseMapClipboard, recoverExactModifierCount } from './mapParser';
 import { describeMapEffects } from './profit';
 import { parseLootCsv } from './lootUtils';
+import { buildDiscordExport } from './discordExport';
+import { parseDiscordExport } from './parseDiscordExport';
 import { deriveShareTags } from './shareTags';
 import { deriveAtlasCalcSettingsSnapshot } from '../../../shared/atlasStats';
 /**
@@ -77,6 +79,48 @@ it('values gained and spent quantities even when a price change cancels the visi
   });
   // Inventory is +10 for A, -12 for B and +20 for New. C lost value at the same quantity.
   expect(result).toMatchObject({ marketRevaluation: -22, lootGain: 27, totalInvest: 4, net: 23, cPerMap: 11.5 });
+});
+
+it('removes only the farmed Lock from profit and the published evidence, and restores both on undo', () => {
+  const header = 'Name,Tab,Quantity,Price,Total\n';
+  const baselineItems = parseLootCsv(header + "Hinekora's Lock,A,9,27258,245322\nSpent,A,2,5,10");
+  const original = parseLootCsv(header + "Hinekora's Lock,B,10,34504,345040\nOther,B,1,100,100");
+  for (const excluded of [false, true, false]) {
+    const lootItems = original.map(item => ({ ...item, excluded: excluded && item.name === "Hinekora's Lock" }));
+    const input = {
+      maps: [observedMap(), observedMap()], mapCount: 2, baselineItems, baselineTotal: 245332,
+      settings: baseSettings({ divinePrice: 139, baseMapCost: 2 }), lootItems, investmentNeutralization: 0,
+    };
+    const expected = excluded ? 90 : 34594;
+    expect(computeProfit(input)).toMatchObject({
+      lootGain: expected, net: expected - 4, cPerMap: (expected - 4) / 2,
+      marketRevaluation: excluded ? 0 : 65214,
+    });
+    const share = parseDiscordExport(buildDiscordExport(input));
+    expect(share?.netProfit).toBe(expected - 4);
+    expect(share?.divPerMap).toBeCloseTo((expected - 4) / 2 / 139, 3);
+    expect(share?.lootSummary).toMatchObject({
+      inventoryFlow: expected, csvNet: expected, csvNegative: -10, reportedReturn: expected,
+    });
+    expect(share?.lootSummary?.rows.some(row => row.name === "Hinekora's Lock")).toBe(!excluded);
+    expect(share?.excludedDrops).toEqual(excluded ? [{ name: "Hinekora's Lock", value: 34504 }] : []);
+  }
+});
+
+it.each([
+  [12, 9, 3, 0, 0],   // unchanged holdings, checked across tabs
+  [9, 12, 3, 3, 15],  // six acquired, three excluded
+  [9, 6, 2, -1, 0],   // one actually spent
+])('accounts for %i starting copies, %i checked and %i unchecked', (opening, kept, unchecked, flow, excludedValue) => {
+  const header = 'Name,Tab,Quantity,Price,Total\n';
+  const price = 5;
+  const baselineItems = parseLootCsv(header + `Stacks,Old,${opening},2,${opening * 2}`);
+  const lootItems = parseLootCsv(header + `Stacks,A,${kept},${price},${kept * price}\nStacks,B,${unchecked},${price},${unchecked * price}`)
+    .map(item => ({ ...item, excluded: item.tab === 'B' }));
+  const profit = computeProfit({ settings: baseSettings(), mapCount: 1, baselineItems,
+    baselineTotal: baselineItems.reduce((sum, item) => sum + item.total, 0), lootItems });
+  expect(profit.lootGain).toBe(flow * price);
+  expect(profit.excludedDrops).toEqual(excludedValue ? [{ name: 'Stacks', value: excludedValue }] : []);
 });
 
 /** The Sad fixture — preservation variant. */

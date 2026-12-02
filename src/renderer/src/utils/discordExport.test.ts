@@ -20,7 +20,7 @@ import { buildCovensShare } from './covensShare';
 import { authoredRollupFromDiscordImport } from './evidenceIdentity';
 import type { MapData } from '../types';
 import { EXPORT_EMOJI } from './discordEmoji';
-import { buildDiscordSharePayload, decodeDiscordSharePayload, discordPasteTarget } from './discordShareWire';
+import { buildDiscordSharePayload, decodeDiscordSharePayload, discordClipboardText, discordPasteTarget } from './discordShareWire';
 import { shareCopyPresentation, type ActiveDurableShareView } from '../../../shared/durableShare';
 import type { StrategyTarget } from '../../../shared/strategyTarget';
 import { postedSharePresentation } from './postedSharePresentation';
@@ -81,6 +81,14 @@ const build = () => buildDiscordExport({
 it.each([[1839, 'channel'], [2000, 'channel'], [2001, 'command'], [6000, 'command'], [6001, 'too-long']])(
   'routes a prepared token of %i characters to %s', (length, expected) => {
     expect(discordPasteTarget('a'.repeat(Number(length)))).toBe(expected);
+    const token = 'a'.repeat(Number(length));
+    if (expected === 'too-long') {
+      expect(() => discordClipboardText(token, true)).toThrow('too long');
+      expect(() => discordClipboardText(token, false)).toThrow('too long');
+    } else {
+      expect(discordClipboardText(token, true)).toBe(expected === 'command' ? '/wledger-share payload:' + token : token);
+      expect(discordClipboardText(token, false)).toBe(token);
+    }
   });
 it('previews the observed distribution and omits Atlas choices and unobserved Thread drops on a Covens card', () => {
   const raw = build();

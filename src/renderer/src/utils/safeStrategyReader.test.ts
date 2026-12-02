@@ -27,6 +27,24 @@ const board = (reader: SafeStrategyReader) => {
 afterEach(() => { controllers.splice(0).forEach(value => value.deactivate()); vi.useRealTimers() })
 
 describe('safe reader failures and retries', () => {
+  it('clears a stale action warning on refresh or navigation, including late failures from the previous card', async () => {
+    const controller = board(new SafeStrategyReader(async path => path === listPath() ? page() : fixture.detail))
+    controller.activate(listPath()); await flush()
+    await controller.expand(fixture.row.id)
+    const old = controller.getSnapshot().detail!
+    const changed = new Error('The strategy changed. Refresh its card to continue.')
+    controller.reportActionError(old, changed)
+    expect(controller.getSnapshot().error).toBe(changed.message)
+    await controller.refresh(); await flush()
+    controller.reportActionError(old, changed)
+    expect(controller.getSnapshot().error).toBeNull()
+    const current = controller.getSnapshot().detail!
+    controller.reportActionError(current, changed)
+    expect(controller.getSnapshot().error).toBe(changed.message)
+    await controller.expand(null)
+    controller.reportActionError(current, changed)
+    expect(controller.getSnapshot().error).toBeNull()
+  })
   it.each([false, true])('retries list and detail failures only in the requested scope (frozen=%s)', async frozen => {
     const read = vi.fn<((path: string) => Promise<unknown>)>()
       .mockRejectedValueOnce(new Error('Unavailable'))

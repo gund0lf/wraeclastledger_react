@@ -8,7 +8,7 @@ import {
 } from '../../../shared/manualLoot';
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { categorise, ITEM_CATEGORIES } from './lootCategories';
-import { diffLootItems, lootValueChange } from './lootUtils';
+import { includedLootDiff, lootValueChange } from './lootUtils';
 
 export const LOOT_SUMMARY_VERSION = 1 as const;
 export const LOOT_SUMMARY_ROW_LIMIT = 30;
@@ -506,9 +506,9 @@ export function decodeLootSummary(token: string): LootSummary | null {
 export function buildLootSummary(input: BuildLootSummaryInput): LootSummary | null {
   if (input.lootItems.length === 0) return null;
 
-  const includedCurrent = input.lootItems.filter((item) => !item.excluded);
+  const included = includedLootDiff(input.baselineItems, input.lootItems, input.baselineTotal);
   const hasBaseline = input.baselineTotal > 0 || input.baselineItems.length > 0;
-  const diff = diffLootItems(hasBaseline ? input.baselineItems : [], includedCurrent, true);
+  const diff = included.rows;
   let marketRevaluation = 0;
   let inventoryFlow = 0;
   const valuedRows = diff.map(row => {
@@ -520,8 +520,7 @@ export function buildLootSummary(input: BuildLootSummaryInput): LootSummary | nu
   const gains = valuedRows.filter(row => row.delta > 0).sort((a, b) => b.delta - a.delta);
   const csvPositive = gains.reduce((sum, row) => sum + row.delta, 0);
   const csvNegative = valuedRows.reduce((sum, row) => sum + Math.min(row.delta, 0), 0);
-  const includedCurrentTotal = includedCurrent.reduce((sum, item) => sum + item.total, 0);
-  const csvNet = includedCurrentTotal - input.baselineTotal - (input.inventoryProfit ? marketRevaluation : 0);
+  const csvNet = included.rawReturn - included.baselineTotal - (input.inventoryProfit ? marketRevaluation : 0);
   const csvAdjustment = csvNet - csvPositive - csvNegative;
 
   const manualRows: LootSummaryRow[] = input.manualLootItems

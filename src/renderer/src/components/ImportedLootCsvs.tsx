@@ -36,8 +36,10 @@ export function ImportedLootCsvs() {
       const matches = found.get(key);
       if (!matches) continue;
       if (matches.length > 1) { messages.push(label + ' matches multiple files. Select one.'); continue; }
-      if (next[key]?.importedAt) { messages.push(label + ' already has its original import recorded.'); continue; }
-      next[key] = csvSource(matches[0], null);
+      const previous = next[key];
+      if (previous?.importedAt && previous.path) { messages.push(label + ' already has its original import recorded.'); continue; }
+      const matched = csvSource(matches[0], null);
+      next[key] = previous?.importedAt ? { ...previous, path: matched.path } : matched;
       messages.push(label + ' matched.');
     }
     if (next.baseline !== csvSources.baseline || next.current !== csvSources.current) setCsvSources(next);
@@ -62,8 +64,10 @@ export function ImportedLootCsvs() {
           </Group>}
         </div>;
       })}
-      {roles.some(role => role.rows.length && !csvSources[role.key]?.importedAt) &&
-        <Button size="compact-xs" variant="default" onClick={() => input.current?.click()}>Match CSVs…</Button>}
+      {roles.some(role => role.rows.length && !csvSources[role.key]?.path) && <>
+        <Text size="xs" c="dimmed">Match original CSV files to the saved loot rows to identify them and use Show in folder. Loot and profit stay the same. Re-baseline replaces the opening snapshot.</Text>
+        <Button size="compact-xs" variant="default" onClick={() => input.current?.click()}>Match CSVs…</Button>
+      </>}
       <input ref={input} hidden type="file" accept=".csv" multiple onChange={event => {
         const files = Array.from(event.target.files ?? []);
         event.target.value = '';

@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.112',
+    date: '2026-12-02',
+    changes: ['Excluding a drop in the Loot Tracker now removes its farmed value from profit and new shares when both CSV snapshots are available.',
+      'Sessions can save after importing or matching loot CSVs. Imported CSVs explains how to link an original file to an existing snapshot.',
+      'Continue to share opens the share dialog for the current session. Refresh card reloads a changed strategy and clears the previous warning.',
+      'Long Discord codes have step-by-step paste instructions and an option to copy the filled-in /wledger-share command.'],
+  },
+  {
     version: '1.0.111',
     date: '2026-12-02',
     changes: ['Farm profit separates inventory gains from price changes on banked loot. The Loot Tracker shows the baseline and return CSVs and can match older sessions to files you select.',

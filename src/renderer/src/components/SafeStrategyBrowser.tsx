@@ -22,9 +22,10 @@ import { SectionLabel } from './ui/SectionLabel'
 import './SafeStrategyBrowser.css'
 import { SafeStrategyActions, type SafeStrategyAction } from '../utils/safeStrategyActions'
 type BoardToolbar = (total: number | null, loading: boolean, refresh?: () => void) => ReactNode
+type CardAction = (detail: SafeDetail, onError: (error: unknown) => void) => void
 
 function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSort, invalidate, toolbar, filters }: {
-  path: string; title?: string; onLoad: (d: SafeDetail) => void; onContinue: (d: SafeDetail) => void; onName: (d: SafeDetail) => void
+  path: string; title?: string; onLoad: CardAction; onContinue: CardAction; onName: (d: SafeDetail) => void
   sort?: SafeSort; order?: 'asc' | 'desc'; onSort?: (s: SafeSort) => void
   invalidate: () => void; toolbar?: BoardToolbar; filters?: ReactNode
 }) {
@@ -51,11 +52,15 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
       <Group justify="space-between"><Text fw={600} size="sm">{title} · {current?.page?.total ?? '…'}</Text>
         <ActionIcon size="md" variant="default" aria-label="Refresh strategies" loading={current?.loading} onClick={refresh}><IconRefresh size={14} /></ActionIcon></Group>}
     {filters}
-    {current?.error && <Alert color="red" p="xs">{current.error}</Alert>}
+    {current?.error && <Alert color="red" p="xs"><Group gap="sm">{current.error}
+      <Button size="compact-xs" variant="default" onClick={refresh}>{expanded ? 'Refresh card' : 'Refresh strategies'}</Button>
+    </Group></Alert>}
     <div ref={viewport} tabIndex={-1} className="safe-strategy-viewport">
       {!expanded && <div style={{ minWidth, position: 'sticky', top: 0, zIndex: 2 }}><SafeStrategyHeaders maximized={maximized} activity={activity} sort={sort} order={order} onSort={onSort} /></div>}
       <Stack gap={9} style={{ minWidth: expanded ? 0 : minWidth }}>{current?.page?.strategies.filter(r => !expanded || r.id === expanded).map(r => {
         const own = confirmedStrategyAuthor(r, prefs)
+        const detail = current?.detail
+        const onError = (error: unknown) => { if (detail) requests.reportActionError(detail, error) }
         return <div key={safeIdentityKey(r)} data-strategy-card={r.id} style={{
           background: 'var(--mantine-color-dark-6)', border: `1px solid ${own ? COLOR.surfaceInfoBorder : COLOR.border}`,
           borderRadius: 8, overflow: 'hidden', position: 'relative', boxShadow: expanded ? `0 5px 16px ${COLOR.bgDeep}` : undefined,
@@ -67,8 +72,8 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
               invalidate(); scroll.current = viewport.current?.scrollTop ?? 0
               void requests.expand(r.id); viewport.current?.scrollTo({ top: 0 }); viewport.current?.focus()
             }} /></div></div>
-          {expanded === r.id && (current?.detail ? <SafeStrategyDetail key={safeIdentityKey(current.detail)} detail={current.detail}
-            onLoad={() => onLoad(current.detail!)} onContinue={() => onContinue(current.detail!)} onName={() => onName(current.detail!)} />
+          {expanded === r.id && (detail ? <SafeStrategyDetail key={safeIdentityKey(detail)} detail={detail}
+            onLoad={() => onLoad(detail, onError)} onContinue={() => onContinue(detail, onError)} onName={() => onName(detail)} />
             : !current?.error && <Loader m="sm" size="sm" />)}
         </div>
       })}</Stack>
@@ -90,7 +95,8 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   const [sort, setSort] = useState<SafeSort>('activity'), [order, setOrder] = useState<'asc' | 'desc'>('desc')
   const [snapshots, setSnapshots] = useState<SafeSnapshot[]>([]), [error, setError] = useState<string | null>(null)
   const [catalogueAttempt, setCatalogueAttempt] = useState(0)
-  const [candidate, setCandidate] = useState<SafeDetail | null>(null), [operation, setOperation] = useState<'replace' | 'evidence'>('evidence')
+  const [candidate, setCandidate] = useState<{ detail: SafeDetail; onError: (error: unknown) => void } | null>(null)
+  const [operation, setOperation] = useState<'replace' | 'evidence'>('evidence')
   const [source, setSource] = useState('current'), [naming, setNaming] = useState<SafeDetail | null>(null)
   const nonce = useSessionStore(s => s.sessionNonce)
   const [actions] = useState(() => new SafeStrategyActions(() => useSessionStore.getState().sessionNonce))
@@ -106,18 +112,18 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   const { query, error: minError } = safeStrategyQuery({ search, league, tags, group, mapType, since, min, sort, order })
   useLayoutEffect(() => { actions.invalidate(); return actions.invalidate }, [actions, view, query])
   const changeSort = (next: SafeSort) => { setSort(next); setOrder(next === sort ? order === 'asc' ? 'desc' : 'asc' : safeSortOrder(next)) }
-  const load = (d: SafeDetail) => {
+  const load: CardAction = (d, onError) => {
     const action = actions.begin()
     runAction(() => action.run(async () => {
       const fresh = await safeStrategyReader.detail(d)
       action.assertCurrent()
       if (fresh.reusable_setup.status !== 'available') throw new Error(safeSetupUnavailableMessage(fresh.reusable_setup.reason))
       await applySetup(fresh.reusable_setup.value, action)
-    }), true, action.current)
+    }).catch(onError), true, action.current)
   }
   const continueRun = () => {
     if (!candidate) return
-    const d = candidate, action = actions.begin(), freshSession = source === 'fresh'
+    const { detail: d, onError } = candidate, action = actions.begin(), freshSession = source === 'fresh'
     setCandidate(null)
     runAction(() => action.run(async () => {
       await refreshSafeAuthorState()
@@ -132,9 +138,11 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
         action.assertCurrent()
       }
       useSessionStore.getState().updateSetting('strategyTarget', target)
-    }), freshSession, action.current)
+      if (!freshSession) onShare()
+    }).catch(onError), freshSession, action.current)
   }
-  const boardActions = { invalidate: actions.invalidate, onLoad: load, onContinue: (d: SafeDetail) => { actions.invalidate(); setCandidate(d); setOperation('evidence'); setSource('current') }, onName: setNaming }
+  const chooseRun: CardAction = (detail, onError) => { actions.invalidate(); setCandidate({ detail, onError }); setOperation('evidence'); setSource('current') }
+  const boardActions = { invalidate: actions.invalidate, onLoad: load, onContinue: chooseRun, onName: setNaming }
   const toolbar: BoardToolbar = (total, loading, refresh) => <Group justify="space-between" py={2}>
     <Group gap="xs" wrap="nowrap"><SegmentedControl size="xs" value={view} onChange={setView}
       data={[{ value: 'current', label: 'Live' }, { value: 'frozen', label: 'Retrospectives' }]} />
@@ -193,7 +201,7 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
         </Stack>)}
       </div>}
     <ManagePublicNames opened={!!naming} selectedStrategy={naming ? { id: naming.id, scope: naming.scope, snapshotKey: naming.snapshot_key } : undefined} onClose={() => setNaming(null)} />
-    <Modal opened={!!candidate} onClose={() => setCandidate(null)} title={`Continue ${candidate?.title ?? 'strategy'}`} size="md" centered>
+    <Modal opened={!!candidate} onClose={() => setCandidate(null)} title={`Continue ${candidate?.detail.title ?? 'strategy'}`} size="md" centered>
       <Stack gap="md">
         <Stack gap={6}>
           <SectionLabel style={{ color: COLOR.textFaint }}>Your next share</SectionLabel>
@@ -218,7 +226,7 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
         </Stack>
         <Divider />
         <Stack gap={6}>
-          <Button variant="filled" onClick={continueRun}>Continue</Button>
+          <Button variant="filled" onClick={continueRun}>{source === 'current' ? 'Continue to share' : 'Start fresh session'}</Button>
           <Button variant="subtle" color="gray" c={COLOR.textDim} onClick={() => setCandidate(null)}>Cancel</Button>
         </Stack>
       </Stack>

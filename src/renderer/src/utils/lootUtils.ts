@@ -37,6 +37,50 @@ export function lootValueChange(row: DiffRow) {
   return { inventoryFlow, marketRevaluation: row.delta - inventoryFlow };
 }
 
+/** Project the two imported snapshots onto the rows selected for farm profit. */
+export function includedLootDiff(baseline: LootItem[], current: LootItem[], baselineTotal: number) {
+  const excludedItems = current.filter(item => item.excluded);
+  const included = excludedItems.length ? current.filter(item => !item.excluded) : current;
+  const rawReturn = included.reduce((sum, item) => sum + item.total, 0);
+  if (!baseline.length || !excludedItems.length) {
+    const rows = diffLootItems(baseline, included, true);
+    return { rows, rawReturn, baselineTotal, excludedDrops: excludedItems.map(item => ({ name: item.name, value: item.total })) };
+  }
+
+  const excludedNames = new Set(excludedItems.map(item => item.name));
+  const includedByName = groupItems(included);
+  const accountedRows: DiffRow[] = [];
+  const excludedDrops: { name: string; value: number }[] = [];
+  let includedBaselineTotal = baselineTotal;
+  for (const row of diffLootItems(baseline, current, true)) {
+    if (!excludedNames.has(row.name)) {
+      accountedRows.push(row);
+      continue;
+    }
+    let excludedFlow = lootValueChange(row).inventoryFlow;
+    const kept = includedByName.get(row.name);
+    if (kept) {
+      // CSVs identify stacks by name even when moved between tabs. Excluding some
+      // copies consumes gains first. Removing held copies offsets their opening value.
+      const held = Math.min(row.currQty - kept.quantity, Math.max(0, row.baseQty - kept.quantity));
+      const heldValue = row.baseQty > 0 ? row.baseTotal * held / row.baseQty : 0;
+      const baseTotal = row.baseTotal - heldValue;
+      const retained = {
+        ...row, tab: kept.item.tab, category: kept.item.category ?? row.category,
+        baseQty: row.baseQty - held, baseTotal, currQty: kept.quantity,
+        currTotal: kept.total, delta: kept.total - baseTotal,
+      };
+      accountedRows.push(retained);
+      includedBaselineTotal -= heldValue;
+      excludedFlow -= lootValueChange(retained).inventoryFlow;
+    } else {
+      includedBaselineTotal -= row.baseTotal;
+    }
+    if (excludedFlow > 0) excludedDrops.push({ name: row.name, value: excludedFlow });
+  }
+  return { rows: accountedRows, rawReturn, baselineTotal: includedBaselineTotal, excludedDrops };
+}
+
 /**
  * Parse a WealthyExile CSV export into LootItems.
  * Handles quoted fields, BOM, CRLF, and malformed rows gracefully.

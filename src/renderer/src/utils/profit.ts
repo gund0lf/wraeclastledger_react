@@ -1,6 +1,6 @@
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
-import { diffLootItems, lootValueChange } from './lootUtils';
+import { includedLootDiff, lootValueChange } from './lootUtils';
 import { enchantInvestment } from './mapEnchants';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 /**
@@ -167,6 +167,7 @@ export interface ProfitInputs {
 export interface ProfitResult extends CostBreakdown {
   /** Sum of non-excluded loot items. */
   rawReturn: number;
+  excludedDrops: { name: string; value: number }[];
   /** Explicit author-valued loot omitted or unpriced by the CSV. */
   manualReturn: number;
   /** Gem buy cost added back to the return — ONLY when a baseline exists. */
@@ -188,18 +189,19 @@ export function computeProfit(input: ProfitInputs): ProfitResult {
   const neutralization = input.investmentNeutralization ?? 0;
   const costs = computeCosts(settings, mapCount, input.maps);
 
-  const rawReturn = lootItems.filter((l) => !l.excluded).reduce((a, b) => a + b.total, 0);
+  const baseline = input.baselineItems ?? [];
+  const included = includedLootDiff(baseline, lootItems, baselineTotal);
+  const { rawReturn, excludedDrops } = included;
   const hasReturn = lootItems.length > 0;
   // Manual entries supplement an imported return snapshot; they never turn a
   // baseline-only session into a return on their own.
   const manualReturn = hasReturn
     ? (input.manualLootItems ?? []).reduce((sum, item) => sum + Math.max(0, item.total || 0), 0)
     : 0;
-  const baseline = input.baselineItems ?? [];
   const hasBl = (baselineTotal > 0 || baseline.length > 0) && hasReturn;
   // Old sessions can contain only the opening total. Their price movement is unknown.
   const marketRevaluation = hasBl && baseline.length > 0
-    ? diffLootItems(baseline, lootItems.filter(item => !item.excluded), true)
+    ? included.rows
       .reduce((sum, row) => sum + lootValueChange(row).marketRevaluation, 0)
     : null;
   const gemBuyOffset =
@@ -207,13 +209,13 @@ export function computeProfit(input: ProfitInputs): ProfitResult {
       ? settings.advGemCount * settings.advGemBuyPrice
       : 0;
   const adjReturn = rawReturn + manualReturn + gemBuyOffset + neutralization;
-  const lootGain  = hasReturn ? (hasBl ? adjReturn - baselineTotal - (marketRevaluation ?? 0) : adjReturn) : 0;
+  const lootGain  = hasReturn ? (hasBl ? adjReturn - included.baselineTotal - (marketRevaluation ?? 0) : adjReturn) : 0;
   const net       = lootGain - costs.totalInvest;
   const div       = settings.divinePrice || 1;
 
   return {
     ...costs,
-    rawReturn, manualReturn, gemBuyOffset, lootGain, marketRevaluation, net, div, hasReturn, hasBl,
+    rawReturn, excludedDrops, manualReturn, gemBuyOffset, lootGain, marketRevaluation, net, div, hasReturn, hasBl,
     cPerMap:   mapCount > 0 ? net / mapCount : 0,
     divPerMap: mapCount > 0 ? (net / div) / mapCount : 0,
   };

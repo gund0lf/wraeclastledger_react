@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Badge, Box, Button, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Box, Button, Checkbox, Combobox, Divider, Group, InputBase, Loader, Stack, Text, useCombobox } from '@mantine/core'
 import { IconAlertTriangle, IconCheck, IconCopy, IconSettings } from '@tabler/icons-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { needsEnchantV2, compatibleShareCore } from '../../../shared/covensShareCosts'
@@ -9,7 +9,7 @@ import { shareCopyPresentation, shareStatusText, type DurableShareView } from '.
 import { invalidateAuthorEpoch } from '../../../shared/authorRecognition'
 import { normalizePublicAuthorName, PUBLIC_NAME_RETENTION_NOTICE, SHARE_STATUS_RETENTION_NOTICE } from '../../../shared/authorNames'
 import { DISCORD_MSG_LIMIT } from '../utils/exportBudget'
-import { discordPasteTarget, DISCORD_SHARE_COMMAND_MAX } from '../utils/discordShareWire'
+import { discordClipboardText, discordPasteTarget, DISCORD_SHARE_COMMAND_MAX } from '../utils/discordShareWire'
 import { COLOR, FONT } from '../utils/uiTokens'
 import { useSessionStore } from '../store/useSessionStore'
 import { AuthorConfirmationPanel } from './AuthorConfirmationPanel'
@@ -54,6 +54,8 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
   const names = useCombobox({ onDropdownClose: () => names.resetSelectedOption() })
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [includeCommand, setIncludeCommand] = useState(false)
+  const [copiedCommand, setCopiedCommand] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [storageRecovery, setStorageRecovery] = useState(false)
   const [recoveryWarning, setRecoveryWarning] = useState<AuthorContext | null>(null)
@@ -219,16 +221,17 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         if (value.share) setShare(value.share)
       }
       if (value.share?.accepted) return
-      if (discordPasteTarget(value.token) === 'too-long') throw new Error('The share is too long for Discord. Shorten the notes.')
+      const clipboardText = discordClipboardText(value.token, includeCommand)
       // Clipboard writes happen only for this deliberate Copy action.
       try {
-        await navigator.clipboard.writeText(value.token)
+        await navigator.clipboard.writeText(clipboardText)
       } catch {
         if (active.current !== context) return
         setError('Nothing was copied. Return to Ledger and choose Copy again.')
         return
       }
       if (active.current !== context) return
+      setCopiedCommand(clipboardText !== value.token)
       if (value.share) {
         const marked = await window.api.authorHandoff({ action: 'share-copied', context, sessionIdentity,
           shareId: value.share.id, draftRevision: value.share.draftRevision })
@@ -357,9 +360,15 @@ export function AuthorShareControls({ core, raw, blocked, restorationError, onMa
         <Text size="xs" c="dimmed" maw={300}>Copy and post this version.<br />Already posted the old one? Use Continue to change it.</Text>
       </Stack> : copy.pasteHint && !error ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.bgHover, borderRadius: 6, textAlign: 'center' }}>
         <ShareStatusHeading icon={<IconCopy size={19} />}>Copied</ShareStatusHeading>
-        <Text size="xs" c="dimmed" maw={300}>{currentWire ? pasteTarget === 'command' ? 'Paste the code into the payload field of /wledger-share.' : 'Paste it in the sharing channel.' : 'Copy again to check where to paste this share.'}<br />You can close this window; the app keeps checking.</Text>
+        <Text size="sm" maw={360}>{currentWire ? pasteTarget === 'command' ? copiedCommand
+          ? 'Paste in the sharing channel. When Discord shows /wledger-share with its payload filled in, press Enter.'
+          : 'Select /wledger-share in the sharing channel, paste into the payload field and press Enter.'
+          : 'Paste in the sharing channel and press Enter.' : 'Copy again to check where to paste this share.'}</Text>
       </Stack> : null}
-    {showCopy && !currentWire && <Text size="xs" c="dimmed" ta="center">Code to paste · Created when you copy</Text>}
+    {showCopy && (!currentWire || pasteTarget === 'command') && <Checkbox
+      label="Include /wledger-share when copying a long code"
+      description="Discord requires this command for codes over 2,000 characters."
+      checked={includeCommand} disabled={busy} onChange={event => setIncludeCommand(event.currentTarget.checked)} />}
     {showCopy && currentWire && <Text size="xs" c="dimmed" ta="center">
       Code to paste · {currentWire.token.length}/{pasteTarget === 'channel' ? DISCORD_MSG_LIMIT : DISCORD_SHARE_COMMAND_MAX} characters · {pasteTarget === 'too-long' ? 'Shorten your notes to share.' :
         pasteTarget === 'command' ? 'Use /wledger-share.' : 'Fits in the sharing channel.'}

@@ -8,6 +8,7 @@ import {
   sessionPayloadFromPortableFields,
 } from '../../../shared/sessionPayload';
 import { DEFAULT_SETTINGS } from '../store/useSessionStore';
+import { parseSessionRepositoryRequest } from '../../../shared/sessionRepositoryIpc';
 import type { ManualLootItem } from '../types';
 import {
   decodeSessionPayload,
@@ -16,6 +17,28 @@ import {
 } from '../repository/sessionPayloadCodec';
 
 describe('WP14 session payload codec', () => {
+  it('saves imported and matched CSV metadata through the repository while keeping locations in the open session', () => {
+    const csvSources = {
+      baseline: { name: 'before.csv', path: '/selected/before.csv', importedAt: '2026-01-01T10:00:00Z' },
+      current: { name: 'after.csv', path: null, importedAt: null },
+    };
+    const payload = encodeSessionPayload({
+      csvSources, maps: [], lootItems: [], baselineItems: [], baselineTotal: 0, manualLootItems: [],
+      manualStatistics: {}, manualRunTimer: { accumulatedMs: 0, runningSince: null, lastHeartbeatAt: null, finishedAt: null },
+      settings: DEFAULT_SETTINGS, sessionNotes: '', investmentNeutralization: 0, investmentDismissed: false, loadedStrategyInfo: null,
+    });
+    const request = { operation: 'save', target: { kind: 'working' }, expectedGeneration: 1, payload };
+    expect(parseSessionRepositoryRequest(request)).toEqual(request);
+    expect(decodeSessionPayload(payload, DEFAULT_SETTINGS).csvSources).toEqual({
+      baseline: { ...csvSources.baseline, path: null }, current: csvSources.current,
+    });
+    expect(payload.csvSources).toEqual({
+      baseline: { name: 'before.csv', importedAt: csvSources.baseline.importedAt },
+      current: { name: 'after.csv', importedAt: null },
+    });
+    expect(csvSources.baseline.path).toBe('/selected/before.csv');
+  });
+
   it('retains absent, zero and positive strands plus legacy influence across save/load and portable JSON', () => {
     const manualLootItems: ManualLootItem[] = [undefined, 0, 40, 100].map((memoryStrands, index) => ({
       id: `quality-${index}`, name: 'Kinetic Wand', quantity: 1, total: 120, category: 'Other', note: '',

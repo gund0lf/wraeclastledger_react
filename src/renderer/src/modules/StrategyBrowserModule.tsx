@@ -348,7 +348,8 @@ const StrategyBrowserContent = ({ safe }: { safe: boolean }) => {
       updateSetting('evidenceTargetSetupFingerprint', null);
       updateSetting('updateTargetStrategyId', candidate.id);
       updateSetting('updateTargetStrategyName', candidate.strategy_name || candidate.discord_username || null);
-      setLoadedMsg(`Replacement run armed for "${candidate.strategy_name || 'your strategy'}" using ${cloneSetup ? 'a fresh cloned setup' : 'the current session'}. Sharing it will replace the published strategy while preserving votes.`);
+      if (cloneSetup) setLoadedMsg('Fresh session ready. Share it to replace the published runs and keep their votes.');
+      else handleOpenShare();
     };
     setContinueCandidate(null);
     if (cloneSetup) requestReplacement(apply);
@@ -390,7 +391,8 @@ const StrategyBrowserContent = ({ safe }: { safe: boolean }) => {
         updateSetting('evidenceTargetStrategyName', current.strategy_name || current.discord_username || null);
         updateSetting('evidenceTargetExpectedRevision', revision!);
         updateSetting('evidenceTargetSetupFingerprint', setupFingerprint);
-        setLoadedMsg(`Evidence run armed for "${current.strategy_name || 'your strategy'}" using ${cloneSetup ? 'a fresh cloned setup' : 'the current session'}. Authored prices may differ between runs; setup compatibility is rechecked when sharing.`);
+        if (cloneSetup) setLoadedMsg('Fresh session ready. Share it to add a run to the strategy.');
+        else handleOpenShare();
       };
       setContinueCandidate(null);
       if (cloneSetup) requestReplacement(apply);
@@ -517,7 +519,7 @@ const StrategyBrowserContent = ({ safe }: { safe: boolean }) => {
               onClick={() => setContinueCandidate(null)}>Cancel</Button>
             <Button size="xs" color={continueOperation === 'evidence' ? 'teal' : 'indigo'} loading={continueStarting}
               onClick={() => continueCandidate && confirmContinueStrategy(continueCandidate)}>
-              Continue strategy
+              {continueSource === 'current' ? 'Continue to share' : 'Start fresh session'}
             </Button>
           </Group>
         </Stack>

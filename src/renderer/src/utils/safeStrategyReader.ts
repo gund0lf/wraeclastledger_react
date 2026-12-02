@@ -105,6 +105,9 @@ export class SafeBrowserRequests {
   constructor(private reader = safeStrategyReader) {}
   subscribe = (f: () => void) => { this.listeners.add(f); return () => { this.listeners.delete(f) } }
   getSnapshot = () => this.state
+  reportActionError(detail: SafeDetail, error: unknown) {
+    if (this.state.detail === detail) this.update({ error: error instanceof Error ? error.message : 'Could not complete the strategy action.' })
+  }
   private update(p: Partial<typeof this.state>) { this.state = { ...this.state, ...p }; this.listeners.forEach(f => f()) }
   activate(path: string) { this.deactivate(); this.update({ path }); void this.refresh(); this.timer = setInterval(() => {
     if (!this.state.loading && (this.state.page?.strategies.length ?? 0) <= 20) void this.refresh()

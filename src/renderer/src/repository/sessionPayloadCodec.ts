@@ -80,10 +80,15 @@ export function toJsonObject(value: unknown): JsonObject {
 }
 
 export function encodeSessionPayload(source: SessionPayloadSource): JsonObject {
+  // The folder action uses the local file selection. The repository accepts
+  // the source filename and import time across saves.
+  const csvSources = Object.fromEntries(Object.entries(source.csvSources ?? {})
+    .filter(([, entry]) => entry !== undefined)
+    .map(([role, entry]) => [role, { name: entry.name, importedAt: entry.importedAt }]));
   const fields = Object.fromEntries(Object.entries(SESSION_PAYLOAD_STATE_KEY_BY_PAYLOAD_KEY)
     .map(([payloadKey, stateKey]) => [
       payloadKey,
-      toJsonValue(stateKey === 'csvSources' ? source.csvSources ?? {} : source[stateKey], `$.${payloadKey}`),
+      toJsonValue(stateKey === 'csvSources' ? csvSources : source[stateKey], `$.${payloadKey}`),
     ])) as SessionPayloadFields;
   return createSessionPayload(fields);
 }
