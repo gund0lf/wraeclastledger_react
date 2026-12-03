@@ -79,6 +79,17 @@ export const appTheme = createTheme({
   primaryColor: 'blue',
   defaultRadius: 'sm',
   components: {
+    Tooltip: {
+      styles: {
+        tooltip: {
+          backgroundColor: COLOR.bgRaised,
+          color: COLOR.text,
+          border: `1px solid ${COLOR.borderSoft}`,
+          borderRadius: 6,
+          boxShadow: '0 4px 16px rgba(0,0,0,.35)',
+        },
+      },
+    },
     Checkbox: {
       // Lift unchecked checkbox borders out of near-invisibility on dark
       // surfaces (unchecked state only, so the checked fill still reads).

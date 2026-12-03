@@ -1,0 +1,20 @@
+.market-revaluation {
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-revaluation-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.market-revaluation-description { margin-top: 8px; max-width: 395px; }
+.market-revaluation table { width: 100%; margin-top: 10px; border-collapse: collapse; }
+.market-revaluation th, .market-revaluation td { padding: 5px 0 5px 9px; text-align: right; }
+.market-revaluation :is(th, td):first-child { padding: 5px 6px 5px 0; text-align: left; overflow-wrap: anywhere; }
+.market-revaluation td:last-child { font-weight: 650; }
+.market-revaluation thead { border-bottom: 1px solid var(--wl-border-strong); }
+.market-revaluation tfoot, .market-revaluation-imports { border-top: 1px solid var(--wl-border-strong); }
+.market-revaluation-imports { margin-top: 4px; padding-top: 7px; }

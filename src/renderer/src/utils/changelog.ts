@@ -10,6 +10,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.121', date: 'Unreleased', changes: [
+    'Desktop tooltips now share a dark background with light text.',
+    'Hover over Market revaluation to see which item prices changed between your baseline and return CSVs. The six largest changes are listed individually and the rest are combined.',
+  ] },
   { version: '1.0.120', date: '2026-12-03', changes: [
     'Regex averages use full stat names. Atlas Calc indents the rows under each tree heading.',
     'In Strategy Browser, Run evidence and Map investment match the other panels, and Map averages uses Div Cards.',

@@ -1,5 +1,54 @@
 import { describe, it, expect } from 'vitest';
-import { parseLootCsv, diffLootItems } from './lootUtils';
+import { parseLootCsv, diffLootItems, includedLootDiff, marketRevaluationBreakdown } from './lootUtils';
+
+describe('market revaluation breakdown', () => {
+  function compare(opening: string[], closing: string[]) {
+    const header = 'Name,Tab,Quantity,Price,Total\n';
+    const rows = diffLootItems(parseLootCsv(header + opening.join('\n')), parseLootCsv(header + closing.join('\n')), true);
+    return marketRevaluationBreakdown(rows);
+  }
+
+  it('orders gains and losses by absolute price impact and combines the signed remainder', () => {
+    const deltas = [-90, 75, -32, 25, 16, -12, -9, 7];
+    const opening = deltas.map((_, i) => `Item ${i},A,1,100,100`);
+    const closing = deltas.map((delta, i) => `Item ${i},B,1,${100 + delta},${100 + delta}`);
+    const result = compare(opening, closing);
+    expect(result.items.map(item => item.change)).toEqual(deltas.slice(0, 6));
+    expect(result).toMatchObject({ otherCount: 2, otherChange: -2 });
+  });
+
+  it('shows all six at the limit, and counts offsetting omitted rows even when their sum is zero', () => {
+    const names = ['H','G','F','E','D','C','B','A'];
+    const opening = names.map(name => name + ',A,1,10,10');
+    const closing = names.map((name, i) => name + ',A,1,0,' + (i < 6 ? 15 : i === 6 ? 9 : 11));
+    expect(compare(opening.slice(0,6), closing.slice(0,6))).toMatchObject({ otherCount: 0, otherChange: 0 });
+    const result = compare(opening, closing);
+    expect(result.items.map(({ row }) => row.name)).toEqual(['C','D','E','F','G','H']);
+    expect(result).toMatchObject({ otherCount: 2, otherChange: 0 });
+  });
+
+  it('combines stacks across tabs and separates newly acquired quantities from repricing', () => {
+    const result = compare(['Held,A,1,10,10', 'Held,B,2,13,26', 'Spent,A,1,40,40'],
+      ['Held,C,5,20,100', 'New,A,1,30,30']);
+    expect(result.items).toMatchObject([{ row: { name: 'Held', baseQty: 3, currQty: 5, baseTotal: 36, currTotal: 100 }, change: 24 }]);
+  });
+
+  it('omits quantity-only decimal changes and handles an empty comparison', () => {
+    expect(compare(['A,T,3,0.1,0.3'], ['A,T,7,0.1,0.7']).items).toEqual([]);
+    expect(compare([], [])).toEqual({ items: [], otherCount: 0, otherChange: 0 });
+  });
+
+  it('respects full and partial exclusions in the profit rows', () => {
+    const header = 'Name,Tab,Quantity,Price,Total\n';
+    const opening = parseLootCsv(header + 'Held,A,4,10,40\nIgnored,B,1,8,8');
+    const closing = parseLootCsv(header + 'Held,A,2,15,30\nHeld,B,3,15,45\nIgnored,B,1,20,20')
+      .map(item => ({ ...item, excluded: item.tab === 'B' }));
+    const { rows } = includedLootDiff(opening, closing, 48);
+    expect(marketRevaluationBreakdown(rows).items).toMatchObject([
+      { row: { name: 'Held', baseQty: 2, currQty: 2 }, change: 10 },
+    ]);
+  });
+});
 
 // ─── parseLootCsv ─────────────────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
-import { includedLootDiff, lootValueChange } from './lootUtils';
+import { includedLootDiff, lootValueChange, type DiffRow } from './lootUtils';
 import type { BookedItemCosts } from '../../../shared/covensShareCosts';
 import { enchantInvestment } from './mapEnchants';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
@@ -185,6 +185,7 @@ export interface ProfitResult extends CostBreakdown {
   /** rawReturn + gemBuyOffset + neutralization, minus baseline when present. 0 when no return CSV. */
   lootGain: number;
   marketRevaluation: number | null;
+  includedLootRows: DiffRow[];
   net: number;
   cPerMap: number;
   divPerMap: number;
@@ -225,7 +226,8 @@ export function computeProfit(input: ProfitInputs): ProfitResult {
 
   return {
     ...costs,
-    rawReturn, excludedDrops, manualReturn, gemBuyOffset, lootGain, marketRevaluation, net, div, hasReturn, hasBl,
+    rawReturn, excludedDrops, manualReturn, gemBuyOffset, lootGain, marketRevaluation, includedLootRows: included.rows,
+    net, div, hasReturn, hasBl,
     cPerMap:   mapCount > 0 ? net / mapCount : 0,
     divPerMap: mapCount > 0 ? (net / div) / mapCount : 0,
   };

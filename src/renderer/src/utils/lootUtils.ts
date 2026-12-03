@@ -37,6 +37,21 @@ export function lootValueChange(row: DiffRow) {
   return { inventoryFlow, marketRevaluation: row.delta - inventoryFlow };
 }
 
+/** Rank the price movement of included items independently of their quantity gains or losses. */
+export function marketRevaluationBreakdown(rows: DiffRow[]) {
+  const changes = rows.map(row => ({ row, change: lootValueChange(row).marketRevaluation }))
+    // Decimal CSV totals can leave a floating-point residue when only quantity changed.
+    .filter(({ row, change }) => Math.abs(change) > Number.EPSILON * 4 * Math.max(1, row.baseTotal, row.currTotal))
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || a.row.name.localeCompare(b.row.name));
+  const limit = 6;
+  const rest = changes.slice(limit);
+  return {
+    items: changes.slice(0, limit),
+    otherCount: rest.length,
+    otherChange: rest.reduce((sum, item) => sum + item.change, 0),
+  };
+}
+
 /** Project the two imported snapshots onto the rows selected for farm profit. */
 export function includedLootDiff(baseline: LootItem[], current: LootItem[], baselineTotal: number) {
   const excludedItems = current.filter(item => item.excluded);

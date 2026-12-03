@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { SafeStrategyReader as PublicApi } from '../utils/safeStrategyReader'
 import type { Change, ChangeHistory, HistoryEntry } from '../utils/strategyChangeHistory';
 import { displayCost, latestCorrection } from '../utils/strategyChangeHistory';
-import { COLOR } from '../utils/uiTokens'
 import { Tooltip } from '@mantine/core'
 import type { SafeDetail as StrategyDetail } from '../../../shared/safeStrategy'
 import { fullTagBadge as label } from '../utils/strategyConstants'
@@ -37,7 +36,7 @@ function CorrectionMarker({ history, api, strategy, button }: {
         {more > 0 && <small>+{more} more {more === 1 ? 'change' : 'changes'}</small>}
       </> : <span>{failed ? 'Preview unavailable' : 'Loading…'}</span>}
   </div>
-  return <Tooltip color={COLOR.bgRaised} styles={{ tooltip: { color: COLOR.textSoft, border: `1px solid ${COLOR.borderSoft}` } }} label={preview} position="bottom" opened={visible} multiline>
+  return <Tooltip label={preview} position="bottom" opened={visible} multiline>
     <span onMouseEnter={() => setVisible(true)} onMouseLeave={() => setVisible(false)}
       onFocus={() => setVisible(true)} onBlur={() => setVisible(false)}
       onKeyDown={e => { if (e.key === 'Escape') setVisible(false) }}>{button}</span>

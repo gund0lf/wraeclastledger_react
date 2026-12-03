@@ -83,15 +83,6 @@ const ModGroupEditor = ({
   const [customOpen, setCustomOpen] = useState(false);
   const [newToken, setNewToken] = useState('');
   const [newLabel, setNewLabel] = useState('');
-  const tooltipStyles = {
-    tooltip: {
-      background: COLOR.bgPanel,
-      border: `1px solid ${COLOR.bgHoverStrong}`,
-      padding: '8px 10px',
-      maxWidth: 280,
-      borderRadius: 6,
-    },
-  };
 
   const toggleMod = (modId: string) => {
     const active = group.selected.includes(modId);
@@ -226,7 +217,7 @@ const ModGroupEditor = ({
           return (
             <Tooltip
               key={mod.id}
-              styles={tooltipStyles}
+              py={8} px={10} maw={280}
               label={
                 <Stack gap={4}>
                   <Text size="xs" fw={600} c="white">{mod.label}</Text>

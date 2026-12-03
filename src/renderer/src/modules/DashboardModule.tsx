@@ -48,6 +48,7 @@ import {
 import { LOOT_SUMMARY_ROW_LIMIT, MANUAL_LOOT_NAME_MAX, MANUAL_LOOT_NOTE_MAX } from '../utils/lootSummary';
 import { StatTile } from '../components/ui/StatTile';
 import { ImportedLootCsvs } from '../components/ImportedLootCsvs';
+import { MarketRevaluationTooltip } from '../components/MarketRevaluationTooltip';
 import { csvSource } from '../utils/lootCsvSources';
 import { GettingStartedCard } from '../components/GettingStartedCard';
 import { CollapsibleSection as Section } from '../components/ui/CollapsibleSection';
@@ -1051,7 +1052,8 @@ export const DashboardModule = () => {
             </SimpleGrid>
             {profit.marketRevaluation !== null && <Group justify="space-between">
               <Text size="xs" c="dimmed">Market revaluation</Text>
-              <LootCurrencyValue chaosValue={profit.marketRevaluation} divinePrice={divPrice} mode={lootCurrencyMode} signed />
+              <MarketRevaluationTooltip value={profit.marketRevaluation} rows={profit.includedLootRows}
+                divinePrice={divPrice} mode={lootCurrencyMode} />
             </Group>}
             {!profit.hasReturn && <Text size="xs" c="dimmed" fs="italic" pt={2}>No return CSV — loot not in profit</Text>}
             {pace && (
