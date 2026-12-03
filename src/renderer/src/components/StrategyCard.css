@@ -78,6 +78,10 @@
 .strategy-card-expanded.strategy-card-refined .strategy-card-economic-tile,
 .strategy-card-expanded.strategy-card-refined :is(
   .strategy-card-lower-panel,
+  .strategy-detail-investment,
+  .strategy-card-runs-panel,
+  .strategy-card-run,
+  .strategy-card-run-metric,
   .strategy-card-cost-panel,
   .strategy-card-map-panel,
   .strategy-card-supporting-note,

@@ -11,7 +11,7 @@ describe('Regex session summary presentation', () => {
       avgRarity: 63.3,
       avgPack: 40.8,
       avgCurr: 0,
-    })).toBe('106%Q · 63%R · 41%P');
+    })).toBe('106% Quantity · 63% Rarity · 41% Pack Size');
   });
 
   it('retains a positive Currency average', () => {
@@ -20,7 +20,7 @@ describe('Regex session summary presentation', () => {
       avgRarity: 67.3,
       avgPack: 43.4,
       avgCurr: 64.2,
-    })).toBe('114%Q · 67%R · 43%P · 64% Curr');
+    })).toBe('114% Quantity · 67% Rarity · 43% Pack Size · 64% More Currency');
   });
 
   it('shows a positive Scarabs average after the existing map metrics', () => {
@@ -30,7 +30,7 @@ describe('Regex session summary presentation', () => {
       avgPack: 48.7,
       avgCurr: 18.2,
       avgScarabs: 39.2,
-    })).toBe('114%Q · 129%R · 49%P · 18% Curr · 39% Scarabs');
+    })).toBe('114% Quantity · 129% Rarity · 49% Pack Size · 18% More Currency · 39% Scarabs');
   });
 });
 

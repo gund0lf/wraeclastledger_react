@@ -78,6 +78,7 @@
   padding: 7px 8px;
 }
 
+.atlas-calc-tree-groups > section > :not(:first-child) { margin-inline-start: 10px; }
 .atlas-tree-bonus-rows { margin: 6px 0 0; font-size: var(--mantine-font-size-xs); }
 .atlas-tree-bonus-rows > div { display: flex; justify-content: space-between; gap: 8px; padding-block: 2px; }
 .atlas-tree-bonus-rows dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }

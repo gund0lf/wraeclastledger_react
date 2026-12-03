@@ -363,7 +363,7 @@ export const AtlasCalcModule = ({ embedded = false }: { embedded?: boolean } = {
         {(treeBonuses.length > 0 || treeNotes.length > 0 || currentCalc?.additionalRandomModifier || choiceNodes.length > 0 || currentCalc?.surpassingChances) && <section aria-label="Atlas tree">
           <AtlasCalcSectionBar title="Atlas tree" meta={[treeBonuses.length + (treeBonuses.length === 1 ? " bonus" : " bonuses"), choiceNodes.length + (choiceNodes.length === 1 ? " choice" : " choices")].join(" · ")} open={treeOpen}
             onClick={() => setTreeOpen(open => !open)} />
-          {treeOpen && <Stack gap="xs" className="atlas-calc-section-content">
+          {treeOpen && <Stack gap="xs" className="atlas-calc-section-content atlas-calc-tree-groups">
             {(treeBonuses.length > 0 || treeNotes.length > 0 || currentCalc?.additionalRandomModifier) && <section aria-label="Atlas tree bonuses">
               <Text size="xs" fw={600}>Atlas tree bonuses</Text>
               <dl className="atlas-tree-bonus-rows">{treeBonuses.map(([name, value]) =>

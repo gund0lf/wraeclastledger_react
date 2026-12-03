@@ -23,7 +23,7 @@ describe('desktop release presentation', () => {
   });
   it('labels measured Atlas Drops and More Threads in the generated summary', () => {
     const averages = {avgQuant: 64, avgRarity: 33, avgPack: 19, avgCurr: 0, avgScarabs: 77, atlasDrops: true, avgThreads: 60};
-    expect(formatRegexAverageSummary(averages)).toBe('64% Atlas Drops · 33%R · 19%P · 60% More Threads');
+    expect(formatRegexAverageSummary(averages)).toBe('64% Atlas Drops · 33% Rarity · 19% Pack Size · 60% More Threads');
   });
   it('uses only a verified default and honours an explicit new-name choice', () => {
     const prefs = { ...recognition.emptyAuthorPreferences(), defaultRegistrationId: 'a', registrations: [

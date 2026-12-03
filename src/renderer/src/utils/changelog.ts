@@ -10,6 +10,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.120', date: 'Unreleased', changes: [
+    'Regex averages use full stat names. Atlas Calc indents the rows under each tree heading.',
+    'In Strategy Browser, Run evidence and Map investment match the other panels, and Map averages uses Div Cards.',
+  ] },
   { version: '1.0.119', date: '2026-12-03', changes: ['Rolling costs accept a per-orb price with x or *. Mistyped prices keep the previous amount.', 'Quick Strategy Browser filter changes load the final selection once.'] },
   { version: '1.0.118', date: '2026-12-03', changes: ['Live strategies with recorded runs now show their run details and available author actions together when the card opens.'] },
   { version: '1.0.117', date: '2026-12-03', changes: ['New shares record the chisel, Delirium Orb and Astrolabe costs booked for each run.', 'New shares can save notes for later when the share code is too long. Discord cards point to the full notes when an edit or correction shortens them.'] },

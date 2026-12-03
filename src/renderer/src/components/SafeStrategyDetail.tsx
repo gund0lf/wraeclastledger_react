@@ -30,7 +30,7 @@ import { formatActiveTime } from '../utils/timeEstimate'
 import './StrategyCard.css'
 
 function Metrics({ values }: { values: Array<[string, number | null | undefined, string?]> }) {
-  return <Group gap="xs" grow>{values.map(([label, value, unit]) => <Card key={label} withBorder p="xs" style={{ minWidth: 105 }}>
+  return <Group gap="xs" grow>{values.map(([label, value, unit]) => <Card key={label} className="strategy-card-run-metric" withBorder p="xs" style={{ minWidth: 105 }}>
     <Text size="xs" c="dimmed">{label}</Text><Text size="sm" fw={600} c={value != null && value < 0 ? 'red' : undefined}>{safeNumber(value, unit)}</Text>
   </Card>)}</Group>
 }
@@ -121,7 +121,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
   const singleRun = !pooled && runs?.length === 1 ? runs[0] : null
   const extraTiles = usesThreads ? ([
     ['More Maps', pooledAtlasDrops(runs, 'more_maps')], ['More Threads', pooledAtlasDrops(runs, 'more_threads')],
-    ['Divination cards', pooledAtlasDrops(runs, 'div_cards')],
+    ['Div Cards', pooledAtlasDrops(runs, 'div_cards')],
   ] as const) : []
   const scarabs = costs?.scarabs ?? d.setup.scarabs
   const chisel = costs?.chisel?.name ?? d.setup.chisel
@@ -168,7 +168,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
     {error && <Alert color="orange" p="xs">{error}<Button size="compact-xs" onClick={() => { setError(null); setRetry(v => v + 1) }}>Retry evidence</Button></Alert>}
     {runs && <details className="strategy-card-runs-panel" style={{ ...panelStyle, marginBottom: 8 }}>
       <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Run evidence ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
-      <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} withBorder p="xs"><Stack gap="xs">
+      <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} className="strategy-card-run" withBorder p="xs"><Stack gap="xs">
         <Text size="sm" fw={600}>Run {r.ordinal} · {r.contributed_on ?? 'date unrecorded'}</Text>
         <RunDelirium run={r} /><DeviceItems run={r} />
         <Metrics values={[[ 'Maps', r.observed.map_count ], ['Investment', r.economics.total_invest_chaos, 'c'], ['Net', r.economics.net_profit_chaos, 'c'], ['Divine at time', r.economics.divine_price_chaos, 'c'], ['Minutes', r.timing.reported_minutes]]} />

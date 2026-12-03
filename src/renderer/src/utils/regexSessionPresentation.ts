@@ -11,13 +11,13 @@ export interface RegexSessionAverages {
 export function formatRegexAverageSummary(averages: RegexSessionAverages): string {
   const avgScarabs = averages.avgScarabs ?? 0;
   const parts = [
-    `${averages.avgQuant.toFixed(0)}%${averages.atlasDrops ? ' Atlas Drops' : 'Q'}`,
-    `${averages.avgRarity.toFixed(0)}%R`,
-    `${averages.avgPack.toFixed(0)}%P`,
+    `${averages.avgQuant.toFixed(0)}% ${averages.atlasDrops ? 'Atlas Drops' : 'Quantity'}`,
+    `${averages.avgRarity.toFixed(0)}% Rarity`,
+    `${averages.avgPack.toFixed(0)}% Pack Size`,
   ];
 
   if (averages.avgCurr > 0) {
-    parts.push(`${averages.avgCurr.toFixed(0)}% Curr`);
+    parts.push(`${averages.avgCurr.toFixed(0)}% More Currency`);
   }
   if (averages.atlasDrops && averages.avgThreads !== undefined) {
     parts.push(`${averages.avgThreads.toFixed(0)}% More Threads`);
