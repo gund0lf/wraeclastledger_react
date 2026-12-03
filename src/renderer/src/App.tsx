@@ -16,6 +16,7 @@ import { scheduleLiveDivineRetry, useSessionStore } from './store/useSessionStor
 import { useUIStore } from './store/useUIStore';
 import { parseMapClipboard } from './utils/mapParser';
 import { getGameDataStatus, initGameData } from './utils/gameData';
+import { watchLeagueSchedule } from './utils/leagueSchedule';
 import { UpdateBanner, APP_VERSION } from './UpdateBanner';
 import { IconArrowsMaximize, IconArrowsMinimize, IconRefresh } from '@tabler/icons-react';
 import { FONT } from './utils/uiTokens';
@@ -90,6 +91,7 @@ function App({ initialLayoutRawValue }: { initialLayoutRawValue: string | null }
   useEffect(() => scheduleLiveDivineRetry(), [sessionNonce, sessionLifecycle, leagueOverride]);
   const repositorySaveError = useSessionStore((state) => state.saveError);
   const [gameDataStatus, setGameDataStatus] = useState(getGameDataStatus);
+  useEffect(watchLeagueSchedule, []);
   const panelRequestNonce = useUIStore((state) => state.panelRequestNonce);
   const panelRequestComponent = useUIStore((state) => state.panelRequestComponent);
   const clearPanelRequest = useUIStore((state) => state.clearPanelRequest);

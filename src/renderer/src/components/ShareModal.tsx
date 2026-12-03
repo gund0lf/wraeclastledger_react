@@ -40,6 +40,8 @@ import {
 import './ShareModal.css';
 import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { AuthorShareControls } from './AuthorShareControls';
+import { LeagueScheduleNotice } from './LeagueScheduleNotice';
+import { scheduledEnd, sharingPending, useLeagueSchedule } from '../utils/leagueSchedule';
 import { useEditorCapabilities } from '../utils/useEditorCapabilities';
 import { notesAllowanceText } from '../utils/editorNotesBudget';
 import { cardOverflowMessage } from '../utils/exportBudget';
@@ -112,6 +114,12 @@ interface Props {
 export const ShareModal = (props: Props) => {
   const { sessionNonce, currentSessionIdentity, settings } = useSessionKeys('sessionNonce', 'currentSessionIdentity', 'settings');
   const scope = JSON.stringify([sessionNonce, currentSessionIdentity, settings.leagueName, settings.atlasTreeUrl]);
+  useLeagueSchedule();
+  if (scheduledEnd(settings.leagueName) || sharingPending(settings.leagueName)) return (
+    <Modal opened={props.opened} onClose={props.onClose} title="Share My Session" size={500}>
+      <Stack><LeagueScheduleNotice league={settings.leagueName} /><Button onClick={props.onClose}>Close</Button></Stack>
+    </Modal>
+  );
   return <ShareAtlasGate key={scope} {...props} />;
 };
 

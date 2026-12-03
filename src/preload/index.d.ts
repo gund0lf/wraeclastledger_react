@@ -61,6 +61,7 @@ declare global {
       fetchEconomyIcons: (family: 'exchange' | 'stash', league: string, type: string) => Promise<{ icons: { name: string; icon: string }[] | null; slugs: string[]; names: string[]; prices?: { name: string; chaos: number }[]; status?: number; retryAfter?: string | null; error: string | null }>
       fetchTradeItemCatalog: () => Promise<{ catalog: TradeItemCatalog; error: string | null }>
       fetchLeagueIndex: () => Promise<{ leagues: string[] | null; error: string | null }>
+      fetchLeagueSchedule: (baseUrl: string) => Promise<unknown>
       readGameDataCache: () => Promise<{ manifest: unknown | null; error: string | null }>
       writeGameDataCache: (manifest: unknown) => Promise<{ ok: boolean; error: string | null }>
       fetchGameDataLatest: (baseUrl: string) => Promise<{ payload: { revision: number; manifest: unknown } | null; error: string | null }>

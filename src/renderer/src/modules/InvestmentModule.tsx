@@ -24,7 +24,9 @@ import {
   nextScarabSelection,
 } from '../utils/investmentSetup';
 import { fcSep } from '../utils/parseDiscordExport';
-import { KNOWN_LEAGUES, orderedLeagueOptions, confirmedLeagueSync, fetchSelectableLeagues, currentLeagueSync } from '../utils/league';
+import { LeagueScheduleNotice } from '../components/LeagueScheduleNotice';
+import { KNOWN_LEAGUES, orderedLeagueOptions, confirmedLeagueSync, fetchSelectableLeagues, currentLeagueSync, mapDisplayLeague } from '../utils/league';
+import { useLeagueSchedule } from '../utils/leagueSchedule';
 import { deliriumOrbRule, paidDeliriumOrbLimit } from '../../../shared/deliriumOrbs';
 import { isCrossLeagueSession, isLiveSessionLeagueMismatch } from '../utils/historicalSession';
 import { chiselItemName, deliOrbItemName } from '../utils/itemIcons';
@@ -232,7 +234,8 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
     setLeagueList(await fetchSelectableLeagues());
   };
   const historical = sessionLifecycle === 'historical';
-  const deviceLeague = settings.leagueName || currentLeagueSync() || KNOWN_LEAGUES[0];
+  useLeagueSchedule();
+  const deviceLeague = mapDisplayLeague(settings.leagueName, sessionLifecycle, maps.length);
   const deviceRules = getManifest().leagueRules?.[deviceLeague];
   const leagueOptions = useMemo(() => {
     const names = orderedLeagueOptions([...leagueList, leagueOverride, settings.leagueName]);
@@ -659,6 +662,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
         </div>
 
         <Stack gap={isMaximized ? 10 : 6}>
+          <LeagueScheduleNotice league={settings.leagueName} session auto={!leagueOverride} />
           {liveLeagueMismatch && (
             <Alert color="yellow" variant="light" p="xs" title="Previous-league working session">
               <Text size={isMaximized ? 'sm' : 'xs'}>

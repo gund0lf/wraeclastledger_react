@@ -1,5 +1,6 @@
 import { getAtlasCompletionBonus, getManifest } from '../utils/gameData';
-import { currentLeagueSync, KNOWN_LEAGUES } from '../utils/league';
+import { mapDisplayLeague } from '../utils/league';
+import { useLeagueSchedule } from '../utils/leagueSchedule';
 import {
   Card, Text, Group, Stack, Badge, Divider, ActionIcon,
   Button, SegmentedControl, Table, Checkbox, TextInput,
@@ -152,7 +153,8 @@ export const DashboardModule = () => {
   // store-level guards already freeze prices/league/points; this is the
   // visible explanation.
   const crossLeague = isCrossLeagueSession(sessionLifecycle, settings.leagueName);
-  const deviceLeague = settings.leagueName || currentLeagueSync() || KNOWN_LEAGUES[0];
+  useLeagueSchedule();
+  const deviceLeague = mapDisplayLeague(settings.leagueName, sessionLifecycle, maps.length);
   const usesThreads = Boolean(getManifest().leagueRules?.[deviceLeague]?.threadSlots);
 
   const atlasCalc = hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead?.calc : undefined;

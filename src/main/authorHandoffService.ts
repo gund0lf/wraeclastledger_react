@@ -1,4 +1,5 @@
 import { editorFeatureEnabled } from '../shared/authorHandoff'
+import { endedMessage } from '../shared/leagueEnd'
 import { createHash } from 'node:crypto'
 import { AuthorHandoffVault, ProtectedShareStorageError, ShareRecoveryConfirmationError, PendingNameRequestError, type NameShareBinding } from './authorHandoffVault'
 import { DurableShareTracker } from './durableShareTracker'
@@ -61,6 +62,9 @@ function rateLimitMessage(seconds: number | undefined, subject: string): string 
   return `Too many ${subject} requests. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`
 }
 function exchangeError(status: number, parsed?: unknown, retryAfter?: string | null): AuthorExchangeError {
+  if (status === 409 && exact(parsed, ['error','league']) && parsed.error === 'league_ended' &&
+    typeof parsed.league === 'string' && /^[\p{L}\p{M}\p{N} '-]{1,80}$/u.test(parsed.league))
+    return new AuthorExchangeError(endedMessage(parsed.league), true, status, 'league_ended')
   const code = errorCode(parsed)
   const seconds = retrySeconds(retryAfter ?? null)
   return new AuthorExchangeError(status === 429

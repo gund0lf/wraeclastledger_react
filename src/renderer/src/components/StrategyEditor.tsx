@@ -10,6 +10,7 @@ import { TAG_OPTIONS } from '../utils/strategyConstants'
 import { authorCommandHelp } from '../utils/authorCommandHelp'
 import { startAuthorPolling } from '../utils/authorPolling'
 import { safeNumber } from '../utils/safeStrategyPresentation'
+import { endedMessage, scheduledEnd, useLeagueSchedule } from '../utils/leagueSchedule'
 
 interface Props {
   detail: SafeDetail; runs: SafeRun[] | null; features: EditorCapabilities
@@ -115,6 +116,13 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
       return next
     })
   }
+  useLeagueSchedule()
+  if (detail.league && scheduledEnd(detail.league)) return <Modal opened onClose={close} title="Edit strategy">
+    <Stack><Alert color="gray">{endedMessage(detail.league)}</Alert>
+      {canName && detail.attribution === null && <Button onClick={() => { close(); onName() }}>Name this strategy</Button>}
+      <Button variant="default" onClick={close}>Close</Button>
+    </Stack>
+  </Modal>
   return <Modal opened onClose={close} title="Edit strategy" size="lg">
     <Stack gap="sm">
       <Text fw={600}>{detail.title || 'Untitled strategy'} · Revision {detail.revision}</Text>

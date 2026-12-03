@@ -105,6 +105,7 @@ const api = {
   fetchLeagueIndex: (): Promise<{ leagues: string[] | null; error: string | null }> =>
     ipcRenderer.invoke('poeninja:league-index'),
   // Game-data manifest disk cache (utils/gameData.ts loader, rollover step 2).
+  fetchLeagueSchedule: (baseUrl: string): Promise<unknown> => ipcRenderer.invoke('gamedata:fetch-schedule', baseUrl),
   readGameDataCache: (): Promise<{ manifest: unknown | null; error: string | null }> =>
     ipcRenderer.invoke('gamedata:read-cache'),
   writeGameDataCache: (manifest: unknown): Promise<{ ok: boolean; error: string | null }> =>

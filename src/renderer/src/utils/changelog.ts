@@ -10,6 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.116', date: 'Unreleased', changes: ['New sessions follow confirmed league dates. After league end you can keep tracking locally, and published strategies are preserved. Verified first name claims remain available.'] },
   {
     version: '1.0.115', date: '2026-12-03',
     changes: ['Reopening a saved share checks the current listing before showing its Discord status. After your listing and card are removed, use Share again from the original session.',

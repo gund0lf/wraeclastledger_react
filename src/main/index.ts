@@ -7,7 +7,7 @@ import { AuthorHandoffService } from './authorHandoffService'
 import { ClipboardWatcher } from './clipboardWatcher'
 import { assertOverlayRecorderOwner, OverlayShortcuts } from './overlayShortcuts'
 import { isClipboardWatchToken, isMainClipboardSender, observeClipboardDocumentReplacement } from '../shared/clipboardCapture'
-import { authorServiceOrigin } from '../shared/strategyApi'
+import { authorServiceOrigin, PRODUCTION_STRATEGY_API_ORIGIN } from '../shared/strategyApi'
 import { AUTHOR_HANDOFF_CHANNEL } from '../shared/authorHandoff'
 import { deriveRepositoryPaths } from './sessionRepositoryCore'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -1086,6 +1086,19 @@ ipcMain.handle('gamedata:write-cache', async (_event, manifest: unknown) => {
 // override); validated to http(s) before use. Returns the spec's
 // { revision, manifest } payload verbatim — the renderer validates content
 // (isValidManifest) and decides adoption; main only moves bytes.
+ipcMain.handle('gamedata:fetch-schedule', async (_event, baseUrl: string) => {
+  if (typeof baseUrl !== 'string') return null;
+  const review = authorServiceOrigin({ packaged: app.isPackaged, development: is.dev, reviewOrigin: baseUrl });
+  if (baseUrl !== PRODUCTION_STRATEGY_API_ORIGIN && baseUrl !== review) return null;
+  try {
+    const res = await fetch(baseUrl + '/game-data/latest', {
+      headers: { Accept: 'application/vnd.wraeclastledger.league-schedule+json' },
+      redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    return res.ok ? await res.json() : null;
+  } catch { return null; }
+});
+
 ipcMain.handle('gamedata:fetch-latest', async (_event, baseUrl: string) => {
   if (typeof baseUrl !== 'string' || !/^https?:\/\//.test(baseUrl))
     return { payload: null, error: 'invalid base url' };

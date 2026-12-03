@@ -30,6 +30,8 @@
 // (below) auto-selects whichever KNOWN_LEAGUES entry has live data first, so adding
 // a new event/league does NOT require changing CURRENT_LEAGUE — it only requires
 // adding the entry to KNOWN_LEAGUES (newest-first).
+import { scheduledEnd, scheduledSessionLeague as scheduledLeague } from './leagueSchedule';
+
 export const CURRENT_LEAGUE = 'Covens';
 
 export const KNOWN_LEAGUES: string[] = [
@@ -67,7 +69,7 @@ export function supportsEmpoweredMirage(league: string): boolean {
 /** Has this league's known end date passed? Unknown end = never ended. */
 export function isLeagueEnded(name: string, now: number = Date.now()): boolean {
   const ends = LEAGUE_ENDS_AT[name];
-  return !!ends && now >= Date.parse(ends);
+  return scheduledEnd(name, now) || (!!ends && now >= Date.parse(ends));
 }
 
 /**
@@ -159,6 +161,8 @@ async function detect(): Promise<ActiveContext> {
 export async function getActiveContext(retryFallback = false): Promise<ActiveContext> {
   // Override wins outright — no probe, no cache involvement.
   if (leagueOverride) return { leagueName: leagueOverride, source: 'override' };
+  const active = scheduledLeague();
+  if (active !== undefined) return { leagueName: active ?? '', source: active ? 'detected' : 'fallback' };
   // A process may stay open across an event boundary. Do not let a context
   // detected before `endsAt` live forever in memory; the next consumer after
   // the boundary must re-probe and flow the new league into price/icon caches.
@@ -172,7 +176,9 @@ export async function getActiveContext(retryFallback = false): Promise<ActiveCon
       fallbackSince = ctx.source === 'fallback' ? Date.now() : null;
       cachedFetchPromise = null;
     }
-    return ctx;
+    const latest = scheduledLeague();
+    if (leagueOverride) return { leagueName: leagueOverride, source: 'override' as const };
+    return latest === undefined ? ctx : { leagueName: latest ?? '', source: latest ? 'detected' as const : 'fallback' as const };
   });
   cachedFetchPromise = pending;
   return pending;
@@ -191,13 +197,14 @@ export async function getCurrentLeague(retryFallback = false): Promise<string> {
  * Phase 1.5, historical-session protection.)
  */
 export function currentLeagueSync(): string | null {
-  return leagueOverride ?? cachedContext?.leagueName ?? null;
+  const scheduled = scheduledLeague();
+  return leagueOverride ?? (scheduled === undefined ? cachedContext?.leagueName ?? null : scheduled);
 }
 
 /** An empty live session can show the active league's controls before detection
  * seeds the session. The display fallback must never assign a league to history. */
 export function mapDisplayLeague(savedLeague: string, lifecycle: 'live' | 'historical', mapCount: number): string {
-  if (!savedLeague && lifecycle === 'live' && mapCount === 0) return currentLeagueSync() ?? CURRENT_LEAGUE;
+  if (!savedLeague && lifecycle === 'live' && mapCount === 0) return currentLeagueSync() ?? (scheduledLeague() === null ? '' : CURRENT_LEAGUE);
   return savedLeague;
 }
 
@@ -212,6 +219,8 @@ export function mapDisplayLeague(savedLeague: string, lifecycle: 'live' | 'histo
  */
 export function confirmedLeagueSync(): string | null {
   if (leagueOverride) return leagueOverride;
+  const scheduled = scheduledLeague();
+  if (scheduled !== undefined) return scheduled;
   if (cachedContext && cachedContext.source !== 'fallback') return cachedContext.leagueName;
   return null;
 }
