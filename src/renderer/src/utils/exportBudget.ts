@@ -130,7 +130,7 @@ export function projectBestDecoratedLength(
 // ── Notes budget ────────────────────────────────────────────────────────────
 // The notes line the export gains when notes are non-empty:
 // `\n` + notes marker + ` **Notes:** ` + <the notes text>
-const NOTES_LINE_OVERHEAD = 1 + EXPORT_EMOJI.notes.uni.length + ' **Notes:** '.length;
+export const NOTES_LINE_OVERHEAD = 1 + EXPORT_EMOJI.notes.uni.length + ' **Notes:** '.length;
 
 export interface ShareBudget {
   /** Compact author paste length. */

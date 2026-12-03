@@ -242,8 +242,8 @@ export class AuthorHandoffService {
       return this.features
     }
     if (!this.options.origin) throw new Error('Disabled')
-    if ((exact(input, ['action']) || exact(input, ['action','format']) && (input.format === 'covens-costs-v1' || input.format === 'covens-enchants-v1' || input.format === 'covens-enchants-v2' || input.format === 'farm-profit-v2')) && input.action === 'share-formats') {
-      const format = 'format' in input ? input.format as 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' : 'covens-v1'
+    if ((exact(input, ['action']) || exact(input, ['action','format']) && (input.format === 'covens-costs-v1' || input.format === 'covens-enchants-v1' || input.format === 'covens-enchants-v2' || input.format === 'farm-profit-v2' || input.format === 'booked-item-costs-v1')) && input.action === 'share-formats') {
+      const format = 'format' in input ? input.format as 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' : 'covens-v1'
       const state = await this.call('/state?format=' + format).catch(() => null)
       const support = covensFormatSupport(state, format)
       if (support === null) throw new AuthorExchangeError(format === 'covens-v1' ? COVENS_CHECK_FAILED : COST_CHECK_FAILED)
@@ -438,7 +438,7 @@ export class AuthorHandoffService {
           ? error.status === 429 ? rateLimitMessage(error.retryAfterSeconds, 'strategy')
             : publicReadMessages[error.status] ?? 'Could not load the public strategy data. Refresh and retry.'
           : 'Could not reach online strategies. Retry later. Local tracking and saved sessions are still available.', false,
-          missing ? 404 : offline ? 0 : error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2','thread-corrections-v1'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
+          missing ? 404 : offline ? 0 : error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2','thread-corrections-v1','booked-item-costs-v1'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
       }
     }
     if (exact(input, ['action']) && input.action === 'state') {
@@ -509,14 +509,15 @@ export class AuthorHandoffService {
       const loot = parsedCore[10]
       if ((loot?.v === 2 || loot?.[2]?.[12] === 2) && await this.dispatch({ action: 'share-formats', format: 'farm-profit-v2' }) !== true)
         throw new AuthorExchangeError('The server cannot accept farm profit with separate market changes yet. Try again after the server update.')
-      if (parsedCore[0] === 9 || parsedCore[0] === 8) {
-        const costs = parsedCore[0] === 9 && await this.dispatch({ action: 'share-formats', format: 'covens-costs-v1' }) === true
+      if ([8, 9, 10].includes(parsedCore[0])) {
+        const costs = parsedCore[0] >= 9 && await this.dispatch({ action: 'share-formats', format: 'covens-costs-v1' }) === true
         const needsEnchants = ['deified_maps','enchants','primary_enchant','ember_used'].some(key => Object.hasOwn(parsedCore[12], key))
         const mixed = needsEnchantV2(parsedCore[12])
         const enchants = costs && needsEnchants && await this.dispatch({ action: 'share-formats', format: mixed ? 'covens-enchants-v2' : 'covens-enchants-v1' }) === true
-        core = compatibleShareCore(core, costs, enchants, mixed && enchants)
+        const items = costs && parsedCore[0] === 10 && await this.dispatch({ action: 'share-formats', format: 'booked-item-costs-v1' }) === true
+        core = compatibleShareCore(core, costs, enchants, mixed && enchants, items)
       }
-      if ([8,9].includes(JSON.parse(core)[0])) {
+      if ([8,9,10].includes(JSON.parse(core)[0])) {
         const previous = await this.dispatch({ action: 'share-result', context: c, sessionIdentity, targetGeneration, refresh: true }) as AuthorResults['share-result']
         if (previous && (previous.accepted || previous.status === 'restore_review'))
           throw new AuthorExchangeError(previous.accepted ? messages.share_already_accepted : messages.share_restore_review)

@@ -143,7 +143,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
             value={tags} onChange={setTags} />
           <Textarea label="Notes" autosize minRows={3} maxRows={10} value={notes} onChange={e => { touchedNotes.current = true; setNotes(e.currentTarget.value) }}
             description={notes.length.toLocaleString('en-US') + ' / 4,000 characters'} />
-          <Text size="xs" c="dimmed">{notesMax === null ? 'The app and website show your full notes. Discord shows as much as fits.' : notesAllowanceText(notesMax, notes.length)}</Text>
+          <Text size="xs" c="dimmed">{notesMax === null ? 'The app and website show your full notes. Discord shows as much as fits.' : notesAllowanceText(notesMax, notes.length, true)}</Text>
         </>}
         {mode === 'costs' && features.corrections && <>
           {!runs ? <Text size="sm">Loading run evidence…</Text> : !eligible.length && <Text size="sm">No eligible run costs were recorded.</Text>}

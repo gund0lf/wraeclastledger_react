@@ -65,35 +65,27 @@ export class SafeStrategyReader {
   }
   private async readEvidence(d: SafeDetail): Promise<SafeRun[]> {
     const runs: SafeRun[] = [], cursors = new Set<string>()
-    let format = getManifest().leagueRules?.[d.league ?? '']?.threadSlots ? 'thread-corrections-v1' : 'farm-profit-v2'
+    const formats = getManifest().leagueRules?.[d.league ?? '']?.threadSlots
+      ? ['booked-item-costs-v1', 'thread-corrections-v1', 'farm-profit-v2', 'covens-enchants-v2', 'covens-enchants-v1', 'covens-costs-v1']
+      : ['farm-profit-v2', '']
+    let formatIndex = 0
     let cursor: string | null = null
     do {
       const params = new URLSearchParams({ revision: String(d.revision), read_version: d.read_version, limit: '20' })
-      if (format) params.set('format', format)
       if (cursor) params.set('cursor', cursor)
-      const readPage = () => this.read(`${safeDetailPath(d)}/evidence?${params}`)
-      const body = await readPage().catch(error => {
-        if (cursor || format !== 'thread-corrections-v1' || error?.status !== 400) throw error
-        format = 'farm-profit-v2'
-        params.set('format', format)
-        return readPage()
-      }).catch(error => {
-        if (cursor || format !== 'farm-profit-v2' || error?.status !== 400) throw error
-        format = getManifest().leagueRules?.[d.league ?? '']?.threadSlots ? 'covens-enchants-v2' : ''
+      let body: unknown
+      for (;;) {
+        const format = formats[formatIndex]
         if (format) params.set('format', format)
         else params.delete('format')
-        return readPage()
-      }).catch(error => {
-        if (cursor || format !== 'covens-enchants-v2' || error?.status !== 400) throw error
-        format = 'covens-enchants-v1'
-        params.set('format', format)
-        return readPage()
-      }).catch(error => {
-        if (cursor || format !== 'covens-enchants-v1' || error?.status !== 400) throw error
-        format = 'covens-costs-v1'
-        params.set('format', format)
-        return readPage()
-      })
+        try {
+          body = await this.read(`${safeDetailPath(d)}/evidence?${params}`)
+          break
+        } catch (error) {
+          if (cursor || (error as { status?: number } | null)?.status !== 400 || formatIndex + 1 >= formats.length) throw error
+          formatIndex++
+        }
+      }
       const page = parseSafeEvidence(body)
       if (page.strategy_id !== d.id || page.revision !== d.revision || page.read_version !== d.read_version ||
         page.runs.some((r, i) => r.ordinal !== runs.length + i + 1) || runs.length + page.runs.length > 100)

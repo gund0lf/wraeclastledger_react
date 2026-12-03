@@ -34,6 +34,9 @@ it('shares only common per-map prices in their recorded currency and applies eac
   expect(preview.net).toBe(19826)
 })
 it('reports remaining notes space and shows only the count beside the overflow hint', () => {
+  expect(notesAllowanceText(240,320,true)).toContain('About 197 of your 320')
+  expect(notesAllowanceText(24,320,true)).toContain('About 23 of your 320')
+  expect(notesAllowanceText(32,320,true)).toContain('About 0 of your 320')
   expect(notesAllowanceText(240,60)).toBe('Discord card: about 180 characters left for notes.')
   expect(notesAllowanceText(240,320)).toBe('About 240 of your 320 characters will appear on Discord. The app and website will show all 320.')
   expect(cardOverflowMessage(2020,true)).toBe('The Discord card is 20 characters over the 2,000-character limit.')

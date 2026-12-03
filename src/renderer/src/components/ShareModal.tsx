@@ -180,6 +180,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const [authorReview, setAuthorReview] = useState<boolean | null>(null);
   type FormatStatus = boolean | 'checking' | 'unknown';
   const [costsSupported, setCostsSupported] = useState<FormatStatus>('checking');
+  const [itemsSupported, setItemsSupported] = useState<FormatStatus>('checking');
   const [canShareCovens, setCanShareCovens] = useState<FormatStatus>('checking');
   const [formatAttempt, setFormatAttempt] = useState(0);
   const [authorReviewError, setAuthorReviewError] = useState<string | null>(null);
@@ -192,6 +193,10 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     let stopped = false;
     setCanShareCovens('checking');
     setCostsSupported('checking');
+    setItemsSupported('checking');
+    void window.api.authorHandoff({ action: 'share-formats', format: 'booked-item-costs-v1' }).then(r => {
+      if (!stopped) setItemsSupported(r.ok ? r.value : 'unknown');
+    }).catch(() => { if (!stopped) setItemsSupported('unknown'); });
     void window.api.authorHandoff({ action: 'share-formats', format: 'covens-costs-v1' }).then(r => {
       if (!stopped) setCostsSupported(r.ok ? r.value : 'unknown');
     }).catch(() => { if (!stopped) setCostsSupported('unknown'); });
@@ -570,7 +575,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         }) : Promise.resolve(false);
       setDiscordWireResult({ wire: '', error: null, pending: true });
       supportsMixed.then(supported => window.api.encodeDiscordShare(compatibleShareCore(
-        authorCore, costsSupported === true && authorReview === true, supported, supported))).then((result) => {
+        authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
           wire: result.token ?? '',
@@ -597,7 +602,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       });
     }
     return () => { cancelled = true; };
-  }, [parsedDiscordExport, authorCore, costsSupported, authorReview, structured.fields]);
+  }, [parsedDiscordExport, authorCore, costsSupported, itemsSupported, authorReview, structured.fields]);
   const discordWire = discordWireResult.wire;
   const discordWireError = discordWireResult.error;
   const visibleExport = postedCardExport(discordExport, parsedDiscordExport);
@@ -626,13 +631,13 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const missingDivinePrice = !hasShareDivinePrice(settings.divinePrice);
   const tagIssue = evidenceTargetId ? null : shareTagIssue(shareTags, settings.leagueName, initialTags);
   const tagChoices = ALL_TYPE_TAGS.filter(tag => !shareTagIssue([tag], settings.leagueName, initialTags));
-  const costFormatNeeded = Boolean(structured.fields && authorCore && JSON.parse(authorCore)[0] === 9);
+  const costFormatNeeded = Boolean(structured.fields && authorCore && [9, 10].includes(JSON.parse(authorCore)[0]));
   const formatIssue = !structured.fields ? null
     : canShareCovens === 'unknown' ? COVENS_CHECK_FAILED
     : canShareCovens === false ? COVENS_SHARE_UNAVAILABLE
     : canShareCovens === 'checking' ? 'Checking sharing availability…'
-    : costFormatNeeded && costsSupported === 'unknown' ? COST_CHECK_FAILED
-    : costFormatNeeded && costsSupported === 'checking' ? 'Checking cost breakdown support…' : null;
+    : costFormatNeeded && (costsSupported === 'unknown' || (costsSupported === true && itemsSupported === 'unknown')) ? COST_CHECK_FAILED
+    : costFormatNeeded && (costsSupported === 'checking' || (costsSupported === true && itemsSupported === 'checking')) ? 'Checking cost breakdown support…' : null;
   const unsupportedOrbSpend = structured.error || formatIssue;
   const unsupportedOrbCount = !settings.deliriumOrbSpend && Boolean(settings.advDeliOrbType) && settings.advDeliOrbQtyPerMap > LEGACY_DELIRIUM_ORB_LIMIT;
   const shareIncomplete = !missingDivinePrice && shareMissingFields.length > 0;
@@ -670,6 +675,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     } catch { setNotesError('Could not save your notes draft. Try again.'); }
     finally { setSavingNotes(false); }
   }
+  const deferNotesAction = allowDeferredNotes && stratNotes.length > 0 ? <>
+    <button type="button" className="share-without-notes" disabled={savingNotes} onClick={shareWithoutNotes}>Share without them</button>,
+    then add them in full afterward via Strategy Browser → open your strategy → Edit strategy → Notes.</> : null;
   const titleIssue = validStrategyTitle(stratName.replace(/^ +| +$/g, '')) ? null : 'Use a single-line title of up to 80 characters without control or direction characters.';
   const previewBlockReason = titleIssue ?? tagIssue ?? (previewWithheld ? 'Review the sharing requirements above the bot card preview.' : cardOverflow);
   const copyDisabled = !!titleIssue || authorReview !== false || unsupportedSavedTarget || previewWithheld || discordWireResult.pending
@@ -982,8 +990,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
             autosize minRows={2} maxRows={4} />
           {notesError && <Text size="xs" c="red" role="alert">{notesError}</Text>}
           {showNotesHint ? <Text size="xs" role="status">These notes are too long for the Discord card.{' '}
-            <button type="button" className="share-without-notes" disabled={savingNotes} onClick={shareWithoutNotes}>Share without them</button>,
-            then add them in full afterward via Strategy Browser → open your strategy → Edit strategy → Notes.</Text>
+            {deferNotesAction}</Text>
             : !sharePosted && <Text size="xs" c={budget.notesRemaining < 0 || (!authorReview && !budget.fitsWire) ? 'red' : 'dimmed'} style={{ fontSize: FONT.small }}>
             {!authorReview && !budget.fitsWire
               ? DISCORD_CODE_TOO_LONG
@@ -1105,6 +1112,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         {!sharePosted && !formatIssue && costFormatNeeded && costsSupported === false && <Text size="sm">{LEGACY_COST_NOTICE}</Text>}
         {authorReview && opened && <AuthorShareControls removalEnabled={features.loaded ? features.removal : undefined} enabled={!manageNames}
           legacyCostFormat={costFormatNeeded && costsSupported === false}
+          deferNotesAction={deferNotesAction}
           onCostSupport={setCostsSupported}
           onCapabilityIssue={message => {
             if (message === COVENS_SHARE_UNAVAILABLE) setCanShareCovens(false);

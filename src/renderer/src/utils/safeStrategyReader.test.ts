@@ -173,12 +173,13 @@ describe('safe reader failures and retries', () => {
     const read = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
+      .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockResolvedValueOnce(evidencePage(1, 'next')).mockResolvedValueOnce(evidencePage(2))
     const d = { ...detail(), league:'Covens', coverage:{ ...detail().coverage, run_count:2 } }
     expect(await new SafeStrategyReader(read).evidence(d)).toHaveLength(2)
     const queries = read.mock.calls.map(([path]) => new URL(path, 'https://example.invalid').searchParams)
-    expect(queries.map(q => q.get('format'))).toEqual(['thread-corrections-v1','farm-profit-v2','covens-enchants-v2','covens-enchants-v1','covens-enchants-v1'])
-    expect(queries.map(q => q.get('cursor'))).toEqual([null,null,null,null,'next'])
+    expect(queries.map(q => q.get('format'))).toEqual(['booked-item-costs-v1','thread-corrections-v1','farm-profit-v2','covens-enchants-v2','covens-enchants-v1','covens-enchants-v1'])
+    expect(queries.map(q => q.get('cursor'))).toEqual([null,null,null,null,null,'next'])
   })
 
   it('rejects the whole evidence pool after a later page fails and restarts its retry at page one', async () => {

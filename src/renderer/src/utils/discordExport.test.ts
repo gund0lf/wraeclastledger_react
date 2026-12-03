@@ -78,7 +78,7 @@ const build = () => buildDiscordExport({
   isGroupPlay: false,
 });
 
-it.each([[1839, 'channel'], [2000, 'channel'], [2001, 'command'], [6000, 'command'], [6001, 'too-long']])(
+it.each([[1839, 'channel'], [1999, 'channel'], [2000, 'channel'], [2001, 'command'], [5999, 'command'], [6000, 'command'], [6001, 'too-long']])(
   'routes a prepared token of %i characters to %s', (length, expected) => {
     expect(discordPasteTarget('a'.repeat(Number(length)))).toBe(expected);
     const token = 'a'.repeat(Number(length));

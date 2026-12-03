@@ -31,7 +31,8 @@ function ShareStatusHeading({ children, icon, color }: { children: ReactNode; ic
   </Box>
 }
 
-export function AuthorShareControls({ removalEnabled, core, raw, blockReason, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat }: {
+export function AuthorShareControls({ removalEnabled, core, raw, blockReason, restorationError, onManage, onClose, fieldContainer, enabled, onTrackingChange, onPostedChange, onArchivedChange, onCompletedChange, onPresentationChange, onStorageRecovered, onCapabilityIssue, onCostSupport, legacyCostFormat, deferNotesAction }: {
+  deferNotesAction: ReactNode
   removalEnabled?: boolean
   legacyCostFormat: boolean
   onCapabilityIssue: (message: string) => boolean
@@ -161,7 +162,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
       if (!sessionIdentity) throw new Error('The selected session is still loading. Try again when it is ready.')
       let value = wire?.context === context ? wire : null
       let selectedCore = core
-      if (JSON.parse(core)[0] === 9) {
+      if ([9, 10].includes(JSON.parse(core)[0])) {
         const response = await window.api.authorHandoff({ action: 'share-formats', format: 'covens-costs-v1' }).catch(() => null)
         if (active.current !== context) return
         if (!response?.ok) throw new Error(COST_CHECK_FAILED)
@@ -175,11 +176,18 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
           if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
           enchantSupport = answer.value
         }
-        selectedCore = compatibleShareCore(core, response.value, enchantSupport, enchantSupport)
+        let itemsSupported = false
+        if (JSON.parse(core)[0] === 10 && response.value) {
+          const answer = await window.api.authorHandoff({ action: 'share-formats', format: 'booked-item-costs-v1' }).catch(() => null)
+          if (active.current !== context) return
+          if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
+          itemsSupported = answer.value
+        }
+        selectedCore = compatibleShareCore(core, response.value, enchantSupport, enchantSupport, itemsSupported)
         if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0]
           || extended && JSON.stringify(JSON.parse(value.share.core)[12]) !== JSON.stringify(JSON.parse(selectedCore)[12]))) value = null
       }
-      if (value?.share && [8,9].includes(JSON.parse(selectedCore)[0])) {
+      if (value?.share && [8,9,10].includes(JSON.parse(selectedCore)[0])) {
         const status = await window.api.authorHandoff({ action: 'share-result', context, sessionIdentity, targetGeneration, refresh: true })
         if (active.current !== context) return
         if (!status.ok) { showFailure(status); return }
@@ -259,7 +267,9 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   const pasteTarget = currentWire ? discordPasteTarget(currentWire.token) : null
   const canChoose = !target || target.state === 'ready'
   const shownCore = core && !needsEnchantV2(JSON.parse(core)[12]) && share?.core && JSON.parse(share.core)[0] === 8
-    ? compatibleShareCore(core, false) : core
+    ? compatibleShareCore(core, false)
+    : core && JSON.parse(core)[0] === 10 && share?.core && JSON.parse(share.core)[0] === 9
+      ? compatibleShareCore(core, true, true, true) : core
   const copy = shareCopyPresentation(share, shownCore, selected?.confirmed ? selected.name : name, target)
   const changed = copy.label === 'Copy updated share'
   const checking = share?.status === 'checking'
@@ -385,7 +395,11 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
           ? 'Paste in the sharing channel. When Discord shows /wledger-share with its payload filled in, press Enter.'
           : 'Paste in the sharing channel and press Enter.' : 'Copy again to check where to paste this share.'}</Text>
       </Stack> : null}
-    {showCopy && copyBlockReason && !visibleError && <Text size="sm" ta="center" role="status">{copyBlockReason}</Text>}
+    {showCopy && copyBlockReason && !visibleError && <Text size="sm" ta="center" role="status">
+      {copyBlockReason === DISCORD_CODE_TOO_LONG && deferNotesAction
+        ? <>This share code is over Discord&apos;s 6,000-character limit. Your notes can wait:{' '}{deferNotesAction}</>
+        : copyBlockReason}
+    </Text>}
     {showCopy && !canChoose && <Button size="xs" variant="light" onClick={() => {
       onClose()
       useUIStore.getState().requestPanel('strategy-browser')

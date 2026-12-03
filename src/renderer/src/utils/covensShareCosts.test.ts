@@ -17,6 +17,10 @@ describe('booked Covens share costs', () => {
       threadSlots: [{ name: 'Expedition Thread', count: 5, granted: 2, price: 0.34375 }],
     }
     const base = computeCosts(settings, 6)
+    assert.deepEqual(base.bookedItemCosts, { chisel_chaos: 12, delirium_orb_chaos: 7, astrolabe_chaos: 10 })
+    assert.deepEqual(computeCosts(DEFAULT_SETTINGS, 6).bookedItemCosts, { chisel_chaos: 0, delirium_orb_chaos: 0, astrolabe_chaos: 0 })
+    assert.equal(computeCosts({ ...settings, deliriumOrbSpend: undefined,
+      advDeliOrbType: 'Armoursmith', advDeliOrbQtyPerMap: 2, advDeliOrbPriceEach: 1.25 }, 6).bookedItemCosts.delirium_orb_chaos, 15)
     assert.equal(base.mapAndRollingChaos, 62)
     assert.equal(base.threadsAfterSavingsChaos, 10.3125)
     assert.equal(base.totalInvest, 62 + 10.3125 + 12 + 30)
@@ -29,6 +33,10 @@ describe('booked Covens share costs', () => {
   it('restores the legacy money precision and preserves the operation and paired data', () => {
     const core = [9, [2,'target'], [], [0,112.25], [], [], [], [], [], '', null, null, { delirium: { pairs: [[80,'armour',2]] } }, [62,8.25]]
     const json = JSON.stringify(core)
+    const recorded = JSON.stringify([10, ...core.slice(1), [1, 0, 0]])
+    assert.equal(compatibleShareCore(recorded, true, true, true, true), recorded)
+    assert.equal(compatibleShareCore(recorded, true), json)
+    assert.equal(compatibleShareCore(recorded, false), compatibleShareCore(json, false))
     assert.equal(compatibleShareCore(json,true), json)
     const legacy = JSON.parse(compatibleShareCore(json,false))
     assert.deepEqual(legacy, [8,core[1],[],[0,112.3],...core.slice(4,13)])

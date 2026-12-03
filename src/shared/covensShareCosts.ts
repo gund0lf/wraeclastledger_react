@@ -1,23 +1,41 @@
-/** Optional evidence on core 9. The readable run identity retains its one-decimal investment. */
+export interface BookedItemCosts {
+  chisel_chaos: number
+  delirium_orb_chaos: number
+  astrolabe_chaos: number
+}
+
+function withinBookedTotal(sum: number, total: number): boolean {
+  return Number.isFinite(sum) && sum - total <= 4 * Number.EPSILON * total
+}
+
+/** Original run evidence. Run identity uses the readable investment. */
 export interface BookedShareCosts {
   mapAndRollingChaos: number
   threadsAfterSavingsChaos: number
   totalInvest: number
+  bookedItemCosts?: BookedItemCosts
 }
 
 export function validBookedCosts(costs: BookedShareCosts, reported: number): boolean {
   const { mapAndRollingChaos, threadsAfterSavingsChaos, totalInvest } = costs
   if (![reported, mapAndRollingChaos, threadsAfterSavingsChaos, totalInvest].every(n => Number.isFinite(n) && n >= 0)) return false
   const sum = mapAndRollingChaos + threadsAfterSavingsChaos
+  const items = costs.bookedItemCosts
+  if (items && (![items.chisel_chaos, items.delirium_orb_chaos, items.astrolabe_chaos].every(n => Number.isFinite(n) && n >= 0)
+    || !withinBookedTotal(items.delirium_orb_chaos + items.astrolabe_chaos, mapAndRollingChaos)
+    || !withinBookedTotal(sum + items.chisel_chaos, totalInvest))) return false
   return Number.isFinite(sum) && (sum <= totalInvest || sum - totalInvest <= Number.EPSILON * totalInvest)
     && (reported === totalInvest || reported === Number(totalInvest.toFixed(1)))
 }
 
 export function readBookedShareCosts(core: unknown[]): BookedShareCosts | null {
   const money = core[3], split = core[13]
-  if (core[0] !== 9 || core.length !== 14 || !Array.isArray(money) || money.length !== 6 ||
+  if (!((core[0] === 9 && core.length === 14) || (core[0] === 10 && core.length === 15)) || !Array.isArray(money) || money.length !== 6 ||
     !Array.isArray(split) || split.length !== 2) return null
-  const costs = { mapAndRollingChaos: split[0], threadsAfterSavingsChaos: split[1], totalInvest: money[1] }
+  const items = core[14]
+  if (core[0] === 10 && (!Array.isArray(items) || items.length !== 3)) return null
+  const costs: BookedShareCosts = { mapAndRollingChaos: split[0], threadsAfterSavingsChaos: split[1], totalInvest: money[1] }
+  if (Array.isArray(items)) costs.bookedItemCosts = { chisel_chaos: items[0], delirium_orb_chaos: items[1], astrolabe_chaos: items[2] }
   return validBookedCosts(costs, costs.totalInvest) ? costs : null
 }
 
@@ -39,8 +57,14 @@ export function needsEnchantV2(fields: { primary_enchant?: string | null; enchan
 }
 
 /** Clipboard and older server formats cannot represent per-enchant usage. */
-export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false, mixedEmbersSupported = false): string {
+export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false, mixedEmbersSupported = false, bookedItemsSupported = false): string {
   const core = JSON.parse(json)
+  if (core[0] === 10) {
+    if (costsSupported && bookedItemsSupported) return json
+    core.pop()
+    core[0] = 9
+    json = JSON.stringify(core)
+  }
   if (core[0] !== 8 && core[0] !== 9) return json
   const fields = core[12]
   if (fields?.primary_enchant === 'none' && !(mixedEmbersSupported && enchantsSupported && costsSupported && core[0] === 9))

@@ -186,7 +186,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
     throw new TypeError('Incompatible Covens share fields');
   const stats = covens?.map_stats;
   return JSON.stringify([
-    costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
+    costs?.bookedItemCosts ? 10 : costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
     encodeOperation(parsed),
     [
       parsed.mapCount,
@@ -222,6 +222,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
     covens ? null : compactObservedDelirium(parsed.observedDelirium),
     ...(covens ? [covens] : []),
     ...(costs ? [[costs.mapAndRollingChaos, costs.threadsAfterSavingsChaos]] : []),
+    ...(costs?.bookedItemCosts ? [[costs.bookedItemCosts.chisel_chaos, costs.bookedItemCosts.delirium_orb_chaos, costs.bookedItemCosts.astrolabe_chaos]] : []),
   ]);
 }
 
@@ -237,7 +238,7 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
       if (buildAuthorSubmission(JSON.stringify(payload[1]), payload[2] as AuthorSubmissionMetadata) !== payloadJson) return null;
       payload = payload[1];
     }
-    if (tuple(payload,14) && payload[0] === 9) {
+    if ((tuple(payload,14) && payload[0] === 9) || (tuple(payload,15) && payload[0] === 10)) {
       const costs = readBookedShareCosts(payload);
       if (!costs) return null;
       const decoded = decodeDiscordSharePayload(JSON.stringify([8, ...payload.slice(1, 13)]));

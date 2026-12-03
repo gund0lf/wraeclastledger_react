@@ -1,6 +1,7 @@
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
 import { includedLootDiff, lootValueChange } from './lootUtils';
+import type { BookedItemCosts } from '../../../shared/covensShareCosts';
 import { enchantInvestment } from './mapEnchants';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 /**
@@ -44,6 +45,7 @@ const sumScarabs = (arr: ScarabSlot[]): number =>
 export interface CostBreakdown {
   /** Chisel cost per map (0 when no chisel type or no price). */
   chiselCost: number;
+  bookedItemCosts: BookedItemCosts;
   /** True when any Preservation scarab is slotted. */
   hasPreservation: boolean;
   /** Scarab cost applied on every map. */
@@ -76,11 +78,14 @@ export function deliriumSessionCost(settings: SessionSettings, mapCount: number)
     : 0;
 }
 
-export function computeRollingSessionTotal(settings: SessionSettings, mapCount: number): number {
-  const deliTotal = deliriumSessionCost(settings, mapCount);
-  const astrolabeTotal = settings.advAstrolabeType.trim()
+function astrolabeSessionCost(settings: SessionSettings): number {
+  return settings.advAstrolabeType.trim()
     ? settings.advAstrolabePrice * settings.advAstrolabeCount
     : 0;
+}
+
+export function computeRollingSessionTotal(settings: SessionSettings, mapCount: number,
+  deliTotal = deliriumSessionCost(settings, mapCount), astrolabeTotal = astrolabeSessionCost(settings)): number {
   // Gems are intentionally excluded — gem leveling is side income, not map investment.
   return settings.advChaos
     + settings.advExaltPrice
@@ -135,12 +140,17 @@ export function computeCosts(settings: SessionSettings, mapCount: number, maps: 
   const base = device.threadCost + (isSplit
     ? (settings.baseMapCost + chiselCost + settings.advSplitPrice) / 2 + perMapScarabs
     : settings.baseMapCost + chiselCost + perMapScarabs);
-  const rollingSessionTotal = computeRollingSessionTotal(settings, mapCount);
+  const bookedItemCosts = {
+    chisel_chaos: (isSplit ? chiselCost / 2 : chiselCost) * mapCount,
+    delirium_orb_chaos: deliriumSessionCost(settings, mapCount),
+    astrolabe_chaos: astrolabeSessionCost(settings),
+  };
+  const rollingSessionTotal = computeRollingSessionTotal(settings, mapCount, bookedItemCosts.delirium_orb_chaos, bookedItemCosts.astrolabe_chaos);
   const perMapBase = base + (mapCount ? enchant.total / mapCount : device.emberCost);
   const totalInvest = base * mapCount + (mapCount ? enchant.total : 0) + rollingSessionTotal + oneTimeScarabs;
   const mapAndRollingChaos = (isSplit ? (settings.baseMapCost + settings.advSplitPrice) / 2 : settings.baseMapCost) * mapCount + rollingSessionTotal;
   const threadsAfterSavingsChaos = device.threadCost * mapCount;
-  return { chiselCost, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
+  return { chiselCost, bookedItemCosts, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
     mapAndRollingChaos, threadsAfterSavingsChaos, totalInvest };
 }
 

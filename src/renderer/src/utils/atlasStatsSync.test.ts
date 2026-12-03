@@ -124,7 +124,7 @@ describe('Covens tree-panel sync after reopening a session', () => {
         investmentNeutralization: 0, gameDataRevision: 7, gameDataPatchVersion: '3.30' });
       const core = buildDiscordSharePayload(parseDiscordExport(raw)!, fields, costs);
       expect(decodeDiscordSharePayload(core)?.bookedCosts).toEqual({
-        mapAndRollingChaos: costs.mapAndRollingChaos, threadsAfterSavingsChaos: 24, totalInvest: costs.totalInvest,
+        bookedItemCosts: costs.bookedItemCosts, mapAndRollingChaos: costs.mapAndRollingChaos, threadsAfterSavingsChaos: 24, totalInvest: costs.totalInvest,
       });
       expect(covensProjectionTiles(settings,maps).setupWarning).toBeUndefined();
       for (const url of [changed,otherChoice]) {

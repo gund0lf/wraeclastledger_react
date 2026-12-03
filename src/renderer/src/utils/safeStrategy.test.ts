@@ -201,6 +201,15 @@ describe('shared safe strategy reader contract', () => {
       }
     })
   })
+  it('reads original booked amounts even after a rolling subtotal changes and keeps missing evidence absent', () => {
+    const run = { ...fixture.run, covens: {version:1, atlas:null, threads:null, ember:null, orbs:null,
+      encounters:null, delirium:null, atlas_drops:null, more_threads:null}, cost_split:{map_and_rolling_chaos:0, threads_after_savings_chaos:0} }
+    const items = {chisel_chaos:0, delirium_orb_chaos:3.125, astrolabe_chaos:7}
+    expect(parseSafeRun(run)).not.toHaveProperty('booked_item_costs')
+    expect(parseSafeRun({...run, booked_item_costs:items}).booked_item_costs).toEqual(items)
+    for (const bad of [null, {}, {...items, astrolabe_chaos:-1}, {...items, extra:0}])
+      expect(() => parseSafeRun({...run, booked_item_costs:bad})).toThrow()
+  })
   it('only pools complete prices, including explicit zero and duplicate scarab slots', () => {
     const run = parseSafeRun(fixture.run)
     expect(safePooledCostComponents([run])).toMatchObject({ Scarabs: 0 })

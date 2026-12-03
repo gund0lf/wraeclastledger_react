@@ -1,7 +1,7 @@
 import type { SafeDetail, SafeRun } from '../../../shared/safeStrategy'
 import type { DiscordImport } from './parseDiscordExport'
 import { formatDiscordExport, postedCardExport } from './discordExport'
-import { computeCompactShareBudget } from './exportBudget'
+import { computeCompactShareBudget, NOTES_LINE_OVERHEAD } from './exportBudget'
 
 // Reconstruct the visible body only for estimating space. The bot fits the exact
 // authored body and revision header when it redraws the message.
@@ -39,8 +39,12 @@ export function editorNotesMax(d: SafeDetail, run: SafeRun | undefined, title: s
   return computeCompactShareBudget('', caption + body, caption + body, 0, null).notesMax
 }
 
-export function notesAllowanceText(max: number, used: number) {
+export function notesAllowanceText(max: number, used: number, editedCard = false) {
+  const notice = 'Full notes on the website and in the app.'
+  const lineSpace = max + NOTES_LINE_OVERHEAD - 1
+  const suffixLength = lineSpace >= notice.length ? 2 + notice.length : 1
+  const excerptMax = editedCard ? Math.max(0, max - suffixLength) : max
   const count = (n: number) => n.toLocaleString('en-US')
   return used <= max ? 'Discord card: about ' + count(max - used) + ' characters left for notes.'
-    : 'About ' + count(max) + ' of your ' + count(used) + ' characters will appear on Discord. The app and website will show all ' + count(used) + '.'
+    : 'About ' + count(excerptMax) + ' of your ' + count(used) + ' characters will appear on Discord. The app and website will show all ' + count(used) + '.'
 }
