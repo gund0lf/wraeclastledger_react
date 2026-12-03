@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.121', date: 'Unreleased', changes: [
+  { version: '1.0.121', date: '2026-12-03', changes: [
     'Desktop tooltips now share a dark background with light text.',
     'Hover over Market revaluation to see which item prices changed between your baseline and return CSVs. The six largest changes are listed individually and the rest are combined.',
   ] },
