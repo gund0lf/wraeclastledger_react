@@ -7,6 +7,11 @@ import { sharedEnchantPrices, previewRunCosts } from './runCostEditor'
 import { cardOverflowMessage } from './exportBudget'
 
 const id = '88888888-8888-4888-8888-888888888888'
+it('preserves Unicode strategy titles and rejects control and direction characters on edit', () => {
+  const edit = (title: string) => validStrategyEdit({ kind: 'edit_strategy_details', intent: { strategy_id: id, revision: 1, fields: { title } } })
+  expect(edit('Bösartige Karte – Test')).toBe(true)
+  for (const unsafe of ['\u0007','\u0085','\u200f','\u202e','\u2066']) expect(edit('A' + unsafe + 'B')).toBe(false)
+})
 it('checks field length independently from the UTF-8 request size', () => {
   const edit = (notes: string): StrategyEdit => ({ kind: 'edit_strategy_details', intent: { strategy_id: id, revision: 1, fields: { notes } } })
   expect(validStrategyEdit(edit('a'.repeat(4000)))).toBe(true)

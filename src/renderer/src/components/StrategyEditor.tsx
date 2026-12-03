@@ -2,7 +2,7 @@ import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberI
 import { useEffect, useRef, useState } from 'react'
 import type { SafeDetail, SafeRun } from '../../../shared/safeStrategy'
 import type { EditorCapabilities, PreparedAuthorRequest } from '../../../shared/authorHandoff'
-import { editRequestBytes, validStrategyEdit, type StrategyEdit, type StrategyFields } from '../../../shared/strategyEdits'
+import { editRequestBytes, validStrategyTitle, validStrategyEdit, type StrategyEdit, type StrategyFields } from '../../../shared/strategyEdits'
 import { safeStrategyReader } from '../utils/safeStrategyReader'
 import { editorNotesMax, notesAllowanceText } from '../utils/editorNotesBudget'
 import { editableCosts, previewRunCosts, sharedEnchantPrices } from '../utils/runCostEditor'
@@ -75,7 +75,8 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   }, [request,context,detail.id])
   const revision = { strategy_id: detail.id, revision: detail.revision ?? 0 }
   const fields: StrategyFields = {}
-  if (title.trim() !== (detail.title ?? '')) fields.title = title.trim()
+  const editedTitle = title.replace(/^ +| +$/g, '')
+  if (editedTitle !== (detail.title ?? '')) fields.title = editedTitle
   if (notes.trim() !== (detail.notes ?? '')) fields.notes = notes.trim()
   if (JSON.stringify(tags) !== JSON.stringify(detail.tags)) fields.tags = tags
   const eligible = runs?.filter(r => editableCosts(r).length) ?? []
@@ -90,6 +91,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const edit: StrategyEdit = mode === 'remove' ? { kind: 'author_remove', intent: revision } : mode === 'details'
     ? { kind: 'edit_strategy_details', intent: { ...revision, fields } }
     : { kind: 'correct_run_costs', intent: { ...revision, runs: previews.filter(p => p.changed).map(p => p.correction) } }
+  if (mode === 'details' && fields.title !== undefined && !validStrategyTitle(fields.title)) validation = 'Use a single-line title of up to 80 characters without control or direction characters.'
   if (mode === 'details' && notes.length > 4000) validation = 'Notes exceed the 4,000-character limit.'
   if (editRequestBytes(edit) > 8192) validation = 'The request exceeds the 8 KiB limit.'
   async function submit() {

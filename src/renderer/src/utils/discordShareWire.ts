@@ -6,6 +6,7 @@
  * mirrors this positional schema, reconstructs the human export, and then
  * invokes its existing parser/validation path.
  */
+import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { buildAuthorSubmission, type AuthorSubmissionMetadata } from '../../../shared/authorSubmission';
 import { observedMean } from './covensObservations';
@@ -489,7 +490,7 @@ function decodeDiscordShareWireInternal(
       || !finiteOrNull(provenance[4])) return null;
 
     const tags = strategy[2];
-    if (!text(strategy[0], 80) || !text(strategy[1], 8000)
+    if (!validStrategyTitle(strategy[0]) || !text(strategy[1], 8000)
       || !Array.isArray(tags) || tags.length > 32 || !tags.every((tag) => text(tag, 64))) return null;
 
     const excluded = extras[2];

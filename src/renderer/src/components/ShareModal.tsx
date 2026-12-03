@@ -38,6 +38,7 @@ import {
   type EvidenceSubmissionProof,
 } from '../utils/evidencePreflight';
 import './ShareModal.css';
+import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { AuthorShareControls } from './AuthorShareControls';
 import { useEditorCapabilities } from '../utils/useEditorCapabilities';
 import { notesAllowanceText } from '../utils/editorNotesBudget';
@@ -177,7 +178,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const [manageNames, setManageNames] = useState(false);
   const [manageNamesAction, setManageNamesAction] = useState<'recover' | undefined>();
   const [authorFieldContainer, setAuthorFieldContainer] = useState<HTMLDivElement | null>(null);
-  const [shareCompleted, setShareCompleted] = useState(false);
+  const [shareCompleted, setShareCompleted] = useState<boolean | null>(null);
   useEffect(() => {
     if (!opened) return;
     let stopped = false;
@@ -661,8 +662,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     } catch { setNotesError('Could not save your notes draft. Try again.'); }
     finally { setSavingNotes(false); }
   }
-  const previewBlockReason = tagIssue ?? (previewWithheld ? 'Review the sharing requirements above the bot card preview.' : cardOverflow);
-  const copyDisabled = authorReview !== false || unsupportedSavedTarget || previewWithheld || discordWireResult.pending
+  const titleIssue = validStrategyTitle(stratName.replace(/^ +| +$/g, '')) ? null : 'Use a single-line title of up to 80 characters without control or direction characters.';
+  const previewBlockReason = titleIssue ?? tagIssue ?? (previewWithheld ? 'Review the sharing requirements above the bot card preview.' : cardOverflow);
+  const copyDisabled = !!titleIssue || authorReview !== false || unsupportedSavedTarget || previewWithheld || discordWireResult.pending
     || !discordWire || discordWire.length > DISCORD_SHARE_COMMAND_MAX || !budget.fitsPlain;
 
   // ── Update run: compare the about-to-publish numbers to what's live now ─────
@@ -705,12 +707,12 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const completedTarget = shareCompleted || currentShareTarget?.state === 'acknowledged';
   const intentTitle = targetOperation === 'evidence' ? (completedTarget ? 'Run added' : 'Add a run')
     : targetOperation === 'replace' ? (completedTarget ? 'Runs replaced' : 'Replace runs')
-    : shareCompleted ? 'Strategy shared' : 'New strategy';
+    : 'New strategy';
   const intentDescription = targetOperation === 'evidence'
     ? `${completedTarget ? 'Added to' : 'Adds this session to'} ${targetTitle}`
     : targetOperation === 'replace'
       ? `${completedTarget ? 'Replaced the runs of' : 'Replaces the runs of'} ${targetTitle}. Votes are kept.`
-      : shareCompleted ? 'Your strategy and its Discord card are published' : 'Creates a strategy and its Discord card';
+      : 'Creates a strategy and its Discord card';
   const IntentIcon = targetOperation === 'replace' ? IconRefresh : targetOperation === 'evidence' ? IconPlaylistAdd : IconPlus;
   const contentSizedDialog = manageNames || shareArchived || missingPostedDetails;
 
@@ -730,7 +732,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       {draftLoading && <Text size="xs" role="status">Restoring saved sharing details…</Text>}
       {draftError && restoreOrdinaryDraft && !(authorReview && opened && !manageNames) &&
         <Alert color="red" role="alert">{draftError}</Alert>}
-      {authorReview && !manageNames && <Group gap="sm" mx={16} mb="sm" p="sm" wrap="nowrap"
+      {authorReview && !manageNames && shareCompleted === false && <Group gap="sm" mx={16} mb="sm" p="sm" wrap="nowrap"
         style={{ background: COLOR.surfaceSectionBg, borderLeft: `3px solid ${COLOR.info}`, borderRadius: 6 }}>
         <IntentIcon size={18} color={COLOR.accent} style={{ flexShrink: 0 }} />
         <Stack gap={2}>
@@ -741,7 +743,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         </Stack>
       </Group>}
       <div className="share-scroll-body" style={manageNames || shareArchived || missingPostedDetails ? { display: 'none' } : undefined}>
-      {sharePosted && !shareArchived && <Group gap="xs" wrap="nowrap" align="flex-start" mb="sm" p="xs"
+      {sharePosted && shareCompleted === false && !shareArchived && <Group gap="xs" wrap="nowrap" align="flex-start" mb="sm" p="xs"
         style={{ background: COLOR.surfaceInfoBg, border: `1px solid ${COLOR.surfaceInfoBorder}`, borderRadius: 6 }}>
         <IconLock size={15} color={COLOR.accent} style={{ flexShrink: 0, marginTop: 2 }} />
         <Text size="xs" c={COLOR.textSoft}>
@@ -1093,7 +1095,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
           {formatIssue === COVENS_SHARE_UNAVAILABLE && <Button size="xs" onClick={onClose}>Close</Button>}
         </Group>}
         {!sharePosted && !formatIssue && costFormatNeeded && costsSupported === false && <Text size="sm">{LEGACY_COST_NOTICE}</Text>}
-        {authorReview && opened && <AuthorShareControls removalEnabled={features.removal} enabled={!manageNames}
+        {authorReview && opened && <AuthorShareControls removalEnabled={features.loaded ? features.removal : undefined} enabled={!manageNames}
           legacyCostFormat={costFormatNeeded && costsSupported === false}
           onCostSupport={setCostsSupported}
           onCapabilityIssue={message => {

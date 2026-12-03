@@ -41,7 +41,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   onTrackingChange: (pending: boolean) => void; onClose: () => void
   onPostedChange: (posted: boolean) => void
   onArchivedChange: (archived: boolean) => void
-  onCompletedChange: (completed: boolean) => void
+  onCompletedChange: (completed: boolean | null) => void
   onPresentationChange: (presentation: ShareWindowPresentation | null) => void
   onStorageRecovered: () => void
 }) {
@@ -98,7 +98,10 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   useEffect(() => { onArchivedChange(presentation.compact); return () => onArchivedChange(false) }, [presentation.compact, onArchivedChange])
   useEffect(() => { onPresentationChange(presentation) }, [presentation, onPresentationChange])
   useEffect(() => () => onPresentationChange(null), [onPresentationChange])
-  useEffect(() => { onCompletedChange(share?.status === 'complete'); return () => onCompletedChange(false) }, [share?.status, onCompletedChange])
+  useEffect(() => {
+    onCompletedChange(ready ? share?.status === 'complete' : null)
+    return () => onCompletedChange(null)
+  }, [ready, share?.status, onCompletedChange])
   useEffect(() => { setVerifiedHere(null) }, [sessionIdentity])
   useEffect(() => {
     if (!enabled) return
@@ -331,8 +334,8 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
     </Group>}
   </Stack>
   const completePanel = complete && <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGreenBg, borderRadius: 6, textAlign: 'center' }}>
-      <ShareStatusHeading icon={<IconCheck size={19} color={COLOR.profit} />} color={COLOR.profit}>{shareStatusText(share!)}</ShareStatusHeading>
-      <Text size="xs" c="dimmed" maw={300}>{verifiedHere ? `${verifiedHere} is verified on this PC.` : resultDescription}</Text>
+      <ShareStatusHeading icon={<IconCheck size={19} color={COLOR.profit} />} color={COLOR.profit}>{removalEnabled && share!.operation.kind === 'publication' ? 'Strategy shared' : shareStatusText(share!)}</ShareStatusHeading>
+      <Text size="xs" c="dimmed" maw={300}>{verifiedHere ? `${verifiedHere} is verified on this PC.` : removalEnabled ? resultDescription : 'Your submission was confirmed.'}</Text>
     </Stack>
   return <Stack gap="xs">
     {fieldContainer && createPortal(fields, fieldContainer)}
@@ -359,7 +362,9 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
     {share && sessionIdentity && !storageRecovery && <AuthorOperationPanel context={context} share={share} sessionIdentity={sessionIdentity}
       onChange={setShare} onError={setObservationError}
       onStorageError={code => setStorageRecovery(code === 'damaged' || code === 'recovery_required')} observeOnly />}
-    {observationError || storageRecovery ? null : complete ? removalEnabled && ready && sessionIdentity ? <ShareListingStatus key={context.generation + share.id}
+    {observationError || storageRecovery ? null : complete ? removalEnabled === undefined || !ready || !sessionIdentity
+      ? <Text size="sm" ta="center" role="status">Checking share status…</Text>
+      : removalEnabled ? <ShareListingStatus key={context.generation + share.id}
       context={context} sessionIdentity={sessionIdentity} shareId={share.id} targetGeneration={targetGeneration}
       onReserved={() => {
         setReady(false); setWire(null); setShare(null); windowPresentation.current = null
@@ -403,7 +408,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
           if (registration) { setVerifiedHere(registration.name); setSelection(registration.registration_id); setNewName(false) } }}
         request={nameRequest} action="confirmation" onCancel={onClose} />}
     {complete && !share?.archived && !target && !selected?.confirmed && !nameRequest && <Text size="xs" c="dimmed">
-      Your share is published. <Button size="compact-xs" variant="subtle" onClick={() => onManage('recover')}>Recover your name</Button> to verify it on this PC.
+      <Button size="compact-xs" variant="subtle" onClick={() => onManage('recover')}>Recover your name</Button> to verify it on this PC.
     </Text>}
     <Button size="sm" variant={complete && !verifyName ? 'filled' : 'subtle'} c={complete && !verifyName ? undefined : COLOR.textDim} onClick={onClose}>Close</Button>
   </Stack>

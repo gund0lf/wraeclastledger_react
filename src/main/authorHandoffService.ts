@@ -133,10 +133,10 @@ export class AuthorHandoffService {
     this.durable.stop()
   }
   private current(c: AuthorContext) { return this.active === contextKey(c) }
-  private async call(path: string, method = 'GET', body?: unknown, authorization?: string, accept?: string) {
+  private async call(path: string, method = 'GET', body?: unknown, authorization?: string) {
     if (!this.options.origin) throw new Error('Author service is disabled')
     return (this.options.exchange ?? authorJsonFetch)(this.options.origin + '/desktop/v1/author-handoffs' + path,
-      { method, headers: { 'Content-Type': 'application/json', ...(accept ? { Accept: accept } : {}), ...(authorization ? { Authorization: authorization } : {}) },
+      { method, headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
   }
   private requireContext(value: unknown): AuthorContext {
@@ -333,7 +333,7 @@ export class AuthorHandoffService {
         throw new Error('Listing status unavailable')
       const generation = input.targetGeneration as string | null, shareId = input.shareId
       const result = await this.options.vault.listing(identity, generation, shareId, input.action === 'share-again',
-        auth => this.call('/shares/' + shareId, 'GET', undefined, auth, 'application/vnd.wraeclastledger.share-lifecycle-v2+json'),
+        auth => this.call('/' + shareId + '/status?format=share-lifecycle-v2', 'GET', undefined, auth),
         () => this.current(c))
       await this.selectedSession(c, identity)
       return result
@@ -434,7 +434,7 @@ export class AuthorHandoffService {
           ? error.status === 429 ? rateLimitMessage(error.retryAfterSeconds, 'strategy')
             : publicReadMessages[error.status] ?? 'Could not load the public strategy data. Refresh and retry.'
           : 'Could not reach online strategies. Retry later. Local tracking and saved sessions are still available.', false,
-          missing ? 404 : offline ? 0 : error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
+          missing ? 404 : offline ? 0 : error instanceof AuthorExchangeError && error.status === 400 && ['covens-enchants-v1','covens-enchants-v2','farm-profit-v2','thread-corrections-v1'].includes(url.searchParams.get('format') ?? '') ? 400 : undefined)
       }
     }
     if (exact(input, ['action']) && input.action === 'state') {

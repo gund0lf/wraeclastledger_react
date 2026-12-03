@@ -17,6 +17,11 @@ function object(value: unknown): value is Record<string, unknown> {
 function allows(value: Record<string, unknown>, keys: string[]) {
   return Object.keys(value).every(key => keys.includes(key))
 }
+export function validStrategyTitle(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= 80 && value.trim() === value &&
+    !/[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/u.test(value)
+}
+
 function clean(value: unknown, limit: number): value is string {
   return typeof value === 'string' && value.length <= limit && value.trim() === value &&
     !/[\u0000-\u0009\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]|\p{Cs}/u.test(value)
@@ -49,7 +54,7 @@ export function validStrategyEdit(v: unknown): v is StrategyEdit {
   if (v.kind !== 'edit_strategy_details' || !allows(i, ['strategy_id','revision','fields']) || !object(i.fields)) return false
   const f = i.fields
   return Object.keys(f).length > 0 && allows(f, ['title','tags','notes']) &&
-    (!('title' in f) || clean(f.title, 80) && !/[\n\u2028\u2029]/.test(f.title)) &&
+    (!('title' in f) || validStrategyTitle(f.title)) &&
     (!('notes' in f) || clean(f.notes, 4000)) &&
     (!('tags' in f) || Array.isArray(f.tags) && f.tags.length <= 24 && new Set(f.tags).size === f.tags.length &&
       f.tags.every(tag => clean(tag, 48) && /^[a-z0-9][a-z0-9-]*$/.test(tag)))

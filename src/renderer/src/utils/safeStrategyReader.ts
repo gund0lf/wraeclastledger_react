@@ -65,7 +65,7 @@ export class SafeStrategyReader {
   }
   private async readEvidence(d: SafeDetail): Promise<SafeRun[]> {
     const runs: SafeRun[] = [], cursors = new Set<string>()
-    let format = 'farm-profit-v2'
+    let format = getManifest().leagueRules?.[d.league ?? '']?.threadSlots ? 'thread-corrections-v1' : 'farm-profit-v2'
     let cursor: string | null = null
     do {
       const params = new URLSearchParams({ revision: String(d.revision), read_version: d.read_version, limit: '20' })
@@ -73,6 +73,11 @@ export class SafeStrategyReader {
       if (cursor) params.set('cursor', cursor)
       const readPage = () => this.read(`${safeDetailPath(d)}/evidence?${params}`)
       const body = await readPage().catch(error => {
+        if (cursor || format !== 'thread-corrections-v1' || error?.status !== 400) throw error
+        format = 'farm-profit-v2'
+        params.set('format', format)
+        return readPage()
+      }).catch(error => {
         if (cursor || format !== 'farm-profit-v2' || error?.status !== 400) throw error
         format = getManifest().leagueRules?.[d.league ?? '']?.threadSlots ? 'covens-enchants-v2' : ''
         if (format) params.set('format', format)

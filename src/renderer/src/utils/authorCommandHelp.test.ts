@@ -4,13 +4,13 @@ import { AUTHOR_COMMAND_ACTION_LABELS, authorCommandHelp } from './authorCommand
 
 describe('Discord author-command help', () => {
   it.each([
-    ['preview', 'Review public name change'],
+    ['preview', 'Review my request'],
     ['recover', 'Recover names'],
     ['confirmation', 'Get private publication confirmation']
   ] as const)('shows the visible choice for %s without changing its internal value', (action, label) => {
     expect(AUTHOR_COMMAND_ACTION_LABELS[action]).toBe(label)
     expect(authorCommandHelp(action)).toBe(
-      `In the sharing channel, type /wledger-author, pick “${label}” as the action, then paste the request ID. The reply is private.`
+      `In the sharing channel, type /wledger-author. Paste the copied ID into the request field. For action, choose ${label}, then send. Only you can see the reply.`
     )
   })
 

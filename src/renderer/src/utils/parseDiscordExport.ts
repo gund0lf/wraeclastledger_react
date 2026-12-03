@@ -4,6 +4,7 @@
  * Pure parser for WraeclastLedger Discord export strings.
  * No React or store dependencies — safe to test in isolation.
  */
+import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { stripExportDecoration } from './discordEmoji';
 import { decodeLootSummary, LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
 import { decodeDiscordShareWire, DISCORD_SHARE_WIRE_PREFIX } from './discordShareWire';
@@ -213,8 +214,8 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
       const m = line.match(/^\s*-\s*([A-Z][^\n(]+?)\s+\((\d[\d.]*)/);
       if (m && !m[1].includes(':') && m[1].trim().length >= 5) { scarabs.push(m[1].trim()); scarabCosts.push(parseFloat(m[2])); }
     }
-    const strategyNameRaw  = str([/Strategy:\s*([^\n]+)/]);
-    const strategyName     = strategyNameRaw.replace(/[^\x00-\x7F]/g, '').trim();
+    const strategyName = raw.match(/^[ \t]*(?:📝️?|<a?:\w+:\d+>|\[strategy\])?[ \t]*(?:\*\*Strategy:\*\*|Strategy:)[ ]*([^\r\n]*)/im)?.[1].replace(/ +$/, '') ?? '';
+    if (!validStrategyTitle(strategyName)) return null;
     const strategyNotesRaw = str([/Notes:\s*([^\n]+)/]);
     const strategyNotes    = strategyNotesRaw.replace(/[^\x00-\x7F]/g, '').trim();
     const typeTagsRaw      = str([/Tags:\s*([^\n]+)/]);

@@ -123,6 +123,15 @@ describe('parseDiscordExport', () => {
     expect(r!.divPrice).toBe(310);
   });
 
+  it('preserves Unicode in the title independently of export decoration and rejects controls', () => {
+    for (const title of ['Bösartige Karte – Test', 'Café «été»', 'Stars **and** 📝']) {
+      expect(parseDiscordExport(FULL_EXPORT.replace('Deli Scarab Farmer', title))?.strategyName).toBe(title);
+    }
+    for (const char of ['\u0007', '\u0085', '\u200f', '\u202e', '\u2066']) {
+      expect(parseDiscordExport(FULL_EXPORT.replace('Deli Scarab Farmer', 'A' + char + 'B'))).toBeNull();
+    }
+  });
+
   it('parses string fields', () => {
     const r = parseDiscordExport(FULL_EXPORT);
     expect(r!.mapType).toBe('8-mod');

@@ -11,6 +11,11 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '1.0.115', date: 'Unreleased',
+    changes: ['Reopening a saved share checks the current listing before showing its Discord status. After your listing and card are removed, use Share again from the original session.',
+      'Discord review instructions identify the request field. First shares and edits preserve accented letters and punctuation. The Strategy Browser labels original Thread slot prices for runs with a corrected Thread cost.'],
+  },
+  {
     version: '1.0.114', date: '2026-12-03',
     changes: ['When the server enables strategy editing, Strategy Browser will show edit and cost history. Authors can use Edit strategy to review changes and confirm them in Discord.',
       'When the server enables author removal, authors can remove their listing. Once its Discord card is gone, they can share again from the original saved session as a new listing with fresh votes.',

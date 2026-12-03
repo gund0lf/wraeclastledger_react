@@ -66,7 +66,8 @@ function DeviceItems({ run, part = 'all' }: { run: SafeRun | null; part?: 'threa
   const mapCount = run.observed.map_count
   const manifest = getManifest()
   const price = (p: NonNullable<typeof data.ember>['price_each']) => p ? Number(p.amount.toFixed(2)) + (p.unit === 'chaos' ? 'c' : 'd') + ' each' : 'Price unknown'
-  return <>{part !== 'enchant' && data.threads?.map(slot => <SetupItem key={slot.slot} category="thread"
+  return <>{part !== 'enchant' && run.thread_cost_corrected && !!data.threads?.length && <SectionLabel>Original Thread slot prices</SectionLabel>}
+    {part !== 'enchant' && data.threads?.map(slot => <SetupItem key={slot.slot} category="thread"
     name={manifest.threads?.find(t => t.id === slot.id)?.name ?? slot.id}
     value={`×${slot.paid}${slot.granted ? ' + ' + slot.granted + ' granted' : ''} · ${price(slot.price_each)}${slot.paused ? ' · paused' : ''}`} />)}
     {part !== 'threads' && data.ember && !hasItemizedEmbers(data) && <SetupItem category="ember" name={manifest.embers?.find(e => e.id === data.ember?.id)?.name ?? data.ember.id}
@@ -177,7 +178,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
     <div className="strategy-card-lower-grid strategy-detail-setup-grid">
       <div className="strategy-detail-investment" style={panelStyle}>
         <Stack gap={3} className="strategy-card-setup-scarabs">
-          <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'} · {pooledView ? 'map-weighted costs' : 'published setup prices'}</SectionLabel>
+          <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'}{pooledView ? ' · map-weighted costs' : singleRun?.thread_cost_corrected ? '' : ' · published setup prices'}</SectionLabel>
           {usesThreads && <DeviceItems run={singleRun} part="threads" />}
           <div className="strategy-card-scarab-list">{pooledView?.scarabItems.length ? pooledView.scarabItems.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.perMap, 'c/map')} />)
             : scarabs.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.price_each_chaos, 'c')} />)}</div>
