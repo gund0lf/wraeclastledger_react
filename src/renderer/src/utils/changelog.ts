@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.118', date: 'Unreleased', changes: ['Live strategies with recorded runs now show their run details and available author actions together when the card opens.'] },
+  { version: '1.0.118', date: '2026-12-03', changes: ['Live strategies with recorded runs now show their run details and available author actions together when the card opens.'] },
   { version: '1.0.117', date: '2026-12-03', changes: ['New shares record the chisel, Delirium Orb and Astrolabe costs booked for each run.', 'New shares can save notes for later when the share code is too long. Discord cards point to the full notes when an edit or correction shortens them.'] },
   { version: '1.0.116', date: '2026-12-03', changes: ['New sessions follow confirmed league dates. After league end you can keep tracking locally, and published strategies are preserved. Verified first name claims remain available.'] },
   {
