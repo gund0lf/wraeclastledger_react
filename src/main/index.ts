@@ -1080,25 +1080,24 @@ ipcMain.handle('gamedata:write-cache', async (_event, manifest: unknown) => {
   }
 });
 
-// Game-data manifest server fetch (rollover step 2 server hook, live 2026-07).
-// Routed through main like every external call (CORS). baseUrl comes from the
-// renderer (same strategy-API base incl. the VITE_STRATEGY_API_URL dev
-// override); validated to http(s) before use. Returns the spec's
-// { revision, manifest } payload verbatim — the renderer validates content
-// (isValidManifest) and decides adoption; main only moves bytes.
 ipcMain.handle('gamedata:fetch-schedule', async (_event, baseUrl: string) => {
   if (typeof baseUrl !== 'string') return null;
   const review = authorServiceOrigin({ packaged: app.isPackaged, development: is.dev, reviewOrigin: baseUrl });
   if (baseUrl !== PRODUCTION_STRATEGY_API_ORIGIN && baseUrl !== review) return null;
   try {
-    const res = await fetch(baseUrl + '/game-data/latest', {
-      headers: { Accept: 'application/vnd.wraeclastledger.league-schedule+json' },
+    const res = await fetch(baseUrl + '/desktop/v1/author-handoffs/state?format=league-schedule-v1', {
       redirect: 'error', signal: AbortSignal.timeout(5000),
     });
     return res.ok ? await res.json() : null;
   } catch { return null; }
 });
 
+// Game-data manifest server fetch (rollover step 2 server hook, live 2026-07).
+// Routed through main like every external call (CORS). baseUrl comes from the
+// renderer (same strategy-API base incl. the VITE_STRATEGY_API_URL dev
+// override); validated to http(s) before use. Returns the spec's
+// { revision, manifest } payload verbatim — the renderer validates content
+// (isValidManifest) and decides adoption; main only moves bytes.
 ipcMain.handle('gamedata:fetch-latest', async (_event, baseUrl: string) => {
   if (typeof baseUrl !== 'string' || !/^https?:\/\//.test(baseUrl))
     return { payload: null, error: 'invalid base url' };
