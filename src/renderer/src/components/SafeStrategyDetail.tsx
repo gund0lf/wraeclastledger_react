@@ -1,7 +1,7 @@
 import { StrategyEditor } from './StrategyEditor'
 import { StrategyHistory } from './StrategyHistory'
 import { useEditorCapabilities } from '../utils/useEditorCapabilities'
-import { Alert, Badge, Button, Card, Group, Stack, Text } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, Loader, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { safeIdentityKey, type SafeDetail, type SafeRun } from '../../../shared/safeStrategy'
 import { safeStrategyReader } from '../utils/safeStrategyReader'
@@ -96,15 +96,19 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
   const prefs = useSessionStore(s => s.authorPreferences)
   const [runs, setRuns] = useState<SafeRun[] | null>(null), [error, setError] = useState<string | null>(null), [retry, setRetry] = useState(0)
   const key = safeIdentityKey(d)
+  const expectsEvidence = d.scope === 'current' && (d.coverage.run_count ?? 0) > 0
   useEffect(() => {
-    let stop = false; setRuns(null); setError(null)
-    if (d.scope === 'current' && (d.coverage.run_count ?? 0) > 0) void safeStrategyReader.evidence(d).then(r => {
-      if (!stop) setRuns(r)
+    let stop = false
+    if (expectsEvidence) void safeStrategyReader.evidence(d).then(r => {
+      if (!stop) { setRuns(r); setError(null) }
     }).catch(e => { if (!stop) setError(e.message) })
     return () => { stop = true }
-  }, [d, key, retry])
+  }, [d, key, expectsEvidence, retry])
   const pooledCosts = useMemo(() => runs && safePooledCostComponents(runs), [runs])
   const pooledView = useMemo(() => runs && (d.coverage.run_count ?? 0) > 1 ? safePooledPresentation(runs, d) : null, [runs, d])
+  if (expectsEvidence && retry === 0 && (!features.loaded || (runs === null && error === null))) {
+    return <Loader m="sm" size="sm" />
+  }
   const authored = d.authored_history, reusable = d.reusable_setup.status === 'available' ? d.reusable_setup.value : null
   const own = confirmedStrategyAuthor(d, prefs), continuing = !!own && d.scope === 'current' && d.continuation_setup.status === 'available'
   const money = detailMoney(d), pooled = (d.coverage.run_count ?? 0) > 1
@@ -161,7 +165,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
     </div>
     </>}</StrategyHistory>
     <div className="strategy-card-loot-panel" style={{ ...panelStyle, padding: 8, marginBottom: 12 }}><Loot loot={d.loot} quote={money.quote} /></div>
-    {error && <Alert color="orange" p="xs">{error}<Button size="compact-xs" onClick={() => setRetry(v => v + 1)}>Retry evidence</Button></Alert>}
+    {error && <Alert color="orange" p="xs">{error}<Button size="compact-xs" onClick={() => { setError(null); setRetry(v => v + 1) }}>Retry evidence</Button></Alert>}
     {runs && <details className="strategy-card-runs-panel" style={{ ...panelStyle, marginBottom: 8 }}>
       <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Run evidence ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
       <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} withBorder p="xs"><Stack gap="xs">
@@ -257,7 +261,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
       {d.setup.atlas.url && <Button size="xs" variant="default" onClick={() => window.open(d.setup.atlas.url!, '_blank', 'noopener,noreferrer')}>Atlas Tree · {safeNumber(d.setup.atlas.points)} / {safeNumber(d.setup.atlas.points_max)}</Button>}
       <Button size="xs" variant="light" disabled={!continuing} onClick={onContinue}>Continue strategy</Button>
       {canEdit && <Button size="xs" variant="default" onClick={() => setEditing(true)}>Edit strategy</Button>}
-      {!canEdit && canName && <Button size="xs" variant="default" onClick={onName}>{d.attribution === null ? 'Name this strategy' : 'Manage attribution'}</Button>}
+      {!canEdit && canName && (d.scope === 'frozen' || features.loaded) && <Button size="xs" variant="default" onClick={onName}>{d.attribution === null ? 'Name this strategy' : 'Manage attribution'}</Button>}
     </Group>
     {canEdit && editing && <StrategyEditor detail={d} runs={runs} features={features} canName={canName} onName={onName}
       close={() => setEditing(false)} saved={() => { setEditing(false); onSaved() }} />}
