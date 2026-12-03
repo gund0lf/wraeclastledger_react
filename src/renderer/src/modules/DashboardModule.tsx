@@ -1243,6 +1243,7 @@ export const DashboardModule = () => {
                   Custom{manualLootItems.length > 0 ? ` (${manualLootItems.length})` : ''}
                 </Button>
               </Tooltip>
+              <ImportedLootCsvs key={sessionNonce + (activeSessionId ?? '')} />
               {(hasCurrent || hasBaseline) && (
                 <Tooltip label="Clear all loot data">
                   <ActionIcon size="md" variant="default" aria-label="Clear all loot data"
@@ -1256,8 +1257,6 @@ export const DashboardModule = () => {
               )}
             </Group>
           </Group>
-
-          <ImportedLootCsvs key={sessionNonce + (activeSessionId ?? '')} />
 
           {(manualLootItems.length > 0 || investmentNeutralization > 0 ||
             (detectedMatches.length > 0 && investmentNeutralization === 0 && investmentDismissed)) && (

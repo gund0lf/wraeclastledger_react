@@ -10,6 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.122', date: 'Unreleased', changes: ['Open CSVs in the Loot Tracker toolbar to view or match your Baseline and Return files.'] },
   { version: '1.0.121', date: '2026-12-03', changes: [
     'Desktop tooltips now share a dark background with light text.',
     'Hover over Market revaluation to see which item prices changed between your baseline and return CSVs. The six largest changes are listed individually and the rest are combined.',
