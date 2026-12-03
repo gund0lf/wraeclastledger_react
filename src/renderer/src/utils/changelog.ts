@@ -11,7 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '1.0.115', date: 'Unreleased',
+    version: '1.0.115', date: '2026-12-03',
     changes: ['Reopening a saved share checks the current listing before showing its Discord status. After your listing and card are removed, use Share again from the original session.',
       'Discord review instructions identify the request field. First shares and edits preserve accented letters and punctuation. The Strategy Browser labels original Thread slot prices for runs with a corrected Thread cost.'],
   },
