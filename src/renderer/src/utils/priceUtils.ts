@@ -9,16 +9,20 @@ import {
   normalizeBrickExclusionEntries,
 } from '../../../shared/brickMods';
 
-export const parsePriceInput = (raw: string, divinePrice: number): number => {
-  let s = raw.trim().toLowerCase().replace(/,/g, '');
-  if (!s) return 0;
-  if (s.startsWith('.')) s = '0' + s;
-  const dMatch = s.match(/^(\d+\.?\d*)\s*d$/);
-  if (dMatch) return parseFloat((parseFloat(dMatch[1]) * divinePrice).toFixed(2));
-  const cMatch = s.match(/^(\d+\.?\d*)\s*c?$/);
-  if (cMatch) return parseFloat(parseFloat(cMatch[1]).toFixed(2));
-  return 0;
-};
+/** A missing or malformed price must never become an explicitly free investment. */
+export function parsePriceInput(raw: string, divinePrice: number, quantity?: number): number | null {
+  const match = /^([x*]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)\s*([cd]?)$/i.exec(raw.trim());
+  if (!match) return null;
+  const [, shortcut, amount, unit] = match;
+  const factor = shortcut ? quantity : 1;
+  if (factor === undefined || !Number.isFinite(factor) || factor <= 0) return null;
+  const isDivine = unit.toLowerCase() === 'd';
+  if (isDivine && !(Number.isFinite(divinePrice) && divinePrice > 0)) return null;
+  const value = Number(amount.replaceAll(',', '')) * factor * (isDivine ? divinePrice : 1);
+  const rounded = Number(value.toFixed(2));
+  if (!Number.isFinite(rounded) || (rounded === 0 && /[1-9]/.test(amount))) return null;
+  return rounded;
+}
 
 export const formatChaos = (chaos: number, divinePrice: number): string => {
   const divs = divinePrice > 0 ? chaos / divinePrice : 0;

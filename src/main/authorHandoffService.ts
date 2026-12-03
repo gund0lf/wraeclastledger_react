@@ -120,6 +120,7 @@ export class AuthorHandoffService {
   constructor(private options: {
     origin: string | null; vault: AuthorHandoffVault; readClipboard: () => string | Promise<string>
     exchange?: (url: string, init: RequestInit) => Promise<unknown>
+    recordListFailure?: (status: number) => void
     readShareCore?: (sessionId: string, sessionIdentity: string) => Promise<AuthorResults['share-draft']>
     readSessionCreatedAt?: (sessionId: string, sessionIdentity: string) => Promise<number | null>
     readAuthorPreferences?: () => Promise<AuthorPreferences>
@@ -432,6 +433,10 @@ export class AuthorHandoffService {
       if (duplicate && (!new RegExp(`^/web/v2/strategies/${uuidPart}$`).test(url.pathname) || url.search)) throw new Error('Invalid public read')
       try { return await (this.options.exchange ?? ((u, init) => authorJsonFetch(u, init, fetch, 2 * 1024 * 1024)))(url.href, { method: 'GET' }) }
       catch (error) {
+        if (url.pathname === '/web/v2/strategies' && error instanceof AuthorExchangeError && error.status !== undefined) {
+          console.warn('[Strategy Browser] List request failed with HTTP %d', error.status)
+          this.options.recordListFailure?.(error.status)
+        }
         const missing = duplicate && error instanceof AuthorExchangeError && error.missingPublicStrategy
         const offline = duplicate && (error instanceof TypeError || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)))
         throw new AuthorExchangeError(error instanceof AuthorExchangeError && error.status !== undefined

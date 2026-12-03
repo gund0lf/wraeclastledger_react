@@ -87,18 +87,19 @@ const InvestmentMetric = ({
 
 const PriceInput = ({
   label, description, selectValue, onChange, divinePrice, placeholder = '0', style, size = 'xs',
-  previewWidth = 52, compactSpacing = false, freeKey,
+  previewWidth = 52, compactSpacing = false, freeKey, quantity,
 }: {
   label?: string; description?: string; selectValue: (state: SessionState) => number;
   onChange: (v: number) => void; divinePrice: number;
   placeholder?: string; style?: React.CSSProperties; size?: 'xs' | 'sm';
-  previewWidth?: number; compactSpacing?: boolean; freeKey?: string;
+  previewWidth?: number; compactSpacing?: boolean; freeKey?: string; quantity?: number;
 }) => {
+  const storedPrice = (state: SessionState) => {
+    const price = selectValue(state);
+    return price > 0 || freeKey && state.settings.freeInvestmentPrices?.includes(freeKey) ? String(price) : '';
+  };
   const { raw, change, commit } = useSessionInputDraft(
-    state => {
-      const price = selectValue(state);
-      return price > 0 || freeKey && state.settings.freeInvestmentPrices?.includes(freeKey) ? String(price) : '';
-    },
+    storedPrice,
     value => {
       onChange(Number(value));
       if (!freeKey) return;
@@ -108,14 +109,16 @@ const PriceInput = ({
       state.updateSetting('freeInvestmentPrices', [...free]);
     },
     text => {
-      if (!divinePrice && /d$/i.test(text.trim())) return String(selectValue(useSessionStore.getState()) || '');
       if (!text.trim()) return '';
-      return String(parsePriceInput(text, divinePrice));
+      const price = parsePriceInput(text, divinePrice, quantity);
+      return price === null ? storedPrice(useSessionStore.getState()) : String(price);
     },
   );
   const divPreview = (() => {
-    if (!raw || raw.toLowerCase().includes('d')) return null;
-    const n = parsePriceInput(raw, divinePrice);
+    const n = parsePriceInput(raw, divinePrice, quantity);
+    if (n === null) return null;
+    if (/^[x*]/i.test(raw.trim())) return `= ${n.toLocaleString('en-US')}c`;
+    if (/d$/i.test(raw.trim())) return null;
     return n > 0 && divinePrice > 0 ? `≈${(n / divinePrice).toFixed(2)}d` : null;
   })();
   return (
@@ -395,7 +398,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             </SimpleGrid>
           </AdvSection>
           <AdvSection title="Rolling Costs" status={completeness.sections.rolling}>
-            <Text size="xs" c="dimmed">Orbs spent rolling maps this session. Enter total quantity bought + total chaos paid.</Text>
+            <Text size="xs" c="dimmed">Enter the quantity bought and total paid. Use x20 or *20 for a price of 20c each.</Text>
             <SimpleGrid cols={3}>
               <Text size="xs" fw={600} c="dimmed">Item</Text>
               <Text size="xs" fw={600} c="dimmed">Qty bought</Text>
@@ -409,24 +412,24 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Exalted Orb" size={16} category="orb" /><Text size="xs">Exalted</Text></Group>
               <NumberInput size="xs" value={settings.advExalt} onChange={(v) => updateAdvSetting('advExalt', Number(v))} min={0} />
-              <PriceInput freeKey="advExaltPrice" selectValue={(state) => state.settings.advExaltPrice} onChange={(v) => updateAdvSetting('advExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advExalt ?? 0} freeKey="advExaltPrice" selectValue={(state) => state.settings.advExaltPrice} onChange={(v) => updateAdvSetting('advExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <OrbUnitCostHint quantity={settings.advExalt} totalPaid={settings.advExaltPrice} />
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Originator's Exalted Orb" size={16} category="orb" /><Text size="xs">Originator&apos;s Exalted Orb</Text></Group>
               <NumberInput aria-label="Originator's Exalted Orbs bought" size="xs" value={settings.advOriginatorExalt ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExalt', Number(v))} min={0} allowDecimal={false} />
-              <PriceInput freeKey="advOriginatorExaltPrice" selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advOriginatorExalt ?? 0} freeKey="advOriginatorExaltPrice" selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <OrbUnitCostHint quantity={settings.advOriginatorExalt} totalPaid={settings.advOriginatorExaltPrice} />
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Scouring" size={16} category="orb" /><Text size="xs">Scour</Text></Group>
               <NumberInput size="xs" value={settings.advScour} onChange={(v) => updateAdvSetting('advScour', Number(v))} min={0} />
-              <PriceInput freeKey="advScourPrice" selectValue={(state) => state.settings.advScourPrice} onChange={(v) => updateAdvSetting('advScourPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advScour ?? 0} freeKey="advScourPrice" selectValue={(state) => state.settings.advScourPrice} onChange={(v) => updateAdvSetting('advScourPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Alchemy" size={16} category="orb" /><Text size="xs">Alch</Text></Group>
               <NumberInput size="xs" value={settings.advAlch} onChange={(v) => updateAdvSetting('advAlch', Number(v))} min={0} />
-              <PriceInput freeKey="advAlchPrice" selectValue={(state) => state.settings.advAlchPrice} onChange={(v) => updateAdvSetting('advAlchPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advAlch ?? 0} freeKey="advAlchPrice" selectValue={(state) => state.settings.advAlchPrice} onChange={(v) => updateAdvSetting('advAlchPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
           </AdvSection>
           <AdvSection title="Delirium Orbs" status={completeness.sections.delirium}>

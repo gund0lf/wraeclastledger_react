@@ -83,6 +83,16 @@ it('masks malformed public responses and network errors without retrying another
     expect(fetcher).toHaveBeenCalledTimes(i + 1)
   }
 })
+it('logs the status of a failed public list read without search terms or response bodies', async () => {
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const fetcher = vi.fn().mockResolvedValue(new Response('private response', { status: 502 }))
+  const record = vi.fn()
+  const { service } = await setup((url, init) => authorJsonFetch(url, init, fetcher), origin, record)
+  expect(await service.handle({ action: 'read', path: '/web/v2/strategies?search=private' }))
+    .toEqual({ ok: false, error: 'Could not load the public strategy data. Refresh and retry.' })
+  expect(warning.mock.calls).toEqual([['[Strategy Browser] List request failed with HTTP %d', 502]])
+  expect(record.mock.calls).toEqual([[502]])
+})
 it('distinguishes confirmed missing strategies from proxy errors and transport failures', async () => {
   const fetcher = vi.fn()
     .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'not_found', field: 'strategy_id', reason: 'unavailable' }), { status: 404 }))
@@ -152,7 +162,7 @@ it('treats inherited error-map keys as unknown author errors', async () => {
   }
 })
 const epoch = randomUUID(), registration = randomUUID()
-async function setup(exchange?: (url: string, init: RequestInit) => Promise<unknown>, serviceOrigin: string | null = origin) {
+async function setup(exchange?: (url: string, init: RequestInit) => Promise<unknown>, serviceOrigin: string | null = origin, recordListFailure?: (status: number) => void) {
   const directory = await mkdtemp(join(tmpdir(), 'wl-author-exchange-'))
   directories.push(directory)
   const requests: { url: string; init: RequestInit }[] = []
@@ -161,7 +171,7 @@ async function setup(exchange?: (url: string, init: RequestInit) => Promise<unkn
   const clipboard = vi.fn<() => string | Promise<string>>(() => randomBytes(32).toString('base64url'))
   const vault = new AuthorHandoffVault(directory, { isEncryptionAvailable: () => true,
     encryptString: (v) => Buffer.from(v), decryptString: (v) => v.toString() })
-  const service = new AuthorHandoffService({ origin: serviceOrigin, vault, readClipboard: clipboard,
+  const service = new AuthorHandoffService({ origin: serviceOrigin, vault, readClipboard: clipboard, recordListFailure,
     exchange: async (url, init) => {
       requests.push({ url, init })
       if (exchange) return exchange(url, init)

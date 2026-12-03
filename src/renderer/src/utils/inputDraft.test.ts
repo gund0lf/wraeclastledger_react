@@ -6,7 +6,7 @@ import { flushRepositoryNow } from '../repository/sessionRepositoryRuntime';
 import { readFileSync } from 'node:fs';
 
 const formatPrice = (value: number): string => value > 0 ? String(value) : '';
-const parsePrice = (raw: string): number => parsePriceInput(raw, 300);
+const parsePrice = (raw: string): number => parsePriceInput(raw, 300) ?? 0;
 
 describe('committed input drafts', () => {
   it('leaves untouched focus/blur and repeated Tab/Shift-Tab as no-ops', () => {

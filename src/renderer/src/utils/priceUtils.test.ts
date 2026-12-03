@@ -55,17 +55,23 @@ describe('parsePriceInput', () => {
     expect(parsePriceInput('  150c  ', 300)).toBe(150);
   });
 
-  it('returns 0 for empty input', () => {
-    expect(parsePriceInput('', 300)).toBe(0);
-    expect(parsePriceInput('   ', 300)).toBe(0);
+  it.each(['0', '0c', '0.00d'])('preserves explicit zero in %s', raw => {
+    expect(parsePriceInput(raw, 300)).toBe(0);
   });
 
-  it('returns 0 for unparseable input rather than NaN', () => {
-    // Important: callers downstream do arithmetic on the result and would
-    // otherwise propagate NaN through the entire investment calculation.
-    expect(parsePriceInput('lol', 300)).toBe(0);
-    expect(parsePriceInput('1.2.3', 300)).toBe(0);
-    expect(parsePriceInput('abc', 300)).toBe(0);
+  it.each(['', ' ', 'lol', 'x', '*', '20cc', '1.2.3', '1,5', 'x20', '0.0001c'])(
+    'rejects %j in an ordinary price field', raw => expect(parsePriceInput(raw, 300)).toBeNull(),
+  );
+
+  it.each(['x20', '*20c', ' X 20C ', '* .5d'])('computes a rolling total from %s', raw => {
+    expect(parsePriceInput(raw, 40, 100)).toBe(2000);
+  });
+
+  it('requires a quantity for multiplication and a known rate for Divines', () => {
+    expect(parsePriceInput('*20', 300, 0)).toBeNull();
+    expect(parsePriceInput('x1d', 0, 100)).toBeNull();
+    expect(parsePriceInput('20', 300, 100)).toBe(20);
+    expect(parsePriceInput('x.004', 300, 100)).toBe(.4);
   });
 });
 

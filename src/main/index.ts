@@ -11,6 +11,7 @@ import { authorServiceOrigin, PRODUCTION_STRATEGY_API_ORIGIN } from '../shared/s
 import { AUTHOR_HANDOFF_CHANNEL } from '../shared/authorHandoff'
 import { deriveRepositoryPaths } from './sessionRepositoryCore'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { copyFile, mkdir, writeFile, stat } from 'node:fs/promises'
 import { join, isAbsolute, extname } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -227,6 +228,12 @@ let lastClipboardText = '';
 let watchWindow: BrowserWindow | null = null;
 let mainWindowRef: BrowserWindow | null = null;
 const authorHandoffs = new AuthorHandoffService({
+  recordListFailure(status) {
+    // One bounded diagnostic for packaged builds that run without a terminal.
+    try {
+      writeFileSync(join(app.getPath('userData'), 'strategy-list-last-error.log'), `${new Date().toISOString()} HTTP ${status}\n`)
+    } catch { /* The list error still reaches the renderer if the log is unavailable. */ }
+  },
   readShareCore: (sessionId, sessionIdentity) => sessionRepository.readShareCore(sessionId, sessionIdentity),
   readSessionCreatedAt: (sessionId, sessionIdentity) => sessionRepository.readShareSessionCreatedAt(sessionId, sessionIdentity),
   readAuthorPreferences: () => sessionRepository.readAuthorPreferences(),

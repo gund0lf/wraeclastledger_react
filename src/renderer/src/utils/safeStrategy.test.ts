@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, onTestFinished, describe, expect, it, vi } from 'vitest'
 import fixture from './__fixtures__/safe-strategy-v2.json'
 import listContract from './__fixtures__/safe-strategy-list-v2.json'
 import { parseSafeDetail, parseSafeList, parseSafeRow, parseSafeRun, sameSafeIdentity } from '../../../shared/safeStrategy'
@@ -233,12 +233,14 @@ describe('shared safe strategy reader contract', () => {
     await expect(new SafeStrategyReader(async () => page()).list('/web/v2/strategies?sort=maps&order=asc')).rejects.toThrow('identity changed')
   })
   it('does not let old list/detail successes or finally blocks replace another query', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => vi.useRealTimers())
     const old = deferred<unknown>(), detail = deferred<unknown>()
     const read = vi.fn((path: string) => path.includes('league=old') ? old.promise : path.endsWith(fixture.row.id) ? detail.promise : Promise.resolve(page()))
     const controller = new SafeBrowserRequests(new SafeStrategyReader(read))
     controller.activate('/web/v2/strategies?limit=20&league=old')
     controller.activate('/web/v2/strategies?limit=20')
-    await flush(); old.resolve({ ...page(), strategies: [] }); await flush()
+    await vi.advanceTimersByTimeAsync(180); old.resolve({ ...page(), strategies: [] }); await flush()
     expect(controller.getSnapshot().page?.strategies).toHaveLength(1)
     void controller.expand(fixture.row.id); controller.deactivate(); detail.resolve(fixture.detail); await flush()
     expect(controller.getSnapshot()).toMatchObject({ path: null, detail: null, loading: false })

@@ -27,6 +27,27 @@ const board = (reader: SafeStrategyReader) => {
 afterEach(() => { controllers.splice(0).forEach(value => value.deactivate()); vi.useRealTimers() })
 
 describe('safe reader failures and retries', () => {
+  it('reads only the settled live filters and cancels pending reads on exit or refresh', async () => {
+    vi.useFakeTimers()
+    const read = vi.fn().mockResolvedValue(page())
+    const controller = board(new SafeStrategyReader(read))
+    controller.activate(listPath()); await flush()
+    expect(read).toHaveBeenCalledTimes(1)
+    for (const group of ['solo', 'all', 'solo']) {
+      controller.activate(listPath() + '&group=' + group)
+      await vi.advanceTimersByTimeAsync(60)
+    }
+    expect(read).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(180)
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(read).toHaveBeenLastCalledWith(listPath() + '&group=solo')
+    controller.activate(listPath()); await controller.refresh()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(read).toHaveBeenCalledTimes(3)
+    controller.activate(listPath() + '&group=group'); controller.deactivate()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(read).toHaveBeenCalledTimes(3)
+  })
   it('clears a stale action warning on refresh or navigation, including late failures from the previous card', async () => {
     const controller = board(new SafeStrategyReader(async path => path === listPath() ? page() : fixture.detail))
     controller.activate(listPath()); await flush()

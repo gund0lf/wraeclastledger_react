@@ -105,6 +105,7 @@ export class SafeBrowserRequests {
   private generation = 0
   private attempt = 0
   private detailAttempt = 0
+  private filterTimer: ReturnType<typeof setTimeout> | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private state: { path: string | null; page: SafeList | null; detail: SafeDetail | null; expanded: string | null; loading: boolean; error: string | null } =
     { path: null, page: null, detail: null, expanded: null, loading: false, error: null }
@@ -115,12 +116,19 @@ export class SafeBrowserRequests {
     if (this.state.detail === detail) this.update({ error: error instanceof Error ? error.message : 'Could not complete the strategy action.' })
   }
   private update(p: Partial<typeof this.state>) { this.state = { ...this.state, ...p }; this.listeners.forEach(f => f()) }
-  activate(path: string) { this.deactivate(); this.update({ path }); void this.refresh(); this.timer = setInterval(() => {
-    if (!this.state.loading && (this.state.page?.strategies.length ?? 0) <= 20) void this.refresh()
-  }, 300000) }
-  deactivate() { this.generation++; this.attempt++; this.detailAttempt++; clearInterval(this.timer)
+  activate(path: string) {
+    const changedFilters = this.state.path?.startsWith('/web/v2/strategies?') && path.startsWith('/web/v2/strategies?')
+    this.deactivate()
+    this.update({ path, loading: true })
+    if (changedFilters) this.filterTimer = setTimeout(this.refresh, 180)
+    else void this.refresh()
+    this.timer = setInterval(() => {
+      if (!this.state.loading && (this.state.page?.strategies.length ?? 0) <= 20) void this.refresh()
+    }, 300000)
+  }
+  deactivate() { this.generation++; this.attempt++; this.detailAttempt++; clearInterval(this.timer); clearTimeout(this.filterTimer)
     this.update({ path: null, page: null, detail: null, expanded: null, loading: false, error: null }) }
-  refresh = () => this.load(false)
+  refresh = () => { clearTimeout(this.filterTimer); return this.load(false) }
   more = () => this.state.page?.next_cursor && !this.state.loading ? this.load(true) : Promise.resolve()
   private async load(more: boolean) {
     if (!this.state.path) return

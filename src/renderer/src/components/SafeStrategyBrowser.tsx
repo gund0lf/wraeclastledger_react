@@ -36,7 +36,8 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
   const maximized = usePanelMaximized('strategy-browser'), activity = useSetupSidebarCollapsed()
   const minWidth = activity ? maximized ? BROWSER_MAXIMIZED_SETUP_COLLAPSED_MIN_CONTENT_WIDTH : BROWSER_SETUP_COLLAPSED_MIN_CONTENT_WIDTH
     : maximized ? BROWSER_MAXIMIZED_MIN_CONTENT_WIDTH : BROWSER_MIN_CONTENT_WIDTH
-  useLayoutEffect(() => { requests.activate(path); return () => requests.deactivate() }, [requests, path])
+  useLayoutEffect(() => () => requests.deactivate(), [requests])
+  useLayoutEffect(() => { requests.activate(path) }, [requests, path])
   const current = state.path === path ? state : null
   const expanded = current?.expanded
   const back = () => { invalidate(); void requests.expand(null); requestAnimationFrame(() => { viewport.current?.scrollTo({ top: scroll.current }); viewport.current?.focus({ preventScroll: true }) }) }
