@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Badge, Button, Card, Divider, Group, Loader, Modal, MultiSelect, Paper, Radio, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { IconBrandDiscord, IconRefresh, IconShare2 } from '@tabler/icons-react'
+import { IconBrandDiscord, IconRefresh, IconSearch, IconShare2 } from '@tabler/icons-react'
 import { SAFE_SORTS, safeSortOrder, safeIdentityKey, type SafeDetail, type SafeSnapshot, type SafeSort } from '../../../shared/safeStrategy'
 import type { StrategySetupCode } from '../../../shared/strategySetupCode'
 import { SafeBrowserRequests, safeStrategyReader } from '../utils/safeStrategyReader'
@@ -15,7 +15,7 @@ import { SafeStrategyDetail } from './SafeStrategyDetail'
 import { isStrategyBackIntent } from '../utils/strategyBackNavigation'
 
 import { safeSetupUnavailableMessage, safeDate } from '../utils/safeStrategyPresentation'
-import { COLOR, FONT } from '../utils/uiTokens'
+import { COLOR } from '../utils/uiTokens'
 import { usePanelMaximized, useSetupSidebarCollapsed } from '../layout/panelLayoutContext'
 import { SafeStrategyHeaders, SafeStrategyListEmpty, SafeStrategyRow } from './SafeStrategyRow'
 import { SectionLabel } from './ui/SectionLabel'
@@ -152,7 +152,7 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   const toolbar: BoardToolbar = (total, loading, refresh) => <Group justify="space-between" py={2}>
     <Group gap="xs" wrap="nowrap"><SegmentedControl size="xs" value={view} onChange={setView}
       data={[{ value: 'current', label: 'Live' }, { value: 'frozen', label: 'Retrospectives' }]} />
-      {view === 'current' && <Badge color="gray" variant="outline" size="sm">{total ?? '…'} strategies</Badge>}
+      {view === 'current' && <Badge color="gray" variant="outline" size="sm">{total ?? '…'} {total === 1 ? 'strategy' : 'strategies'}</Badge>}
     </Group>
     <Group gap="xs" wrap="nowrap">
       <Button size="xs" variant="default" leftSection={<IconBrandDiscord size={12} />} onClick={() => { actions.invalidate(); onImport() }}>Import Strategy</Button>
@@ -160,37 +160,26 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
       {view === 'current' && <ActionIcon size="md" variant="default" aria-label="Refresh strategies" loading={loading} disabled={!refresh} onClick={refresh}><IconRefresh size={14} /></ActionIcon>}
     </Group>
   </Group>
-  const filters = <Paper withBorder radius="md" p="sm">
-    <div className="safe-strategy-filter-columns">
-      <Stack gap={4}><SectionLabel>Filters</SectionLabel><div className="safe-strategy-filter-controls">
-        <MultiSelect size="xs" aria-label="Mechanics" placeholder="Any type" clearable style={{ flex: 1 }}
-          value={tags} onChange={setTags} maxValues={24} data={TAG_OPTIONS.slice(1)} searchable maxDropdownHeight={200} />
-        <Select size="xs" aria-label="League" style={{ width: 110 }} value={league} allowDeselect={false}
-          onChange={v => setLeague(v ?? '')} data={[{ value: '', label: 'All leagues' }, ...KNOWN_LEAGUES.map(v => ({ value: v, label: v }))]} />
-        <TextInput size="xs" aria-label="Min div / map" placeholder="Min d/map" style={{ width: 85 }} value={min} error={minError} onChange={e => setMin(e.currentTarget.value)} />
-        <Select size="xs" aria-label="Activity" style={{ width: 100 }} value={since} allowDeselect={false} onChange={v => setSince(v ?? 'all')}
-          data={[{ value: 'all', label: 'All time' }, { value: '1d', label: 'Last 24h' }, { value: '3d', label: 'Last 3 days' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }]} />
-      </div></Stack>
-      <Stack gap={4}><SectionLabel>Sort and visibility</SectionLabel><div className="safe-strategy-filter-controls">
-        <Select size="xs" aria-label="Sort" style={{ flex: 1 }} value={sort} allowDeselect={false}
-          onChange={v => { if (v) { setSort(v as SafeSort); setOrder(safeSortOrder(v as SafeSort)) } }}
-          data={Object.entries(SAFE_SORTS).map(([value, label]) => ({ value, label }))} />
-        <Button size="xs" variant="default" aria-label="Reverse sort direction" onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}>{order === 'asc' ? '↑' : '↓'}</Button>
-        <Button size="xs" variant={group === 'solo' ? 'light' : 'default'} onClick={() => setGroup(group === 'solo' ? 'all' : 'solo')}>
-          {group === 'solo' ? 'Show group' : 'Hide group'}
-        </Button>
-      </div></Stack>
+  const filters = <Paper withBorder radius="md" p="sm" className="safe-strategy-filters">
+    <TextInput size="xs" label="Title" placeholder="Search titles" leftSection={<IconSearch size={13} aria-hidden />}
+      value={search} maxLength={120} onChange={e => setSearch(e.currentTarget.value)} />
+    <MultiSelect size="xs" label="Mechanics" placeholder={tags.length ? undefined : 'Any mechanic'} clearable
+      value={tags} onChange={setTags} maxValues={24} data={TAG_OPTIONS.slice(1)} searchable maxDropdownHeight={200} />
+    <Select size="xs" label="Map type" value={mapType} allowDeselect={false} onChange={v => setMapType(v ?? '')}
+      data={[{ value: '', label: 'Any map type' }, { value: '6-mod', label: '6-mod' }, { value: '8-mod', label: '8-mod' }]} />
+    <Select size="xs" label="Party" value={group} allowDeselect={false} onChange={v => setGroup(v ?? 'all')}
+      data={[{ value: 'all', label: 'Solo & group' }, { value: 'solo', label: 'Solo only' }, { value: 'group', label: 'Group only' }]} />
+    <Select size="xs" label="League" value={league} allowDeselect={false} onChange={v => setLeague(v ?? '')}
+      data={[{ value: '', label: 'All leagues' }, ...KNOWN_LEAGUES.map(v => ({ value: v, label: v }))]} />
+    <TextInput size="xs" label="Min div/map" placeholder="Any" value={min} error={minError} onChange={e => setMin(e.currentTarget.value)} />
+    <Select size="xs" label="Activity" value={since} allowDeselect={false} onChange={v => setSince(v ?? 'all')}
+      data={[{ value: 'all', label: 'All time' }, { value: '1d', label: 'Last 24h' }, { value: '3d', label: 'Last 3 days' }, { value: '7d', label: 'Last 7 days' }, { value: '30d', label: 'Last 30 days' }]} />
+    <div className="safe-strategy-sort">
+      <Select size="xs" label="Sort" value={sort} allowDeselect={false}
+        onChange={v => { if (v) { setSort(v as SafeSort); setOrder(safeSortOrder(v as SafeSort)) } }}
+        data={Object.entries(SAFE_SORTS).map(([value, label]) => ({ value, label }))} />
+      <Button size="xs" variant="default" aria-label="Reverse sort direction" onClick={() => setOrder(order === 'asc' ? 'desc' : 'asc')}>{order === 'asc' ? '↑' : '↓'}</Button>
     </div>
-    <details className="safe-strategy-extra-filters">
-      <summary style={{ fontSize: FONT.small }}>More filters{search || mapType || group === 'group' ? ' · active' : ''}</summary>
-      <Group gap="xs" align="end">
-        <TextInput size="xs" label="Search strategies" value={search} maxLength={120} onChange={e => setSearch(e.currentTarget.value)} />
-        <Select size="xs" label="Map setup" value={mapType} allowDeselect={false} onChange={v => setMapType(v ?? '')}
-          data={[{ value: '', label: 'Any setup' }, { value: '6-mod', label: '6-mod' }, { value: '8-mod', label: '8-mod' }]} />
-        <Select size="xs" label="Party" value={group} allowDeselect={false} onChange={v => setGroup(v ?? 'all')}
-          data={[{ value: 'all', label: 'Solo & group' }, { value: 'solo', label: 'Solo only' }, { value: 'group', label: 'Group only' }]} />
-      </Group>
-    </details>
   </Paper>
   return <Card withBorder p="sm" radius="md" className="safe-strategy-browser">
     {message && <Alert color="gray" p="xs" mb="xs">{message}</Alert>}

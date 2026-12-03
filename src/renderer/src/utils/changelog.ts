@@ -10,6 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.123', date: 'Unreleased', changes: ['Strategy Browser puts title search, map type and party in the main filter row. Choose Solo & group, Solo only or Group only.'] },
   { version: '1.0.122', date: '2026-12-03', changes: ['Open CSVs in the Loot Tracker toolbar to view or match your Baseline and Return files.'] },
   { version: '1.0.121', date: '2026-12-03', changes: [
     'Desktop tooltips now share a dark background with light text.',

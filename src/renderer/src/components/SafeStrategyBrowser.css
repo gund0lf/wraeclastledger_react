@@ -14,15 +14,29 @@
 .safe-strategy-byline > span { flex-shrink: 0; }
 .safe-strategy-row:hover { background: var(--wl-surface-raised); }
 .safe-strategy-row:focus-visible { outline: 1px solid var(--mantine-color-blue-5); outline-offset: -2px; }
-.safe-strategy-filter-columns { display: grid; grid-template-columns: minmax(420px, 1fr) minmax(330px, 1fr); gap: 16px; }
-.safe-strategy-filter-controls { display: flex; gap: 8px; align-items: start; }
-.safe-strategy-filter-controls > * { min-width: 0; }
-.safe-strategy-extra-filters { margin-top: 6px; }
-.safe-strategy-extra-filters > summary { color: var(--mantine-color-dimmed); cursor: pointer; }
-.safe-strategy-extra-filters[open] > summary { margin-bottom: 8px; }
+.safe-strategy-filters {
+  display: grid;
+  grid-template-columns: minmax(150px, 1.6fr) minmax(135px, 1.5fr) minmax(106px, 1fr) minmax(108px, 1fr) minmax(108px, 1.1fr) minmax(76px, .7fr) minmax(96px, .9fr) minmax(170px, 1.5fr);
+  gap: 8px;
+  align-items: start;
+}
+.safe-strategy-filters > * { min-width: 0; }
+.safe-strategy-sort { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
 .safe-strategy-retrospectives { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
 .safe-strategy-retrospectives .safe-strategy-board { flex: none; max-height: 650px; }
-@container safe-browser (max-width: 820px) {
-  .safe-strategy-filter-columns { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .safe-strategy-filter-controls { flex-wrap: wrap; }
+@container safe-browser (max-width: 1060px) {
+  .safe-strategy-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@container safe-browser (min-width: 590px) and (max-width: 680px) {
+  .safe-strategy-filters { grid-template-columns: 1.05fr 1fr .9fr 1.3fr; }
+}
+@container safe-browser (520px < width < 590px) {
+  .safe-strategy-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .safe-strategy-sort { grid-column: span 2; }
+}
+@container safe-browser (max-width: 520px) {
+  .safe-strategy-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container safe-browser (max-width: 320px) {
+  .safe-strategy-filters { grid-template-columns: minmax(0, 1fr); }
 }
