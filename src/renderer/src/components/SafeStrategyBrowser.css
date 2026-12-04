@@ -14,8 +14,8 @@
 .safe-strategy-byline > span { flex-shrink: 0; }
 .safe-strategy-row:hover { background: var(--wl-surface-raised); }
 .safe-strategy-row:focus-visible { outline: 1px solid var(--mantine-color-blue-5); outline-offset: -2px; }
+.safe-strategy-browser .safe-strategy-filters { display: grid; }
 .safe-strategy-filters {
-  display: grid;
   grid-template-columns: minmax(150px, 1.6fr) minmax(135px, 1.5fr) minmax(106px, 1fr) minmax(108px, 1fr) minmax(108px, 1.1fr) minmax(76px, .7fr) minmax(96px, .9fr) minmax(170px, 1.5fr);
   gap: 8px;
   align-items: start;
