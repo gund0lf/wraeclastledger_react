@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.126', date: 'Unreleased', changes: [
+  { version: '1.0.126', date: '2026-12-04', changes: [
     'Multi-run Covens strategies list average prices under Map investment. Run evidence groups map investment, run costs and encounters into compact panels.',
     'Strategy Browser pauses automatic refresh while a strategy card or its editor is open.',
     'In Edit strategy, choose Add missing map cost and enter a price per map to preview the corrected run totals.',
