@@ -1,5 +1,6 @@
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 import { BRICK_MOD_DEFS } from '../../../shared/brickMods';
+import type { EncounterRoll } from '../../../shared/encounterRolls';
 import type { EncounterFamily, MapData } from '../types';
 
 const explicitHeader = /^\{ (?:(?:Prefix|Suffix) Modifier\b|Rare-only(?: (?:Prefix|Suffix) Modifier\b| \(| \}))/;
@@ -15,14 +16,19 @@ const encounterFamilyByMod: Readonly<Record<string, EncounterFamily | undefined>
   encounter_buried_apex: 'sentinel', encounter_buried_stalker: 'sentinel', encounter_buried_pandemonium: 'sentinel',
   encounter_evocator_beidat: 'beyond', encounter_evocator_ghorr: 'beyond', encounter_evocator_ktash: 'beyond',
 };
+const rollByMod: Readonly<Record<string, EncounterRoll | undefined>> = {
+  encounter_evocator_beidat: 'beidat', encounter_evocator_ktash: 'ktash', encounter_evocator_ghorr: 'ghorr',
+  encounter_buried_pandemonium: 'pandemonium', encounter_buried_apex: 'apex', encounter_buried_stalker: 'stalker',
+};
 const encounterLines = new Map(BRICK_MOD_DEFS.flatMap(def => {
   const family = encounterFamilyByMod[def.id];
-  return family ? def.tradePatterns.map(({ text }) => [text.toLowerCase(), family] as const) : [];
+  return family ? def.tradePatterns.map(({ text }) => [text.toLowerCase(), { family, roll: rollByMod[def.id] }] as const) : [];
 }));
 
-function readEncounterFamilies(lines: readonly string[]): EncounterFamily[] | undefined {
+function readEncounterMods(lines: readonly string[]) {
   if (lines.includes('Unidentified')) return undefined;
   const families = new Set<EncounterFamily>();
+  const rolls = new Set<EncounterRoll>();
   let explicit = false;
   let readable = lines.includes('Rarity: Normal');
   for (const line of lines) {
@@ -30,11 +36,12 @@ function readEncounterFamilies(lines: readonly string[]): EncounterFamily[] | un
       explicit = explicitHeader.test(line);
     } else if (explicit && line) {
       readable = true;
-      const family = encounterLines.get(line.replace(/\s+— Unscalable Value$/i, '').toLowerCase());
-      if (family) families.add(family);
+      const mod = encounterLines.get(line.replace(/\s+— Unscalable Value$/i, '').toLowerCase());
+      if (mod) families.add(mod.family);
+      if (mod?.roll) rolls.add(mod.roll);
     }
   }
-  return readable ? [...families] : undefined;
+  return readable ? { confirmedEncounters: [...families], encounterRolls: [...rolls] } : undefined;
 }
 
 const enchantSignatures = {
@@ -118,7 +125,7 @@ export function confirmedMapEncounters(map: EncounterMap): EncounterFamily[] | u
   const stored = map.confirmedEncounters;
   if (Array.isArray(stored) && stored.every(id => Object.hasOwn(encounterFamilyLabels, id))) return stored;
   if (typeof map.rawText !== 'string') return undefined;
-  return readEncounterFamilies(stripMapColors(map.rawText).split('\n').map(line => line.trim()));
+  return readEncounterMods(stripMapColors(map.rawText).split('\n').map(line => line.trim()))?.confirmedEncounters;
 }
 
 /**
@@ -220,7 +227,7 @@ export const parseMapClipboard = (text: string): Omit<MapData, 'id'> | null => {
   // lines. An identified Normal map has an equally exact count of zero without
   // needing headers. Unidentified and headerless Magic/Rare copies stay unknown.
   const explicitHeaders = lines.filter((line) => explicitHeader.test(line));
-  const confirmedEncounters = readEncounterFamilies(lines);
+  const encounterMods = readEncounterMods(lines);
   const corruptionModifiers: NonNullable<MapData['corruptionModifiers']> = {};
   const rolledAffixes: NonNullable<MapData['rolledAffixes']> = [];
   let section = '';
@@ -294,7 +301,7 @@ export const parseMapClipboard = (text: string): Omit<MapData, 'id'> | null => {
     ...(atlasDropsLine && { itemRarity, atlasDrops: Number(atlasDropsLine[1]) }),
     ...(threadLine && { moreThreads: Number(threadLine[1]) }),
     tier, name, quantity, rarity, packSize, quality, qualityType,
-    ...(confirmedEncounters && { confirmedEncounters }),
+    ...encounterMods,
     moreCurrency, moreMaps, moreScarabs, moreDivCards, modCount, explicitModCount,
     isOriginator, isEmpoweredMirage, isNightmare, isCorrupted, isUnidentified,
     ...(deliriousPct !== undefined ? { deliriousPct } : {}),

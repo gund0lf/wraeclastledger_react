@@ -5,6 +5,8 @@ import { MantineProvider } from '@mantine/core';
 import { RunStatisticsModule } from '../modules/RunStatisticsModule';
 import { DEFAULT_SETTINGS, useSessionStore } from '../store/useSessionStore';
 import { decodeSessionPayload, encodeSessionPayload } from '../repository/sessionPayloadCodec';
+import { buildCovensShare } from './covensShare';
+import { compatibleShareCore } from '../../../shared/covensShareCosts';
 import { parseMapClipboard } from './mapParser';
 import { aggregateRunStatisticsSessions, collectRunStatisticsSessions } from './runStatistics';
 import { deriveShareTags } from './shareTags';
@@ -42,6 +44,33 @@ it('retains confirmed families and share tags when a save strips the clipboard',
   expect(state().maps.every(m => m.rawText === undefined)).toBe(true);
   expect(tags()).toEqual(expected);
   expect(state().maps.map(m => m.confirmedEncounters)).toEqual(expected);
+});
+
+it('preserves all six explicit rolls through save/load, counts each map once and negotiates family-only shares', () => {
+  state().updateSetting('leagueName', 'Covens');
+  for (const roll of ['Beidat', "K'Tash", 'Ghorr']) state().addMap(map(suffix('Area contains an Evocator of ' + roll)));
+  state().addMap(map(['Pandemonium', 'Apex', 'Apex', 'Stalker'].map(roll => suffix('Area contains a buried ' + roll + ' Sentinel')).join('\n')));
+  const legacy = map(suffix('Area contains a buried Apex Sentinel'));
+  delete legacy.rawText;
+  delete legacy.encounterRolls;
+  state().addMap(legacy);
+  state().saveAsNewSession('Rolls');
+  const session = state().activeSessionId!;
+  state().newSession();
+  state().loadSession(session);
+  expect(state().maps.every(m => m.rawText === undefined)).toBe(true);
+  const fields = buildCovensShare(state().settings, state().maps)!;
+  expect(fields.encounters?.confirmed.sentinel).toBe(2);
+  expect(fields.encounters?.rolls).toEqual({
+    beyond: { covered: 3, counts: { beidat: 1, ktash: 1, ghorr: 1 } },
+    sentinel: { covered: 1, counts: { pandemonium: 1, apex: 1, stalker: 1 } },
+  });
+  const core = Array(15).fill(null); core[0] = 10; core[12] = fields;
+  const full = JSON.stringify(core);
+  expect(compatibleShareCore(full,true,true,true,true,true,true)).toBe(full);
+  const older = JSON.parse(compatibleShareCore(full,true,true,true,true,true))[12].encounters;
+  expect(older.rolls).toBeUndefined();
+  expect(older.confirmed).toEqual(fields.encounters?.confirmed);
 });
 
 it('recovers available raw captures and preserves unknown and known zero across repository decoding', () => {

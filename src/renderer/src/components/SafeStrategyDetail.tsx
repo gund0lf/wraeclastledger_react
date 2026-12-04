@@ -1,3 +1,4 @@
+import { encounterRollDetail } from '../../../shared/encounterRolls'
 import { pooledSetup } from '../../../shared/pooledSetup'
 import { StrategyEditor } from './StrategyEditor'
 import { StrategyHistory } from './StrategyHistory'
@@ -133,13 +134,20 @@ function Encounters({ runs, tile = false }: { runs: SafeRun[]; tile?: boolean })
           const share = count / readable * 100
           const recordedMaps = `${count.toLocaleString('en-US')} of ${recordedCount(readable, 'map')}`
           const percent = `${share.toFixed(1)}%`
+          const rolls = encounterRollDetail(samples.map(sample => sample.rolls), id)
           const detail = `${name} confirmed on ${recordedMaps} (${percent}).`
           return <Tooltip key={id} events={{ hover: true, focus: true, touch: true }} withArrow
-            w={218} p="xs" color={COLOR.bgRaised} style={{ border: `1px solid ${COLOR.borderSoft}` }}
+            w={218} p="xs" color={COLOR.bgRaised} style={{ border: `1px solid ${COLOR.borderSoft}`, whiteSpace: 'normal' }}
             label={<Stack gap={2}>
               <Group justify="space-between"><Text size="sm" c={COLOR.text} fw={700}>{name}</Text>
                 <Text size="sm" c={COLOR.accent} fw={700}>{percent}</Text></Group>
               <Text size="xs" c={COLOR.textSoft}>Confirmed on {recordedMaps}</Text>
+              {rolls && <>
+                <table className="strategy-encounter-rolls"><thead><tr><th>Roll</th><th>Maps</th></tr></thead>
+                  <tbody>{rolls.rows.map(row => <tr key={row.label}><td>{row.label}</td><td>{row.maps}</td></tr>)}</tbody>
+                </table>
+                {rolls.covered < count && <Text size="xs" c={COLOR.textSoft}>Recorded in {rolls.covered} of {count} maps.</Text>}
+              </>}
             </Stack>}>
             <div className="strategy-encounter-stat" tabIndex={0} role="group" aria-label={detail}>
               <StatTile centered label={name} value={count} color={COLOR.accent} />

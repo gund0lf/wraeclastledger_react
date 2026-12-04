@@ -23,6 +23,7 @@ export interface CovensWire {
     pairs?: [number, string, number][]
   } | null
   encounters: {
+    rolls?: import('./encounterRolls').RollCounts
     readable: number
     unknown: number
     confirmed: Record<'mirage' | 'beyond' | 'sentinel' | 'wildwood' | 'delirium', number>

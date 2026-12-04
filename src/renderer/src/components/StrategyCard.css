@@ -374,6 +374,10 @@
   grid-column: span 2;
 }
 
+.strategy-encounter-rolls { width: 100%; margin-top: 4px; border-collapse: collapse; font-size: inherit; font-variant-numeric: tabular-nums; }
+.strategy-encounter-rolls :is(th, td) { text-align: left; padding: 1px 0; }
+.strategy-encounter-rolls :last-child:is(th, td) { text-align: right; }
+
 .strategy-encounter-tile > p {
   margin-block-start: 8px;
   text-align: center;

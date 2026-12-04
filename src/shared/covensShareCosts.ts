@@ -57,8 +57,12 @@ export function needsEnchantV2(fields: { primary_enchant?: string | null; enchan
 }
 
 /** Clipboard and older server formats cannot represent per-enchant usage. */
-export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false, mixedEmbersSupported = false, bookedItemsSupported = false, purchaseSupported = false): string {
+export function compatibleShareCore(json: string, costsSupported: boolean, enchantsSupported = false, mixedEmbersSupported = false, bookedItemsSupported = false, purchaseSupported = false, rollsSupported = false): string {
   const core = JSON.parse(json)
+  if (!rollsSupported && core[12]?.encounters?.rolls) {
+    delete core[12].encounters.rolls
+    json = JSON.stringify(core)
+  }
   // Compatibility copies retain the full investment even if the purchase detail is omitted.
   if ((!purchaseSupported || !bookedItemsSupported || !costsSupported) && core[12]?.originator_purchase) {
     delete core[12].originator_purchase

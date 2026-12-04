@@ -162,6 +162,7 @@ export interface MapData {
   explicitModCount?: number;
   /** Explicit encounter modifiers on this map. Empty means checked; absent means unknown. */
   confirmedEncounters?: EncounterFamily[];
+  encounterRolls?: import('../../../shared/encounterRolls').EncounterRoll[];
   corruptionModifiers?: {
     explicitMagnitude?: number; atlasPassiveEffect?: number; rarity?: number; packSize?: number; randomNotables?: number;
   };

@@ -178,6 +178,11 @@ const expandObservedDelirium = (value: unknown): ObservedDeliriumWire | null | f
 /** Build the lossless schema-v4 JSON. Electron main applies Brotli and the
  * bot validates the same tuple before rebuilding the canonical readable card. */
 export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWire | undefined = parsed.covens, costs?: BookedShareCosts): string {
+  if (covens?.encounters?.rolls && !costs?.bookedItemCosts) {
+    const encounters = { ...covens.encounters };
+    delete encounters.rolls;
+    covens = { ...covens, encounters };
+  }
   if (covens?.originator_purchase && !costs?.bookedItemCosts) {
     covens = { ...covens };
     delete covens.originator_purchase;

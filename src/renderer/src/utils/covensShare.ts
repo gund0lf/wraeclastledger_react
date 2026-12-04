@@ -1,4 +1,5 @@
 import type { MapData, SessionSettings } from '../types';
+import { familyRolls, type RollCounts } from '../../../shared/encounterRolls';
 import { isDeifiedMap } from './mapParser';
 import { summarizeCovensRewards } from './covensObservations';
 import { getAtlasCompletionBonus, getManifest } from './gameData';
@@ -42,6 +43,18 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
     else pairCounts.set(key, [deliriousPct, reward, 1]);
   }
   const { readable, counts } = summarizeConfirmedEncounters(maps);
+  const rolls: RollCounts = {};
+  for (const map of maps) {
+    if (!Array.isArray(map.encounterRolls)) continue;
+    for (const family of ['beyond', 'sentinel'] as const) {
+      if (!map.confirmedEncounters?.includes(family)) continue;
+      const ids = familyRolls[family].filter(id => map.encounterRolls!.includes(id));
+      if (!ids.length) continue;
+      const group = rolls[family] ??= { covered: 0, counts: Object.fromEntries(familyRolls[family].map(id => [id, 0])) };
+      group.covered++;
+      for (const id of ids) group.counts[id]++;
+    }
+  }
   const deifiedMaps = maps.filter(isDeifiedMap).length;
   const investment = enchantInvestment(settings, maps, maps.length);
   if (investment.overallocated) throw new Error('Enchant usage exceeds the number of maps.');
@@ -75,7 +88,7 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
     orbs: settings.deliriumOrbSpend?.map(row => ({id: findId(manifest.deliriumOrbs,row.type), used: row.count, price_each: price(row.priceEach)})) ?? null,
     delirium: delirium ? {resolution:'exact', levels: delirium.levelCounts.map(v => [v.percentage,v.count]),
       rewards: delirium.rewardCounts.map(v => [v.name.toLowerCase(),v.count]), ...(completePairs && pairCounts.size ? { pairs: [...pairCounts.values()] } : {})} : null,
-    encounters: { readable, unknown: maps.length-readable, confirmed: counts },
+    encounters: { readable, unknown: maps.length-readable, confirmed: counts, ...(Object.keys(rolls).length && { rolls }) },
   };
   if (!validCovens(data, maps.length)) throw new Error('The captured setup exceeds the supported Covens sharing format.');
   return data;

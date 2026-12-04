@@ -9,6 +9,18 @@ const catalogue = {
     .map(([node, entry]) => [node, entry.options.map(option => Number(option.id))])),
 };
 const families = ['mirage', 'beyond', 'sentinel', 'wildwood', 'delirium'];
+const rollTypes = { beyond: ['beidat','ktash','ghorr'], sentinel: ['pandemonium','apex','stalker'] };
+function validRollCounts(rolls, confirmed) {
+  if (!rolls || typeof rolls !== 'object' || Array.isArray(rolls)) return false;
+  const entries = Object.entries(rolls);
+  return entries.length > 0 && entries.every(([family, group]) => {
+    if (!Object.hasOwn(rollTypes, family) || !shape(group, ['covered','counts'])) return false;
+    const ids = rollTypes[family];
+    return int(group.covered, confirmed[family]) && group.covered > 0 && shape(group.counts, ids)
+      && ids.every(id => int(group.counts[id], group.covered))
+      && ids.reduce((sum, id) => sum + group.counts[id], 0) >= group.covered;
+  });
+}
 const rewards = ['armour','blight items','currency','divination cards','essences','fragments','gems','harbinger','incubators','jewellery','labyrinth items','map items','threads','unique items','weapons','fossils','scarabs'];
 const int = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max;
 const shape = (v, keys) => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -74,8 +86,9 @@ function validBaseFields(v,maps) {
       && price(r.price_each)) || !unique(v.orbs,r => r.id))) return false;
   if (!observations(v.delirium,maps)) return false;
   const c = v.encounters;
-  return c === null || (shape(c,['readable','unknown','confirmed']) && int(c.readable,maps) && int(c.unknown,maps)
-    && c.readable+c.unknown === maps && shape(c.confirmed,families) && families.every(f => int(c.confirmed[f],c.readable)));
+  return c === null || (shape(c,c && Object.hasOwn(c,'rolls') ? ['readable','unknown','confirmed','rolls'] : ['readable','unknown','confirmed']) && int(c.readable,maps) && int(c.unknown,maps)
+    && c.readable+c.unknown === maps && shape(c.confirmed,families) && families.every(f => int(c.confirmed[f],c.readable))
+    && (!Object.hasOwn(c,'rolls') || validRollCounts(c.rolls,c.confirmed)));
 }
 
 function validEnchantUsage(fields, maps) {
