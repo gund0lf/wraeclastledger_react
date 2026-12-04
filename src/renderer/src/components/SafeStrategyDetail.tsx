@@ -45,7 +45,7 @@ function Costs({ value, maps, source }: { value: SafeRun['cost_breakdown']; maps
   if (!rows.length) return null
   return <Stack gap={3}><Text size="xs" c="dimmed">{source}</Text>{rows.map((r, i) => <Group key={i} justify="space-between">
     <Group gap={5}><PoeItemIcon name={r.name} size={18} /><Text size="xs">{r.name}</Text></Group>
-    <Text size="xs">{r.label} · {safeNumber(r.price, 'c')}</Text>
+    <Text size="xs">{r.label} · {r.price == null ? safeNumber(null, 'c') : r.price + 'c'}</Text>
   </Group>)}</Stack>
 }
 function Loot({ loot, quote }: { loot: SafeDetail['loot']; quote?: number | null }) {
@@ -73,7 +73,7 @@ function DeviceItems({ run, part = 'all' }: { run: SafeRun | null; part?: 'threa
   const data = run.covens
   const mapCount = run.observed.map_count
   const manifest = getManifest()
-  const price = (p: NonNullable<typeof data.ember>['price_each']) => p ? Number(p.amount.toFixed(2)) + (p.unit === 'chaos' ? 'c' : 'd') + ' each' : 'Price unknown'
+  const price = (p: NonNullable<typeof data.ember>['price_each']) => p ? p.amount + (p.unit === 'chaos' ? 'c' : 'd') + ' each' : 'Price unknown'
   return <>{part !== 'enchant' && run.thread_cost_corrected && !!data.threads?.length && <SectionLabel>Original Thread slot prices</SectionLabel>}
     {part !== 'enchant' && data.threads?.map(slot => <SetupItem key={slot.slot} category="thread"
     name={manifest.threads?.find(t => t.id === slot.id)?.name ?? slot.id}
@@ -222,7 +222,12 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
         <div className="strategy-run-columns">
           <Stack gap={3} style={panelStyle} className="strategy-run-investment">
             <SectionLabel>Map investment</SectionLabel>
-            <DeviceItems run={r} /><OriginatorItem run={r} mode="run" />
+            <DeviceItems run={r} />
+            {r.covens?.orbs?.filter(o=>o.used>0).map(o=>{
+              const name=getManifest().deliriumOrbs.find(item=>item.id===o.id)?.name ?? o.id
+              return <SetupItem key={o.id} name={deliOrbItemName(name) ?? name} category="orb"
+                value={o.used+' used · '+(o.price_each ? o.price_each.amount+(o.price_each.unit==='divine'?'d':'c')+' each' : 'Unit price unrecorded')} />
+            })}<OriginatorItem run={r} mode="run" />
             <Costs value={r.cost_breakdown ?? r.display_cost_breakdown} maps={r.observed.map_count} source={r.cost_breakdown ? 'Exact recorded run prices' : 'Legacy display prices (not exact setup proof)'} />
           </Stack>
           <div style={panelStyle}><RunCosts run={r} /></div>

@@ -1,4 +1,4 @@
-import { editorFeatureEnabled } from '../shared/authorHandoff'
+import { editorFeatureEnabled, type EditorCapabilities } from '../shared/authorHandoff'
 import { endedMessage } from '../shared/leagueEnd'
 import { createHash } from 'node:crypto'
 import { AuthorHandoffVault, ProtectedShareStorageError, ShareRecoveryConfirmationError, PendingNameRequestError, type NameShareBinding } from './authorHandoffVault'
@@ -107,7 +107,7 @@ export async function authorJsonFetch(url: string, init: RequestInit, fetcher = 
 
 export class AuthorHandoffService {
   private durable: DurableShareTracker
-  private features = { removal: false, corrections: false, details: false }
+  private features: EditorCapabilities = { removal: false, corrections: false, details: false }
   private active: string | null = null
   private fingerprint: string | null = null
   private pending = new Map<string, { context: AuthorContext; clientId: string; completionToken?: string; nameShare?: NameShareBinding }>()
@@ -239,7 +239,8 @@ export class AuthorHandoffService {
       const [removal, corrections, details] = await Promise.all([
         probe('author-removal-v1'), probe('run-cost-corrections-v1'), probe('strategy-details-v1'),
       ])
-      this.features = { removal, corrections, details }
+      const itemCosts = corrections && await probe('item-cost-corrections-v1')
+      this.features = { removal, corrections, details, ...(itemCosts && {itemCosts}) }
       return this.features
     }
     if (!this.options.origin) throw new Error('Disabled')
@@ -478,6 +479,8 @@ export class AuthorHandoffService {
     }
     if (exact(input, ['action', 'context', 'operation']) && input.action === 'prepare') {
       const c = this.requireContext(input.context), op = validateAuthorManagement(input.operation)
+      if (op.kind === 'correct_run_costs' && op.intent.runs.some(run=>run.item_costs) && !this.features.itemCosts)
+        throw new AuthorExchangeError('Item cost corrections are unavailable. Reopen Edit strategy and try again.')
       return this.prepare(c, op.kind, op.intent, op.kind === 'recovery' ? null :
         digest('WL-AUTHOR-INTENT/1', canonicalAuthorJson(op)))
     }

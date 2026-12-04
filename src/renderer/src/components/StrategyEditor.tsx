@@ -1,11 +1,13 @@
-import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberInput, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { RunCostItems } from './RunCostItems'
+import { itemCostPreview, recordedCostItems, itemName, type ItemDrafts } from '../utils/itemCostEditor'
+import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberInput, Table, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { useEffect, useRef, useState } from 'react'
 import type { SafeDetail, SafeRun } from '../../../shared/safeStrategy'
 import type { EditorCapabilities, PreparedAuthorRequest } from '../../../shared/authorHandoff'
 import { editRequestBytes, validStrategyTitle, validStrategyEdit, type StrategyEdit, type StrategyFields } from '../../../shared/strategyEdits'
 import { safeStrategyReader } from '../utils/safeStrategyReader'
 import { editorNotesMax, notesAllowanceText } from '../utils/editorNotesBudget'
-import { editableCosts, previewRunCosts, sharedEnchantPrices } from '../utils/runCostEditor'
+import { editableCosts, sharedEnchantPrices } from '../utils/runCostEditor'
 import { TAG_OPTIONS } from '../utils/strategyConstants'
 import { authorCommandHelp } from '../utils/authorCommandHelp'
 import { startAuthorPolling } from '../utils/authorPolling'
@@ -47,6 +49,12 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const [selected, setSelected] = useState<number[]>([])
   const [drafts, setDrafts] = useState<Record<number, Record<string, number | string>>>({})
   const [missingMapPrices, setMissingMapPrices] = useState<Record<number, string | number | undefined>>({})
+  const [editTotals,setEditTotals] = useState<Record<number,boolean>>({})
+  const [editThreads,setEditThreads] = useState<Record<number,boolean>>({})
+  const [itemDrafts,setItemDrafts] = useState<Record<number,ItemDrafts>>({})
+  function changeItem(run:number,key:string,field:'quantity'|'price',value:string|number) {
+    setItemDrafts(prev=>({...prev,[run]:{...prev[run],[key]:{...prev[run]?.[key],[field]:value}}}))
+  }
   const [applyAll, setApplyAll] = useState(false)
   const [error,setError] = useState(''), [busy,setBusy] = useState(false)
   const [request,setRequest] = useState<PreparedAuthorRequest | null>(null)
@@ -87,8 +95,10 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const sharingPrices = applyAll && commonPrices.length > 0
   const notesMax = editorNotesMax(detail, runs?.[0], title, tags)
   let validation = ''
-  let previews: Array<ReturnType<typeof previewRunCosts> & { run: SafeRun }> = []
-  try { previews = chosen.map(run => ({ ...previewRunCosts(run, drafts[run.ordinal] ?? {}, missingMapPrices[run.ordinal]), run })) }
+  const rowsFor = (run:SafeRun) => features.itemCosts ? recordedCostItems(run,detail.setup.atlas.url) : []
+  let previews:ReturnType<typeof itemCostPreview>[] = []
+  try { previews = chosen.map(run=>itemCostPreview(run,rowsFor(run),itemDrafts[run.ordinal] ?? {},drafts[run.ordinal] ?? {},
+    editTotals[run.ordinal] ? undefined : missingMapPrices[run.ordinal] ?? '',!!editThreads[run.ordinal])) }
   catch (e) { validation = (e as Error).message }
   const edit: StrategyEdit = mode === 'remove' ? { kind: 'author_remove', intent: revision } : mode === 'details'
     ? { kind: 'edit_strategy_details', intent: { ...revision, fields } }
@@ -158,21 +168,52 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
               placeholder="Different prices" value={values.every(v => v === values[0]) ? values[0] : ''}
               onChange={value => changeCost(chosen, f.key, value)} />
           })}
-          {chosen.map(r => <Stack key={r.ordinal} gap="xs"><Text fw={600}>Run {r.ordinal}</Text>{editableCosts(r).filter(f =>
-            !sharingPrices || !commonPrices.some(shared => shared.key === f.key)).map(f =>
-            f.key === 'map_and_rolling_chaos' ? <Stack key={f.key} gap={4}>
-              <SegmentedControl aria-label={'Map cost entry for Run ' + r.ordinal} value={missingMapPrices[r.ordinal] === undefined ? 'total' : 'add'}
-                data={[{ value: 'total', label: 'Edit run total' }, { value: 'add', label: 'Add missing map cost' }]}
-                onChange={mode => setMissingMapPrices(prev => ({ ...prev, [r.ordinal]: mode === 'add' ? '' : undefined }))} />
-              {missingMapPrices[r.ordinal] === undefined
-                ? <NumberInput label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount} onChange={v => changeCost([r], f.key, v)} />
-                : <NumberInput label={'Missing cost per map · ' + r.observed.map_count + ' maps'} suffix="c" min={0} value={missingMapPrices[r.ordinal]}
-                    onChange={v => setMissingMapPrices(prev => ({ ...prev, [r.ordinal]: v }))} />}
-            </Stack> : <NumberInput key={f.key} label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount}
-              onChange={v => changeCost([r],f.key,v)} />)}</Stack>)}
-          {previews.filter(p => p.correction.map_and_rolling_chaos !== undefined).map(p =>
-            <Text size="sm" key={p.run.ordinal}>Run {p.run.ordinal} · Map and rolling costs {safeNumber(p.run.cost_split?.map_and_rolling_chaos,'c')} → {safeNumber(p.correction.map_and_rolling_chaos,'c')}</Text>)}
-          {previews.filter(p => p.changed).map(p => <Text size="sm" key={p.run.ordinal}>Run {p.run.ordinal} · Investment {safeNumber(p.run.economics.total_invest_chaos,'c')} → {safeNumber(p.investment,'c')} · Net profit {safeNumber(p.run.economics.net_profit_chaos,'c')} → {safeNumber(p.net,'c')}</Text>)}
+          {chosen.map(r=>{
+            const rows = rowsFor(r), threads=rows.filter(row=>row.kind==='thread'), advanced=rows.filter(row=>row.kind!=='thread')
+            const values=itemDrafts[r.ordinal] ?? {}, edits=drafts[r.ordinal] ?? {}
+            const change=(key:string,field:'quantity'|'price',v:number|string)=>changeItem(r.ordinal,key,field,v)
+            return <Stack key={r.ordinal} gap="xs">
+              <Text fw={600}>Run {r.ordinal} · {r.observed.map_count} maps</Text>
+              <Group justify="space-between"><Text size="sm" fw={600}>{editTotals[r.ordinal]?'Edit map and rolling total':'Add missing map cost'}</Text>
+                <Button variant="subtle" size="compact-xs" onClick={()=>setEditTotals(prev=>({...prev,[r.ordinal]:!prev[r.ordinal]}))}>
+                  {editTotals[r.ordinal]?'Add missing map cost':'Edit map and rolling total'}</Button></Group>
+              {editTotals[r.ordinal] ? <NumberInput label="Base map + rolling costs" min={0} suffix="c" value={edits.map_and_rolling_chaos ?? r.cost_split!.map_and_rolling_chaos}
+                onChange={v=>changeCost([r],'map_and_rolling_chaos',v)} /> :
+                <NumberInput label="Price per map" aria-label="Price per map" min={0} suffix="c" value={missingMapPrices[r.ordinal] ?? ''}
+                  onChange={v=>setMissingMapPrices(prev=>({...prev,[r.ordinal]:v}))} />}
+              <Group justify="space-between"><Text size="sm" fw={600}>Threads</Text>
+                {!!threads.length && <Button variant="subtle" size="compact-xs" onClick={()=>setEditThreads(prev=>({...prev,[r.ordinal]:!prev[r.ordinal]}))}>
+                  {editThreads[r.ordinal]?'Edit unit prices':'Edit Thread total'}</Button>}</Group>
+              {threads.length && !editThreads[r.ordinal] ? <>
+                <RunCostItems rows={threads} drafts={values} change={change} threads />
+                {!!threads[0].saving && <Text size="xs" c="dimmed">Includes {Math.round(100*threads[0].saving)}% Atlas savings</Text>}
+              </> : <NumberInput label="Thread total" min={0} suffix="c" value={edits.threads_after_savings_chaos ?? r.cost_split!.threads_after_savings_chaos}
+                onChange={v=>changeCost([r],'threads_after_savings_chaos',v)} />}
+              {!editTotals[r.ordinal] && <RunCostItems rows={advanced} drafts={values} change={change} />}
+              {editableCosts(r).filter(f=>f.key!=='map_and_rolling_chaos' && f.key!=='threads_after_savings_chaos' &&
+                !(sharingPrices && commonPrices.some(shared=>shared.key===f.key))).map(f=><NumberInput key={f.key} label={f.label} suffix={f.unit} min={0}
+                  value={edits[f.key] ?? f.amount} onChange={v=>changeCost([r],f.key,v)} />)}
+            </Stack>
+          })}
+          {previews.filter(p=>p.changed).map(p=>{
+            function row(name:string,before:number|null,after:number|null,unit='c',bold=false) {
+              return <Table.Tr key={name} fw={bold?600:undefined}><Table.Td>{name}</Table.Td><Table.Td ta="right">{safeNumber(before,unit)}</Table.Td><Table.Td ta="right">{safeNumber(after,unit)}</Table.Td></Table.Tr>
+            }
+            return <Table key={p.run.ordinal} aria-label={'Cost comparison for Run '+p.run.ordinal} verticalSpacing={5} horizontalSpacing="xs" style={{fontVariantNumeric:'tabular-nums'}}>
+              <Table.Thead><Table.Tr><Table.Th>Run {p.run.ordinal} · {p.run.observed.map_count} maps</Table.Th><Table.Th ta="right">Recorded</Table.Th><Table.Th ta="right">Corrected</Table.Th></Table.Tr></Table.Thead>
+              <Table.Tbody>{editableCosts(p.run).map(f=>{
+                const map=f.key==='map_and_rolling_chaos', thread=f.key==='threads_after_savings_chaos'
+                const items=p.changedItems.filter(i=>map?i.kind!=='thread':thread && i.kind==='thread')
+                if (!(f.key in p.totals) || (p.totals[f.key]===f.amount && !items.length && !(map && p.added))) return null
+                return [row(map?'Base map + rolling costs':thread?'Threads':f.label,f.amount,p.totals[f.key],f.unit),
+                  map && p.added>0 && (items.length>0 || f.amount!==0) ? row('↳ Added map cost · '+p.run.observed.map_count+' maps',0,p.added) : null,
+                  ...items.map(item=><Table.Tr key={item.key}><Table.Td>↳ {itemName(item)}</Table.Td><Table.Td ta="right">{safeNumber(item.before,'c')}</Table.Td><Table.Td ta="right">{safeNumber(item.after,'c')}</Table.Td></Table.Tr>)]
+              })}
+                {row('Investment',p.run.economics.total_invest_chaos,p.investment,'c',true)}
+                {row('Net profit',p.run.economics.net_profit_chaos,p.net,'c',true)}
+              </Table.Tbody>
+            </Table>
+          })}
           {chosen.length > 1 && previews.some(p => p.changed) && <Text size="sm">Strategy net profit {safeNumber(detail.economics.net_profit_chaos,'c')} → {safeNumber(detail.economics.net_profit_chaos === null ? null : detail.economics.net_profit_chaos - previews.reduce((sum,p) => sum + p.delta,0),'c')}</Text>}
         </>}
         {(mode === 'details' ? features.details : features.corrections) && <Button disabled={!!validation || !validStrategyEdit(edit)} loading={busy} onClick={submit}>Confirm in Discord</Button>}

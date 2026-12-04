@@ -4,6 +4,7 @@ export interface RunCorrection {
   ordinal: number
   map_and_rolling_chaos?: number
   threads_after_savings_chaos?: number
+  item_costs?: import('./runCostItems.mjs').ItemEdit[]
   enchant_prices?: Array<{ id: string; amount: number }>
 }
 export type StrategyEdit =
@@ -31,9 +32,18 @@ function amount(value: unknown, maximum: number) {
 }
 function validRun(row: unknown): row is RunCorrection {
   if (!object(row) || !Number.isInteger(row.ordinal) || Number(row.ordinal) < 1 || Number(row.ordinal) > 100 ||
-    Object.keys(row).length < 2 || !allows(row, ['ordinal','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices'])) return false
+    Object.keys(row).length < 2 || !allows(row, ['ordinal','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices','item_costs'])) return false
   for (const key of ['map_and_rolling_chaos', 'threads_after_savings_chaos'])
     if (key in row && !amount(row[key], 1e12)) return false
+  if ('item_costs' in row) {
+    const edits = row.item_costs
+    if (!Array.isArray(edits) || edits.length === 0 || edits.length > 64 ||
+        !edits.every(e => object(e) && allows(e,['key','quantity','price']) &&
+          typeof e.key === 'string' && /^(?:thread-[1-8]|deli-[a-z-]{1,48}|setup-orb|astrolabe)$/.test(e.key) &&
+          !(e.key.startsWith('thread-') && 'threads_after_savings_chaos' in row) &&
+          Number.isInteger(e.quantity) && amount(e.quantity,2147483647) && amount(e.price,1e9)) ||
+        new Set(edits.map(e=>e.key)).size !== edits.length) return false
+  }
   if (!('enchant_prices' in row)) return true
   const prices = row.enchant_prices
   return Array.isArray(prices) && prices.length > 0 && prices.length <= 13 && prices.every(p =>
