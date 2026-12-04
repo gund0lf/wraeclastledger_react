@@ -82,7 +82,7 @@ const STAT_KEYS: (keyof MapData)[] = [
   'quantity', 'atlasDrops', 'rarity', 'packSize', 'moreCurrency', 'moreMaps', 'moreThreads', 'moreScarabs', 'moreDivCards',
 ];
 const STAT_LABELS: Record<string, string> = {
-  quantity: 'Quantity', atlasDrops: 'Atlas Drops', moreThreads: 'More Threads', rarity: 'Rarity', packSize: 'Pack Size',
+  quantity: 'Quantity', atlasDrops: 'Atlas Drops', moreThreads: 'Threads', rarity: 'Rarity', packSize: 'Pack Size',
   moreCurrency: 'Currency', moreMaps: 'Maps', moreScarabs: 'Scarabs',
   moreDivCards: 'Div Cards',
 };
@@ -1133,7 +1133,7 @@ export const DashboardModule = () => {
                 {STAT_KEYS.map((key) => {
                   const d = stats.stats[key as string];
                   const rewardTile = usesThreads && covensRewardKeys.some(stat => stat === key);
-                  const label = usesThreads && key === 'moreMaps' ? 'More Maps' : STAT_LABELS[key];
+                  const label = STAT_LABELS[key];
                   if (!d || (!d.avg && !d.proj)) return null;
                   return (
                     <StatTile

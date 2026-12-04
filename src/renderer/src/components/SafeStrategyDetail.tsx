@@ -2,7 +2,7 @@ import { pooledSetup } from '../../../shared/pooledSetup'
 import { StrategyEditor } from './StrategyEditor'
 import { StrategyHistory } from './StrategyHistory'
 import { useEditorCapabilities } from '../utils/useEditorCapabilities'
-import { Alert, Badge, Button, Card, Group, Loader, Stack, Text } from '@mantine/core'
+import { Alert, Badge, Button, Card, Group, Loader, Stack, Text, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { safeIdentityKey, type SafeDetail, type SafeRun } from '../../../shared/safeStrategy'
 import { safeStrategyReader } from '../utils/safeStrategyReader'
@@ -116,7 +116,7 @@ function RunCosts({ run }: { run: SafeRun }) {
     <CostLine name="Investment" value={total} total /><CostLine name="All-in / map" value={total == null ? null : total / maps} />
   </Stack>
 }
-function Encounters({ runs }: { runs: SafeRun[] }) {
+function Encounters({ runs, tile = false }: { runs: SafeRun[]; tile?: boolean }) {
   const samples = runs.flatMap(r => r.covens?.encounters ? [r.covens.encounters] : [])
   const readable = samples.reduce((n, s) => n + s.readable, 0)
   const rows = (['mirage', 'beyond', 'sentinel', 'wildwood', 'delirium'] as const).map(id => ({
@@ -125,6 +125,35 @@ function Encounters({ runs }: { runs: SafeRun[] }) {
   const unknownMaps = runs.reduce((n, r) => n + (r.covens?.encounters?.unknown ?? r.observed.map_count ?? 0), 0)
   const unknownRuns = runs.filter(r => !r.covens?.encounters && r.observed.map_count == null).length
   if (!rows.length) return null
+  if (tile) {
+    return <div className="strategy-encounter-tile" role="group" aria-label="Confirmed encounters">
+      <div className="strategy-encounter-grid">
+        {rows.sort((a, b) => b.count - a.count).map(({ id, count }) => {
+          const name = id[0].toUpperCase() + id.slice(1)
+          const share = count / readable * 100
+          const recordedMaps = `${count.toLocaleString('en-US')} of ${recordedCount(readable, 'map')}`
+          const percent = `${share.toFixed(1)}%`
+          const detail = `${name} confirmed on ${recordedMaps} (${percent}).`
+          return <Tooltip key={id} events={{ hover: true, focus: true, touch: true }} withArrow
+            w={218} p="xs" color={COLOR.bgRaised} style={{ border: `1px solid ${COLOR.borderSoft}` }}
+            label={<Stack gap={2}>
+              <Group justify="space-between"><Text size="sm" c={COLOR.text} fw={700}>{name}</Text>
+                <Text size="sm" c={COLOR.accent} fw={700}>{percent}</Text></Group>
+              <Text size="xs" c={COLOR.textSoft}>Confirmed on {recordedMaps}</Text>
+            </Stack>}>
+            <div className="strategy-encounter-stat" tabIndex={0} role="group" aria-label={detail}>
+              <StatTile centered label={name} value={count} color={COLOR.accent} />
+              <span className="strategy-encounter-track" aria-hidden="true">
+                <span style={{ width: `${share}%`, backgroundColor: COLOR.accent }} />
+              </span>
+            </div>
+          </Tooltip>
+        })}
+      </div>
+      {unknownMaps > 0 && !unknownRuns && <Text size="xs" c="dimmed">Encounters recorded on {readable} of {readable + unknownMaps} maps.</Text>}
+      {unknownRuns > 0 && <Text size="xs" c="dimmed">Encounter map count unavailable for {unknownRuns} {unknownRuns === 1 ? 'run' : 'runs'}.</Text>}
+    </div>
+  }
   return <Stack gap={2} mt="xs">{rows.length > 0 && <SectionLabel>Confirmed encounters</SectionLabel>}{rows.map(row =>
     <Text key={row.id} size="xs">{row.id[0].toUpperCase() + row.id.slice(1)} · {row.count}/{readable} maps</Text>)}
     {unknownMaps > 0 && !unknownRuns && <Text size="xs" c="dimmed">Encounters recorded on {readable} of {readable + unknownMaps} maps.</Text>}
@@ -168,7 +197,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
   const setupSummary = usesThreads ? pooledSetup(runs, d.coverage.run_count, d.coverage.map_count) : null
   const singleRun = !pooled && runs?.length === 1 ? runs[0] : null
   const extraTiles = usesThreads ? ([
-    ['More Maps', pooledAtlasDrops(runs, 'more_maps')], ['More Threads', pooledAtlasDrops(runs, 'more_threads')],
+    ['Maps', pooledAtlasDrops(runs, 'more_maps')], ['Threads', pooledAtlasDrops(runs, 'more_threads')],
     ['Div Cards', pooledAtlasDrops(runs, 'div_cards')],
   ] as const) : []
   const scarabs = costs?.scarabs ?? d.setup.scarabs
@@ -312,8 +341,8 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
             ['Currency', d.observed.currency_average], ...extraTiles,
           ] as const).map(([label, value]: readonly [string, number | null]) => value != null && value !== 0
             ? <StatTile key={label} boxed centered label={label} value={safeNumber(value, '%')} color={COLOR.accent} /> : null)}
+          {usesThreads && runs && <Encounters runs={runs} tile />}
         </div>
-        {pooled && setupSummary && runs && <Encounters runs={runs} />}
         {(!usesThreads || observedDeli) && <Stack gap={4} mt="xs">
           {!usesThreads && <Text size="xs" c="dimmed">Multiplying Modifiers: {d.setup.multiplying_modifiers?.allocated == null ? '–' : d.setup.multiplying_modifiers.allocated ? `allocated · ${safeNumber(d.setup.multiplying_modifiers.fragment_count)} fragments` : 'not allocated'}</Text>}
           {observedDeli && <Text size="xs" c="dimmed">{observedDeli.levels.map(l => `${l.percentage}% on ${l.count} maps`).join(', ')}{observedDeli.rewards.length > 0 && ` · ${observedDeli.rewards.map(r => `${r.name}: ${r.count}`).join(', ')}`}</Text>}

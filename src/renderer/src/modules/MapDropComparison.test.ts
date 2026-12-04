@@ -38,7 +38,8 @@ it('shows historical Quantity alongside observed Covens rewards and hides empty 
   expect(text).not.toContain('Rarity');
   expect(text).not.toContain('Pack Size');
   expect(text).not.toContain('More Maps');
-  expect(text).toContain('More Threads (copied)35.0%');
+  expect(text).not.toContain('More Threads');
+  expect(text).toContain('Threads (copied)35.0%');
 });
 
 it('renders the same observed bases as a Covens share with seven readable maps and an unreadable copy', () => {
