@@ -178,6 +178,10 @@ const expandObservedDelirium = (value: unknown): ObservedDeliriumWire | null | f
 /** Build the lossless schema-v4 JSON. Electron main applies Brotli and the
  * bot validates the same tuple before rebuilding the canonical readable card. */
 export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWire | undefined = parsed.covens, costs?: BookedShareCosts): string {
+  if (covens?.originator_purchase && !costs?.bookedItemCosts) {
+    covens = { ...covens };
+    delete covens.originator_purchase;
+  }
   if (costs && (!covens || !validBookedCosts(costs, parsed.totalInvest))) throw new TypeError('Inconsistent booked share costs');
   if (parsed.lootSummaryInvalid) throw new TypeError('Cannot encode invalid loot evidence');
   const partyCode = parsed.isGroupPlay ? (parsed.groupSize ?? 1) : 0;

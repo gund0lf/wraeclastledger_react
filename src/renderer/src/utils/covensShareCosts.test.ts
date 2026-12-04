@@ -7,6 +7,20 @@ import { buildCovensShare } from './covensShare'
 import { parseMapClipboard } from './mapParser'
 
 describe('booked Covens share costs', () => {
+  it('records purchase evidence independently of usage, and omits it from compatibility copies', () => {
+    const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', advOriginatorExalt: 100, advOriginatorExaltPrice: 2000 }
+    const purchase = buildCovensShare(settings, [])?.originator_purchase
+    assert.deepEqual(purchase, { bought: 100, total_paid_chaos: 2000 })
+    assert.deepEqual(buildCovensShare({ ...settings, advOriginatorExaltPrice: 0 }, [])?.originator_purchase, { bought: 100, total_paid_chaos: null })
+    assert.deepEqual(buildCovensShare({ ...settings, advOriginatorExaltPrice: 0, freeInvestmentPrices: ['advOriginatorExaltPrice'] }, [])?.originator_purchase, { bought: 100, total_paid_chaos: 0 })
+    const core = Array(15).fill(null)
+    core[0] = 10
+    core[12] = { originator_purchase: purchase }
+    const wire = JSON.stringify(core)
+    assert.equal(compatibleShareCore(wire, true, true, true, true, true), wire)
+    assert.deepEqual(JSON.parse(compatibleShareCore(wire, true, true, true, true))[12], {})
+  })
+
   it('separates rolling and device costs before display rounding', () => {
     const atlasTreeUrl = 'https://pathofpathing.com/?v=3.30.0-atlas#AAAA'
     const settings = { ...DEFAULT_SETTINGS, leagueName: 'Covens', atlasTreeUrl,

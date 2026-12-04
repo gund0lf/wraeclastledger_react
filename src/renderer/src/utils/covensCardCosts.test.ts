@@ -3,6 +3,24 @@ import { parseSafeRun } from '../../../shared/safeStrategy';
 import fixture from './__fixtures__/safe-strategy-v2.json';
 import { bookedDeviceCosts } from './covensCardCosts';
 
+it('allocates the purchase across all covered maps and preserves the combined cost for incomplete evidence', () => {
+  const makeRun = (maps: number, bought: number, paid: number | null) => parseSafeRun({
+    ...fixture.run, observed: { ...fixture.run.observed, map_count: maps },
+    economics: { ...fixture.run.economics, total_invest_chaos: 10 * maps + (paid ?? 0) },
+    covens: { version: 1, threads: [], ember: null, atlas: null, orbs: [], atlas_drops: null,
+      more_threads: null, encounters: null, delirium: null, originator_purchase: { bought, total_paid_chaos: paid } },
+    cost_split: { map_and_rolling_chaos: 5 * maps + (paid ?? 0), threads_after_savings_chaos: 3 * maps }
+  });
+  const first = makeRun(80, 100, 2000), second = makeRun(40, 0, 0);
+  expect(bookedDeviceCosts([first], 80)).toMatchObject({ base: 5, originator: 25 });
+  expect(bookedDeviceCosts([first, second], 120)?.originator).toBeCloseTo(2000 / 120);
+  expect(bookedDeviceCosts([makeRun(80, 100, 0)], 80)).toMatchObject({ base: 5, originator: 0 });
+  expect(bookedDeviceCosts([makeRun(80, 100, null)], 80)).not.toHaveProperty('originator');
+  delete second.covens!.originator_purchase;
+  expect(bookedDeviceCosts([first, second], 120)).not.toHaveProperty('originator');
+  expect(bookedDeviceCosts([first, second], 120)?.base).toBeCloseTo(2600 / 120);
+});
+
 it('weights booked totals by maps and rejects an invalid saved split', () => {
   const raw = { ...fixture.run, setup: { ...fixture.run.setup, chisel: 'None' },
     observed: { ...fixture.run.observed, map_count: 10 },

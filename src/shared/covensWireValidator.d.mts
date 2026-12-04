@@ -8,6 +8,7 @@ export interface CovensWire {
   atlas: CovensImport['atlas']
   orbs: { id: string; used: number; price_each: Price }[] | null
   completion_objectives?: number
+  originator_purchase?: { bought: number; total_paid_chaos: number | null }
   deified_maps?: number
   enchants?: { id: string; used: number; price_each: Price }[]
   ember_used?: number

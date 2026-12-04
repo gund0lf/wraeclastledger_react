@@ -574,8 +574,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
           return answer.value === true;
         }) : Promise.resolve(false);
       setDiscordWireResult({ wire: '', error: null, pending: true });
-      supportsMixed.then(supported => window.api.encodeDiscordShare(compatibleShareCore(
-        authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true))).then((result) => {
+      const supportsPurchase = itemsSupported === true && structured.fields?.originator_purchase
+        ? window.api.authorHandoff({ action: 'share-formats', format: 'originator-costs-v1' }).then(answer => answer.ok && answer.value)
+        : Promise.resolve(false);
+      Promise.all([supportsMixed, supportsPurchase]).then(([supported, purchase]) => window.api.encodeDiscordShare(compatibleShareCore(
+        authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true, purchase))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
           wire: result.token ?? '',

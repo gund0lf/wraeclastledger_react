@@ -57,6 +57,8 @@ describe('map enchant investment', () => {
     for (const copies of [[rarityMap, rarityMap, rarityMap, wispMap], [wispMap, rarityMap, rarityMap, rarityMap]]) {
       const maps = copies as MapData[];
       const fields = buildCovensShare(settings, maps)!;
+      // Version 9 predates purchase evidence. Build the legacy fixture exactly as published.
+      delete fields.originator_purchase;
       expect(fields.ember?.id).toBe('allflame-ember-of-resplendence');
       expect(fields.enchants?.map(row => [row.used, row.price_each?.amount]).sort()).toEqual([[1,10],[3,4]]);
       for (const chisel of [0,8]) {
@@ -66,6 +68,7 @@ describe('map enchant investment', () => {
       }
       const deliberate = buildCovensShare({...settings, mapEnchants: {...settings.mapEnchants, explicitNone:true}},maps)!;
       expect(deliberate).toMatchObject({ ember:null, primary_enchant:'none' });
+      delete deliberate.originator_purchase;
       const noneCore = JSON.stringify([9,0,[4],[0,62,0,0,0,100],[],[],[],[],[],'',null,null,deliberate,[40,0]]);
       expect(compatibleShareCore(noneCore,true,true,true)).toBe(noneCore);
       expect(() => compatibleShareCore(noneCore,true,true)).toThrow('explicit None');

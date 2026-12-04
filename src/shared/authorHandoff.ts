@@ -24,7 +24,7 @@ export type AuthorRequest =
   | { action: 'editor-notes'; strategyId: string }
   | { action: 'editor-capabilities' }
   | { action: 'available' }
-  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' }
+  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1' }
   | { action: 'read' | 'read-duplicate-description'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
@@ -106,13 +106,14 @@ export function closedAuthorObject(value: unknown, keys: string[]): value is Rec
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 // Older servers return their ordinary state document for an unrecognised format.
-export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1'): boolean | null {
+export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1'): boolean | null {
   const fields = ['schema_version', 'epoch', 'author_actions_available']
   if (!closedAuthorObject(state, fields) && !closedAuthorObject(state, [...fields, 'share_formats'])) return null
   if (state.schema_version !== 1 || typeof state.epoch !== 'string' || !AUTHOR_UUID.test(state.epoch)
     || typeof state.author_actions_available !== 'boolean') return null
   if (!Object.hasOwn(state, 'share_formats')) return false
   if (!Array.isArray(state.share_formats) || !state.share_formats.every(f => typeof f === 'string')) return null
+  if (state.share_formats.includes('originator-costs-v1') && !state.share_formats.includes('booked-item-costs-v1')) return null
   if (state.share_formats.includes('booked-item-costs-v1') && !state.share_formats.includes('covens-enchants-v2')) return null
   if (state.share_formats.includes('covens-enchants-v2') && !state.share_formats.includes('covens-enchants-v1')) return null
   if (state.share_formats.includes('covens-enchants-v1') && !state.share_formats.includes('covens-costs-v1')) return null

@@ -1,5 +1,6 @@
 import type { SafeRun } from '../../../shared/safeStrategy';
 
+import { originatorCostPerMap } from '../../../shared/originatorPurchase';
 import { hasItemizedEmbers } from '../../../shared/covensShareCosts';
 import { getManifest } from './gameData';
 export function enchantName(id: string) {
@@ -47,7 +48,8 @@ export function bookedDeviceCosts(runs: readonly SafeRun[] | null, mapCount: num
       else chiselTotal += Math.max(0, remainder);
     }
   }
-  return maps === mapCount ? { base: mapTotal / maps, threads: threadTotal / maps,
+  const orb = originatorCostPerMap(runs, mapCount);
+  return maps === mapCount ? { base: mapTotal / maps - (orb ?? 0), ...(orb === null ? {} : { originator: orb }), threads: threadTotal / maps,
     enchants: Array.from(enchantTotals, ([id, amount]) => ({ id, perMap: amount === null ? null : amount / maps })),
     ember: emberKnown ? emberTotal / maps : null, chisel: chiselKnown ? chiselTotal / maps : null } : null;
 }

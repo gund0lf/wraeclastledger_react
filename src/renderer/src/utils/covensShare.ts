@@ -55,7 +55,11 @@ export function buildCovensShare(settings: SessionSettings, maps: readonly MapDa
   const enchants = investment.rows.filter(row => row.used > 0 && (itemized || !isEmber(row.name)))
     .map(row => ({ id: isEmber(row.name) ? findId(manifest.embers, row.name) : enchantId(row.name),
       used: row.used, price_each: price(row.price) }));
+  const bought = settings.advOriginatorExalt ?? 0;
+  const paid = settings.advOriginatorExaltPrice ?? 0;
+  const quoted = paid > 0 || settings.freeInvestmentPrices?.includes('advOriginatorExaltPrice');
   const data: CovensWire = {
+    ...(bought || !paid ? { originator_purchase: { bought, total_paid_chaos: bought && !quoted ? null : paid } } : {}),
     version: 1, ...summarizeCovensRewards(maps),
     ...(enchants.length ? { enchants } : {}),
     ...(primaryId ? { primary_enchant: primaryId } : !primary && (ember || itemized) ? { primary_enchant: null } : {}),

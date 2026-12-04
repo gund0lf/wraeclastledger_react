@@ -183,9 +183,16 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
           if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
           itemsSupported = answer.value
         }
-        selectedCore = compatibleShareCore(core, response.value, enchantSupport, enchantSupport, itemsSupported)
+        let purchaseSupported = false
+        if (itemsSupported && fields.originator_purchase) {
+          const answer = await window.api.authorHandoff({ action: 'share-formats', format: 'originator-costs-v1' }).catch(() => null)
+          if (active.current !== context) return
+          if (!answer?.ok) throw new Error(COST_CHECK_FAILED)
+          purchaseSupported = answer.value
+        }
+        selectedCore = compatibleShareCore(core, response.value, enchantSupport, enchantSupport, itemsSupported, purchaseSupported)
         if (value && (!value.share.core || JSON.parse(value.share.core)[0] !== JSON.parse(selectedCore)[0]
-          || extended && JSON.stringify(JSON.parse(value.share.core)[12]) !== JSON.stringify(JSON.parse(selectedCore)[12]))) value = null
+          || (extended || fields.originator_purchase) && JSON.stringify(JSON.parse(value.share.core)[12]) !== JSON.stringify(JSON.parse(selectedCore)[12]))) value = null
       }
       if (value?.share && [8,9,10].includes(JSON.parse(selectedCore)[0])) {
         const status = await window.api.authorHandoff({ action: 'share-result', context, sessionIdentity, targetGeneration, refresh: true })
@@ -269,7 +276,9 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   const shownCore = core && !needsEnchantV2(JSON.parse(core)[12]) && share?.core && JSON.parse(share.core)[0] === 8
     ? compatibleShareCore(core, false)
     : core && JSON.parse(core)[0] === 10 && share?.core && JSON.parse(share.core)[0] === 9
-      ? compatibleShareCore(core, true, true, true) : core
+      ? compatibleShareCore(core, true, true, true)
+      : core && JSON.parse(core)[0] === 10 && share?.core && JSON.parse(share.core)[0] === 10 && !JSON.parse(share.core)[12]?.originator_purchase
+        ? compatibleShareCore(core, true, true, true, true) : core
   const copy = shareCopyPresentation(share, shownCore, selected?.confirmed ? selected.name : name, target)
   const changed = copy.label === 'Copy updated share'
   const checking = share?.status === 'checking'

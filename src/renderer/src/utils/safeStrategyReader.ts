@@ -68,6 +68,7 @@ export class SafeStrategyReader {
     const formats = getManifest().leagueRules?.[d.league ?? '']?.threadSlots
       ? ['booked-item-costs-v1', 'thread-corrections-v1', 'farm-profit-v2', 'covens-enchants-v2', 'covens-enchants-v1', 'covens-costs-v1']
       : ['farm-profit-v2', '']
+    let includePurchase = formats[0] === 'booked-item-costs-v1'
     let formatIndex = 0
     let cursor: string | null = null
     do {
@@ -76,6 +77,8 @@ export class SafeStrategyReader {
       let body: unknown
       for (;;) {
         const format = formats[formatIndex]
+        if (includePurchase) params.set('originator', '1')
+        else params.delete('originator')
         if (format) params.set('format', format)
         else params.delete('format')
         try {
@@ -83,7 +86,8 @@ export class SafeStrategyReader {
           break
         } catch (error) {
           if (cursor || (error as { status?: number } | null)?.status !== 400 || formatIndex + 1 >= formats.length) throw error
-          formatIndex++
+          if (includePurchase) includePurchase = false
+          else formatIndex++
         }
       }
       const page = parseSafeEvidence(body)

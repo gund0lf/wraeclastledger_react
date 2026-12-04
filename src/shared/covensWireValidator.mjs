@@ -97,10 +97,16 @@ function validEnchantUsage(fields, maps) {
     && (fields.deified_maps === undefined || fields.deified_maps === rows.find(row => row.id === 'divine-vessel')?.used);
 }
 
+function validPurchase(p) {
+  return shape(p, ['bought','total_paid_chaos']) && int(p.bought, 1e7)
+    && (p.bought === 0 ? p.total_paid_chaos === 0 : p.total_paid_chaos === null
+      || (Number.isFinite(p.total_paid_chaos) && p.total_paid_chaos >= 0 && p.total_paid_chaos <= 1e15));
+}
 export function validCovens(value, maps) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const { map_stats, completion_objectives, deified_maps, enchants: _enchants, ember_used, primary_enchant, ...wire } = value;
-  return (!Object.hasOwn(value, 'completion_objectives') || int(completion_objectives, 100))
+  const { originator_purchase, map_stats, completion_objectives, deified_maps, enchants: _enchants, ember_used, primary_enchant, ...wire } = value;
+  return (!Object.hasOwn(value, 'originator_purchase') || validPurchase(originator_purchase))
+    && (!Object.hasOwn(value, 'completion_objectives') || int(completion_objectives, 100))
     && (!Object.hasOwn(value, 'deified_maps') || int(deified_maps, maps) && deified_maps > 0)
     && (!Object.hasOwn(value, 'primary_enchant') || primary_enchant === null || ['divine-vessel','royal-visage','none'].includes(primary_enchant))
     && (!Object.hasOwn(value, 'ember_used') || wire.ember != null && int(ember_used, maps))
