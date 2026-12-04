@@ -31,7 +31,14 @@ export function editableCosts(run: SafeRun): CostInput[] {
   return accounted - total <= 4 * Number.EPSILON * accounted ? [...fields, ...enchants] : fields
 }
 
-export function previewRunCosts(run: SafeRun, draft: Record<string, number | string>) {
+export function previewRunCosts(run: SafeRun, draft: Record<string, number | string>, missingMapPrice?: number | string) {
+  if (missingMapPrice !== undefined && run.cost_split && run.observed.map_count) {
+    const price = missingMapPrice === '' ? 0 : missingMapPrice
+    if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) throw Error('Enter a non-negative map price.')
+    const total = run.cost_split.map_and_rolling_chaos + price * run.observed.map_count
+    if (total > 1e12) throw Error('The combined map and rolling cost exceeds the maximum run total.')
+    draft = { ...draft, map_and_rolling_chaos: total }
+  }
   const correction: RunCorrection = { ordinal: run.ordinal }
   let delta = 0
   for (const field of editableCosts(run)) {

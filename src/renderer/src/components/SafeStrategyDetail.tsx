@@ -218,9 +218,17 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
       <summary style={{ fontSize: FONT.body, cursor: 'pointer' }}>Run evidence ({runs.length}) · {recordedCount(d.coverage.timed_run_count, 'timed run')} / {recordedCount(d.coverage.timed_map_count, 'timed map')}</summary>
       <Stack mt="xs">{runs.map(r => <Card key={r.ordinal} className="strategy-card-run" withBorder p="xs"><Stack gap="xs">
         <Text size="sm" fw={600}>Run {r.ordinal} · Contributed {r.contributed_on ?? 'date unrecorded'}</Text>
-        <RunDelirium run={r} /><DeviceItems run={r} /><OriginatorItem run={r} mode="run" />
         <Metrics values={[[ 'Maps', r.observed.map_count ], ['Investment', r.economics.total_invest_chaos, 'c'], ['Net profit', r.economics.net_profit_chaos, 'c'], ['Divine at time', r.economics.divine_price_chaos, 'c'], ['Minutes', r.timing.reported_minutes]]} />
-        <RunCosts run={r} />{usesThreads && r.covens && <Encounters runs={[r]} />}<Costs value={r.cost_breakdown ?? r.display_cost_breakdown} maps={r.observed.map_count} source={r.cost_breakdown ? 'Exact recorded run prices' : 'Legacy display prices (not exact setup proof)'} /><Loot loot={r.loot} quote={r.economics.divine_price_chaos} />
+        <div className="strategy-run-columns">
+          <Stack gap={3} style={panelStyle} className="strategy-run-investment">
+            <SectionLabel>Map investment</SectionLabel>
+            <DeviceItems run={r} /><OriginatorItem run={r} mode="run" />
+            <Costs value={r.cost_breakdown ?? r.display_cost_breakdown} maps={r.observed.map_count} source={r.cost_breakdown ? 'Exact recorded run prices' : 'Legacy display prices (not exact setup proof)'} />
+          </Stack>
+          <div style={panelStyle}><RunCosts run={r} /></div>
+          <Stack gap={3} style={panelStyle}><RunDelirium run={r} />{usesThreads && r.covens && <Encounters runs={[r]} />}</Stack>
+        </div>
+        <Loot loot={r.loot} quote={r.economics.divine_price_chaos} />
       </Stack></Card>)}</Stack>
     </details>}
     {d.scope === 'frozen' && <Text size="xs" c="dimmed">Frozen aggregate snapshot. Individual run evidence is not available.</Text>}
@@ -230,7 +238,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
     <div className="strategy-card-lower-grid strategy-detail-setup-grid">
       <div className="strategy-detail-investment" style={panelStyle}>
         <Stack gap={3} className="strategy-card-setup-scarabs">
-          <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'}{usesThreads && pooled ? ' · map-weighted prices' : pooledView ? ' · map-weighted costs' : singleRun?.thread_cost_corrected ? '' : ' · published setup prices'}</SectionLabel>
+          <SectionLabel>{usesThreads ? 'Map investment' : 'Scarabs'}{usesThreads && pooled ? ' · average prices' : pooledView ? ' · map-weighted costs' : singleRun?.thread_cost_corrected ? '' : ' · published setup prices'}</SectionLabel>
           {usesThreads && <DeviceItems run={singleRun} part="threads" />}
           <div className="strategy-card-scarab-list">{pooledView?.scarabItems.length ? pooledView.scarabItems.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.perMap, 'c/map')} />)
             : scarabs.map((s, i) => <SetupItem key={i} name={s.name} value={safeNumber(s.price_each_chaos, 'c')} />)}</div>

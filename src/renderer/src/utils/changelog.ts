@@ -10,6 +10,11 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.126', date: 'Unreleased', changes: [
+    'Multi-run Covens strategies list average prices under Map investment. Run evidence groups map investment, run costs and encounters into compact panels.',
+    'Strategy Browser pauses automatic refresh while a strategy card or its editor is open.',
+    'In Edit strategy, choose Add missing map cost and enter a price per map to preview the corrected run totals.',
+  ] },
   { version: '1.0.125', date: '2026-12-04', changes: ['Suggested share tags start with the map family, such as Originator or Nightmare. Atlas mechanics follow in order of allocated points, then setup tags, with encounter-only tags last.', 'New Covens shares show how many Originator’s Exalted Orbs were bought, their unit price and their cost per map. Run evidence shows the total paid.', 'Multi-run Covens strategies show Thread quantities and map-weighted unit prices. Each run shows its investment and cost per map. Encounter counts show how many maps had records. Empty encounter and loot sections are hidden. Run costs omit the missing-cost notice when the breakdown already explains the investment.'] },
   { version: '1.0.124', date: '2026-12-04', changes: ['Strategy Browser filters share one row in wide panels and wrap as the panel narrows.'] },
   { version: '1.0.123', date: '2026-12-04', changes: ['Strategy Browser puts title search, map type and party in the main filter row. Choose Solo & group, Solo only or Group only.'] },

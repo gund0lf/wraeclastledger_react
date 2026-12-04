@@ -7,6 +7,21 @@ import { sharedEnchantPrices, previewRunCosts } from './runCostEditor'
 import { cardOverflowMessage } from './exportBudget'
 
 const id = '88888888-8888-4888-8888-888888888888'
+it('adds a missing unit price to the recorded rolling costs once for every map', () => {
+  const run = { ordinal: 2, observed: { map_count: 320 }, cost_split: { map_and_rolling_chaos: 80, threads_after_savings_chaos: 243.2 },
+    economics: { total_invest_chaos: 323.2, net_profit_chaos: 10000 } } as SafeRun
+  const draft = { map_and_rolling_chaos: 500 }
+  const result = previewRunCosts(run, draft, 20)
+  expect(result.correction).toEqual({ ordinal: 2, map_and_rolling_chaos: 6480 })
+  expect(result.investment).toBe(6723.2)
+  expect(result.net).toBe(3600)
+  expect(previewRunCosts(run, draft, '').changed).toBe(false)
+  expect(previewRunCosts(run, {}, 0).changed).toBe(false)
+  expect(previewRunCosts(run, draft).correction.map_and_rolling_chaos).toBe(500)
+  expect(previewRunCosts(run, {}, 0.125).delta).toBe(40)
+  expect(() => previewRunCosts(run, {}, -1)).toThrow()
+  expect(() => previewRunCosts(run, {}, 1e12)).toThrow()
+})
 it('preserves Unicode strategy titles and rejects control and direction characters on edit', () => {
   const edit = (title: string) => validStrategyEdit({ kind: 'edit_strategy_details', intent: { strategy_id: id, revision: 1, fields: { title } } })
   expect(edit('Bösartige Karte – Test')).toBe(true)

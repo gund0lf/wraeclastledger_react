@@ -27,6 +27,25 @@ const board = (reader: SafeStrategyReader) => {
 afterEach(() => { controllers.splice(0).forEach(value => value.deactivate()); vi.useRealTimers() })
 
 describe('safe reader failures and retries', () => {
+  it('keeps the open card mounted across timer ticks and an already pending background refresh', async () => {
+    vi.useFakeTimers()
+    const pending = deferred<unknown>()
+    const read = vi.fn().mockResolvedValueOnce(page()).mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(fixture.detail).mockResolvedValue(page())
+    const controller = board(new SafeStrategyReader(read))
+    controller.activate(listPath()); await flush()
+    await vi.advanceTimersByTimeAsync(300_000)
+    await controller.expand(fixture.row.id)
+    const opened = controller.getSnapshot().detail
+    expect(opened?.id).toBe(fixture.row.id)
+    pending.resolve({ ...page(), total: 0, strategies: [] }); await flush()
+    await vi.advanceTimersByTimeAsync(600_000)
+    expect(controller.getSnapshot().detail).toBe(opened)
+    expect(read).toHaveBeenCalledTimes(3)
+    await controller.expand(null)
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(read).toHaveBeenCalledTimes(4)
+  })
   it('reads only the settled live filters and cancels pending reads on exit or refresh', async () => {
     vi.useFakeTimers()
     const read = vi.fn().mockResolvedValue(page())

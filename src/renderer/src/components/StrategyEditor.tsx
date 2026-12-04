@@ -1,4 +1,4 @@
-import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberInput, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Alert, Button, Checkbox, CopyButton, Group, Modal, MultiSelect, NumberInput, SegmentedControl, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { useEffect, useRef, useState } from 'react'
 import type { SafeDetail, SafeRun } from '../../../shared/safeStrategy'
 import type { EditorCapabilities, PreparedAuthorRequest } from '../../../shared/authorHandoff'
@@ -46,6 +46,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const [mode, setMode] = useState<'details' | 'costs' | 'remove'>('details')
   const [selected, setSelected] = useState<number[]>([])
   const [drafts, setDrafts] = useState<Record<number, Record<string, number | string>>>({})
+  const [missingMapPrices, setMissingMapPrices] = useState<Record<number, string | number | undefined>>({})
   const [applyAll, setApplyAll] = useState(false)
   const [error,setError] = useState(''), [busy,setBusy] = useState(false)
   const [request,setRequest] = useState<PreparedAuthorRequest | null>(null)
@@ -87,7 +88,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const notesMax = editorNotesMax(detail, runs?.[0], title, tags)
   let validation = ''
   let previews: Array<ReturnType<typeof previewRunCosts> & { run: SafeRun }> = []
-  try { previews = chosen.map(run => ({ ...previewRunCosts(run, drafts[run.ordinal] ?? {}), run })) }
+  try { previews = chosen.map(run => ({ ...previewRunCosts(run, drafts[run.ordinal] ?? {}, missingMapPrices[run.ordinal]), run })) }
   catch (e) { validation = (e as Error).message }
   const edit: StrategyEdit = mode === 'remove' ? { kind: 'author_remove', intent: revision } : mode === 'details'
     ? { kind: 'edit_strategy_details', intent: { ...revision, fields } }
@@ -159,8 +160,18 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
           })}
           {chosen.map(r => <Stack key={r.ordinal} gap="xs"><Text fw={600}>Run {r.ordinal}</Text>{editableCosts(r).filter(f =>
             !sharingPrices || !commonPrices.some(shared => shared.key === f.key)).map(f =>
-            <NumberInput key={f.key} label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount}
+            f.key === 'map_and_rolling_chaos' ? <Stack key={f.key} gap={4}>
+              <SegmentedControl aria-label={'Map cost entry for Run ' + r.ordinal} value={missingMapPrices[r.ordinal] === undefined ? 'total' : 'add'}
+                data={[{ value: 'total', label: 'Edit run total' }, { value: 'add', label: 'Add missing map cost' }]}
+                onChange={mode => setMissingMapPrices(prev => ({ ...prev, [r.ordinal]: mode === 'add' ? '' : undefined }))} />
+              {missingMapPrices[r.ordinal] === undefined
+                ? <NumberInput label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount} onChange={v => changeCost([r], f.key, v)} />
+                : <NumberInput label={'Missing cost per map · ' + r.observed.map_count + ' maps'} suffix="c" min={0} value={missingMapPrices[r.ordinal]}
+                    onChange={v => setMissingMapPrices(prev => ({ ...prev, [r.ordinal]: v }))} />}
+            </Stack> : <NumberInput key={f.key} label={f.label} suffix={f.unit} min={0} value={drafts[r.ordinal]?.[f.key] ?? f.amount}
               onChange={v => changeCost([r],f.key,v)} />)}</Stack>)}
+          {previews.filter(p => p.correction.map_and_rolling_chaos !== undefined).map(p =>
+            <Text size="sm" key={p.run.ordinal}>Run {p.run.ordinal} · Map and rolling costs {safeNumber(p.run.cost_split?.map_and_rolling_chaos,'c')} → {safeNumber(p.correction.map_and_rolling_chaos,'c')}</Text>)}
           {previews.filter(p => p.changed).map(p => <Text size="sm" key={p.run.ordinal}>Run {p.run.ordinal} · Investment {safeNumber(p.run.economics.total_invest_chaos,'c')} → {safeNumber(p.investment,'c')} · Net profit {safeNumber(p.run.economics.net_profit_chaos,'c')} → {safeNumber(p.net,'c')}</Text>)}
           {chosen.length > 1 && previews.some(p => p.changed) && <Text size="sm">Strategy net profit {safeNumber(detail.economics.net_profit_chaos,'c')} → {safeNumber(detail.economics.net_profit_chaos === null ? null : detail.economics.net_profit_chaos - previews.reduce((sum,p) => sum + p.delta,0),'c')}</Text>}
         </>}

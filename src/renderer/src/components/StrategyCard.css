@@ -314,6 +314,22 @@
   overflow-x: auto;
 }
 
+.strategy-run-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, .75fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.strategy-run-columns > :empty,
+.strategy-run-investment:has(> :only-child),
+.strategy-run-columns:not(:has(> :not(:empty, .strategy-run-investment), .strategy-run-investment > :nth-child(2))) {
+  display: none;
+}
+
+@container (max-width: 700px) {
+  .strategy-run-columns { grid-template-columns: minmax(0, 1fr); }
+}
+
 .strategy-detail-investment {
   grid-area: 1 / 1;
   display: flex;

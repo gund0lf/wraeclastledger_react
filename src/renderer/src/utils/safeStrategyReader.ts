@@ -127,14 +127,15 @@ export class SafeBrowserRequests {
     if (changedFilters) this.filterTimer = setTimeout(this.refresh, 180)
     else void this.refresh()
     this.timer = setInterval(() => {
-      if (!this.state.loading && (this.state.page?.strategies.length ?? 0) <= 20) void this.refresh()
+      if (!this.state.expanded && !this.state.loading && (this.state.page?.strategies.length ?? 0) <= 20)
+        void this.load(false, true)
     }, 300000)
   }
   deactivate() { this.generation++; this.attempt++; this.detailAttempt++; clearInterval(this.timer); clearTimeout(this.filterTimer)
     this.update({ path: null, page: null, detail: null, expanded: null, loading: false, error: null }) }
   refresh = () => { clearTimeout(this.filterTimer); return this.load(false) }
   more = () => this.state.page?.next_cursor && !this.state.loading ? this.load(true) : Promise.resolve()
-  private async load(more: boolean) {
+  private async load(more: boolean, background = false) {
     if (!this.state.path) return
     const g = this.generation, a = ++this.attempt, owns = () => g === this.generation && a === this.attempt
     this.detailAttempt++; this.update({ loading: true, error: null, detail: null })
@@ -142,7 +143,8 @@ export class SafeBrowserRequests {
       const previous = this.state.page
       const path = this.state.path + (more ? '&cursor=' + encodeURIComponent(previous!.next_cursor!) : '')
       const page = await this.reader.list(path)
-      if (!owns()) return
+      // The user can open a card while a background list request is in flight.
+      if (!owns() || (background && this.state.expanded)) return
       if (more && previous && (page.read_version !== previous.read_version || page.scope !== previous.scope || page.snapshot_key !== previous.snapshot_key))
         throw new Error('The results changed. Refresh to continue.')
       const rows = more && previous ? [...previous.strategies, ...page.strategies.filter(r => !previous.strategies.some(p => p.id === r.id))] : page.strategies
@@ -152,7 +154,7 @@ export class SafeBrowserRequests {
       this.detailAttempt++
       this.update({ page: { ...page, strategies: rows }, expanded, detail: null, error: null })
       if (expanded) void this.expand(expanded)
-    } catch (e) { if (owns()) this.update({ error: e instanceof Error ? e.message : 'Could not load strategies.' }) }
+    } catch (e) { if (owns() && !(background && this.state.expanded)) this.update({ error: e instanceof Error ? e.message : 'Could not load strategies.' }) }
     finally { if (owns()) this.update({ loading: false }) }
   }
   expand = async (id: string | null) => {
