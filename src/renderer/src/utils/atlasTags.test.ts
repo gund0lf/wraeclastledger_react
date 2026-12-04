@@ -1,8 +1,36 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allocatedMechanicCounts,
   deriveAtlasDetectedTags,
   MIN_ATLAS_ENCOUNTER_CHANCE_FOR_TAG,
 } from './atlasTags';
+
+describe('allocatedMechanicCounts', () => {
+  const encounter = [{ title: 'Breach', stats: ['Breaches in your Maps spawn 5% increased Magic Monsters'] }];
+
+  it.each([
+    ['3.30.0-atlas', 55213, 'Torment', 'torment'],
+    ['3.29.0-atlas', 13943, 'Mercenaries', 'trarthus'],
+    ['3.29.0-atlas', 42643, 'Mercenaries', 'trarthus'],
+  ] as const)('counts corrected %s passive %i in its mechanic', (version, id, heading, tag) => {
+    const groups = [{ title: heading, stats: ['10% increased Rewards'] }];
+    expect(allocatedMechanicCounts(version, [id], groups)).toEqual({ [tag]: 1 });
+  });
+
+  it('uses the node catalogue for the exact version and distinguishes unknown from empty', () => {
+    expect(allocatedMechanicCounts('3.29.0-atlas', [448], encounter)).toEqual({ breach: 1 });
+    expect(allocatedMechanicCounts('3.30.0-atlas', [448], encounter)).toEqual({});
+    expect(allocatedMechanicCounts('3.30.0-atlas', [], encounter)).toEqual({});
+    expect(allocatedMechanicCounts('3.30.0-atlas', undefined, encounter)).toBeUndefined();
+    expect(allocatedMechanicCounts('3.28.0-atlas', [448], encounter)).toBeUndefined();
+  });
+
+  it('does not count incidental travel evidence', () => {
+    expect(allocatedMechanicCounts('3.30.0-atlas', [469], [{
+      title: 'Breach', stats: ['Your Maps have +5% chance to contain Breaches'],
+    }])).toEqual({});
+  });
+});
 
 describe('deriveAtlasDetectedTags', () => {
   it('excludes mechanics disabled by Atlas block nodes', () => {

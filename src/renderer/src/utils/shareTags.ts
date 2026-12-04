@@ -1,5 +1,6 @@
 import { deviceInvestment } from './profit';
 import { currentChoiceEffects } from './atlasChoices';
+import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { getManifest } from './gameData';
 import { confirmedMapEncounters } from './mapParser';
 import { PUBLIC_STRATEGY_TAG_LIMIT } from './strategyConstants';
@@ -110,6 +111,7 @@ export function deriveShareTags(
     return tag ? [tag] : [];
   });
   const tags = Array.from(new Set([...choiceTags, ...scarabTags, ...(settings.atlasDetectedTags ?? []).filter(tag => tag !== 'mirage')]));
+  const setupTags = new Set(tags);
 
   const modern = modernMapPool(settings.leagueName);
   if (modern) {
@@ -122,11 +124,23 @@ export function deriveShareTags(
   const subtype = mapSubtypeTag(maps, modern);
   if (subtype && !tags.includes(subtype)) tags.unshift(subtype);
 
-  if (maps.some((map) => Number.isInteger(map.deliriousPct)) && !tags.includes('delirium')) {
-    tags.push('delirium');
+  if (maps.some((map) => Number.isInteger(map.deliriousPct))) {
+    setupTags.add('delirium');
+    if (!tags.includes('delirium')) tags.push('delirium');
   }
 
   const astro = astrolabeTag(settings.advAstrolabeType);
   if (astro && !tags.includes(astro)) tags.push(astro);
-  return tags;
+  if (astro) setupTags.add(astro);
+
+  const counts = settings.atlasStatsRead?.mechanicNodeCounts;
+  if (!counts || !hasCurrentAtlasStatsRead(settings)) return tags;
+  const rank = (tag: string) => {
+    if (tag === subtype) return Infinity;
+    const count = counts[tag];
+    if (Number.isSafeInteger(count) && count > 0) return count;
+    return setupTags.has(tag) ? 0 : -1;
+  };
+  // Stable sorting retains the original order within ties and source groups.
+  return tags.sort((a, b) => rank(b) - rank(a));
 }

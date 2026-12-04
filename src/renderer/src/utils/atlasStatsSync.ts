@@ -9,7 +9,7 @@ import type { SessionSettings } from '../types';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 import { getManifest } from './gameData';
 import { allocatedChoiceNodes } from './atlasChoices';
-import { deriveAtlasDetectedTags } from './atlasTags';
+import { allocatedMechanicCounts, deriveAtlasDetectedTags } from './atlasTags';
 import { isPathofpathingTreeUrl, sameAtlasTree } from './atlasUrl';
 import type { SessionMutationOrigin } from './sessionMutationOrigin';
 
@@ -93,6 +93,7 @@ export function buildAtlasStatsSyncPatch(
     throw new Error('The saved Atlas choices differ from the planner link. Choose Sync setup on the Atlas tree to use its choices.');
   }
   const calc = deriveAtlasCalcSettingsSnapshot(groups);
+  const counts = allocatedMechanicCounts(new URL(sourceUrl).searchParams.get('v') ?? '', allocatedNodeIds, groups);
   return {
     ...calc,
     ...(choiceEffects && { atlasChoiceAnswers: { sourceUrl, leagueName, effects: choiceEffects } }),
@@ -104,6 +105,7 @@ export function buildAtlasStatsSyncPatch(
       sourceUrl,
       leagueName,
       readAt,
+      ...(counts && { mechanicNodeCounts: counts }),
       ...(allocatedNodeIds && { choiceNodeIds: allocatedChoiceNodes(sourceUrl, allocatedNodeIds).map(node => Number(node.id)) }),
       calc,
     },

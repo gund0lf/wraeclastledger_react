@@ -298,6 +298,7 @@ export interface SessionSettings {
     leagueName: string;
     readAt: string;
     choiceNodeIds?: number[];
+    mechanicNodeCounts?: Record<string, number>;
     calc: AtlasCalcSettingsSnapshot;
   };
   /** Local Run Statistics inputs captured from a successful Atlas stats read.

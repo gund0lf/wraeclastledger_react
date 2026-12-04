@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { deriveShareTags, shareTagIssue } from './shareTags';
+import { buildAtlasStatsSyncPatch } from './atlasStatsSync';
+import { decodeSessionPayload, encodeSessionPayload } from '../repository/sessionPayloadCodec';
+import { DEFAULT_SETTINGS, useSessionStore } from '../store/useSessionStore';
 import { deriveAtlasCalcSettingsSnapshot } from '../../../shared/atlasStats';
 import { ALL_TYPE_TAGS, MAP_TYPE_LABELS, TAG_OPTIONS, TAG_SHORT } from './strategyConstants';
 
@@ -12,6 +15,43 @@ const normalMap = {
 describe('Covens strategy tags', () => {
   const settings = { leagueName: 'Covens', scarabs: [], atlasDetectedTags: [], advAstrolabeType: '' };
   const explicit = (line: string) => ({ ...normalMap, rawText: '{ Rare-only Suffix Modifier "Encounter" }\n' + line + ' — Unscalable Value' });
+
+  const atlasTreeUrl = 'https://atlas.wraeclastledger.com/?v=3.30.0-atlas#AAAABgAAAwIAYfNxdXF1AAA=';
+  const groups = ['Abyss', 'Legion', 'Breach'].map(title => ({ title, stats: ['10% increased Monster Pack Size'] }));
+  const allocated = [34, 777, 10029, 469, 2328, 3204];
+  const setup = { ...DEFAULT_SETTINGS, ...settings, atlasTreeUrl, advAstrolabeType: 'Grasping Astrolabe',
+    threadSlots: [{ name: 'Expedition Thread', count: 1, price: 4 }] };
+  const maps = [{ ...explicit('Area contains a Mirage'), isOriginator: true }];
+
+  it('reopens synced allocation counts and ranks setup ahead of encounter-only tags', () => {
+    const synced = { ...setup, ...buildAtlasStatsSyncPatch(groups, atlasTreeUrl, 'Covens', undefined, allocated) };
+    const payload = encodeSessionPayload({ ...useSessionStore.getState(), settings: synced });
+    const reopened = decodeSessionPayload(JSON.parse(JSON.stringify(payload)), DEFAULT_SETTINGS).settings;
+    expect(reopened.atlasStatsRead?.mechanicNodeCounts).toEqual({ abyss: 1, legion: 2, breach: 3 });
+    expect(deriveShareTags(reopened, maps)).toEqual([
+      'originator', 'breach', 'legion', 'abyss', 'expedition', 'astrolabe-grasping', 'mirage',
+    ]);
+  });
+
+  it('retains the original tag order for a missing allocation, changed tree or changed league', () => {
+    const legacy = { ...setup, ...buildAtlasStatsSyncPatch(groups, atlasTreeUrl, 'Covens') };
+    const ranked = { ...setup, ...buildAtlasStatsSyncPatch(groups, atlasTreeUrl, 'Covens', undefined, allocated) };
+    expect(legacy.atlasStatsRead?.mechanicNodeCounts).toBeUndefined();
+    expect(deriveShareTags(legacy, maps)).toEqual([
+      'originator', 'expedition', 'abyss', 'legion', 'breach', 'mirage', 'astrolabe-grasping',
+    ]);
+    expect(deriveShareTags({ ...ranked, atlasTreeUrl: '' }, maps)).toEqual(deriveShareTags(legacy, maps));
+    expect(deriveShareTags({ ...ranked, leagueName: 'Allflame' }, maps))
+      .toEqual(deriveShareTags({ ...legacy, leagueName: 'Allflame' }, maps));
+  });
+
+  it('keeps ties stable, deduplicates mixed sources and excludes blocked Atlas evidence', () => {
+    const patch = buildAtlasStatsSyncPatch([...groups, { title: 'Expedition', stats: ['Your Maps have no chance to contain Expeditions'] }],
+      atlasTreeUrl, 'Covens', undefined, [34, 777, 469, 469, 85]);
+    expect(patch.atlasStatsRead?.mechanicNodeCounts).toEqual({ abyss: 1, legion: 1, breach: 1 });
+    const tags = deriveShareTags({ ...setup, ...patch, threadSlots: [{ name: 'Breach Thread', count: 1, price: 1 }] }, maps);
+    expect(tags).toEqual(['originator', 'breach', 'abyss', 'legion', 'astrolabe-grasping', 'mirage']);
+  });
 
   it.each([
     ['a Mirage', 'mirage'], ['the Viridian Wildwood', 'wildwood'], ['a Mirror of Delirium', 'delirium'],
