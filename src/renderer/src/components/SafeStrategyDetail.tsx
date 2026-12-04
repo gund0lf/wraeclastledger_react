@@ -37,7 +37,7 @@ function Metrics({ values }: { values: Array<[string, number | null | undefined,
   </Card>)}</Group>
 }
 function Costs({ value, maps, source }: { value: SafeRun['cost_breakdown']; maps: number | null; source: string }) {
-  if (!value) return <Text size="xs" c="dimmed">No recorded itemized costs.</Text>
+  if (!value) return null
   const rows = [...(value.chisel ? [{ name: value.chisel.name, label: 'Chisel / map', price: value.chisel.price_each_chaos }] : []),
     ...value.scarabs.map(s => ({ name: s.name, label: 'Scarab', price: s.price_each_chaos })),
     ...(value.delirium ? [{ name: value.delirium.type, label: `${value.delirium.count_per_map} orb(s) / map · price each`, price: value.delirium.price_each_chaos }] : []),
@@ -94,9 +94,12 @@ function CostLine({ name, value, total = false }: { name: string; value: number 
 }
 function RunCosts({ run }: { run: SafeRun }) {
   const maps = run.observed.map_count
-  if (!run.covens || !maps) return null
-  const costs = bookedDeviceCosts([run], maps)
   const total = run.economics.total_invest_chaos
+  if (!run.covens || !maps) {
+    return total != null && total > 0 && !run.cost_breakdown && !run.display_cost_breakdown
+      ? <Text size="xs" c="dimmed">No recorded itemized costs.</Text> : null
+  }
+  const costs = bookedDeviceCosts([run], maps)
   const rows: Array<[string, number | null]> = []
   if (costs) {
     rows.push([costs.originator == null ? 'Base map + rolling costs' : 'Base map + other rolling costs', costs.base])
