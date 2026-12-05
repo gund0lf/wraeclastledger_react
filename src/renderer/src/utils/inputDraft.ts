@@ -27,6 +27,11 @@ export class InputDraft<T extends string | number> {
     this.dirty = true;
   }
 
+  cancel(): void {
+    this.raw = this.format(this.source.value);
+    this.dirty = false;
+  }
+
   commit(source: InputSource<T>, parse: (raw: string) => T): T | undefined {
     this.sync(source);
     if (!this.dirty) return undefined;

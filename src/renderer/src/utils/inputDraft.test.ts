@@ -9,6 +9,15 @@ const formatPrice = (value: number): string => value > 0 ? String(value) : '';
 const parsePrice = (raw: string): number => parsePriceInput(raw, 300) ?? 0;
 
 describe('committed input drafts', () => {
+  it('restores the saved price on cancel and ignores the following blur or flush', () => {
+    const source = { value: 400, scope: 'working:1' };
+    const draft = new InputDraft(source, formatPrice);
+    draft.edit('x20');
+    draft.cancel();
+    expect(draft.raw).toBe('400');
+    expect(draft.commit(source, parsePrice)).toBeUndefined();
+  });
+
   it('leaves untouched focus/blur and repeated Tab/Shift-Tab as no-ops', () => {
     const source = { value: 15, scope: 'working:1' };
     const draft = new InputDraft(source, formatPrice);
