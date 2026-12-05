@@ -48,3 +48,10 @@
   .safe-strategy-filters { grid-template-columns: minmax(0, 1fr); }
   .safe-strategy-search { grid-column: auto; }
 }
+
+.safe-strategy-row, .strategy-row-title, .author-byline, .author-card-link { cursor: pointer; }
+.strategy-row-title, .author-byline, .author-card-link {
+  border: 0; padding: 0; background: transparent; text-align: left; color: inherit;
+}
+.author-byline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; font-weight: 600; }
+.author-card-link { color: var(--mantine-color-blue-4); text-decoration: underline; font: inherit; }

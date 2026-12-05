@@ -1,3 +1,4 @@
+import { isAuthorSummary } from '../../../shared/publicAuthorSummary'
 import { validateHistory } from './strategyChangeHistory'
 import { getManifest } from './gameData'
 import { parseSafeCatalogue, parseSafeDetail, parseSafeEvidence, parseSafeList, sameSafeIdentity, safeIdentityKey, safeSortOrder,
@@ -24,9 +25,19 @@ export class SafeStrategyReader {
     validateHistory(page, revision, before)
     return page
   }
+  async authorSummary(id: string, league: string) {
+    const params = new URLSearchParams({ author: id, summary: 'author' })
+    if (league) params.set('league', league)
+    const result = await this.read('/web/v2/strategies?' + params)
+    if (!isAuthorSummary(result, id, league)) throw new Error('The author summary does not match the requested profile.')
+    return result
+  }
   async list(path: string): Promise<SafeList> {
     const page = parseSafeList(await this.read(path))
     const url = new URL(path, 'http://127.0.0.1'), snapshot = url.pathname.match(/retrospectives\/([^/]+)\//)?.[1] ?? null
+    const author = url.searchParams.get('author')
+    if (author && page.strategies.some(row => row.attribution?.registration_id !== author || row.attribution.status !== 'active'))
+      throw new Error('The strategy list does not match the requested author.')
     if (page.scope !== (snapshot ? 'frozen' : 'current') || page.snapshot_key !== snapshot ||
       page.limit !== Number(url.searchParams.get('limit') ?? 20) ||
       page.sort !== (url.searchParams.get('sort') ?? (snapshot ? 'score' : 'activity')) || page.order !== (url.searchParams.get('order') ?? safeSortOrder(page.sort)) ||

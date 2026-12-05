@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import fixture from './__fixtures__/safe-strategy-v2.json'
+import { authorSummaryDisplay } from '../../../shared/publicAuthorSummary'
 import { parseSafeDetail } from '../../../shared/safeStrategy'
 import { SafeBrowserRequests, SafeStrategyReader, safeDetailPath } from './safeStrategyReader'
 
@@ -252,5 +253,51 @@ describe('safe reader failures and retries', () => {
     await expect(reader.evidence(d)).rejects.toThrow()
     await expect(reader.evidence({ ...d, coverage: { ...d.coverage, run_count: 2 } })).resolves.toHaveLength(2)
     expect(read).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('public author profiles', () => {
+  const totals = { strategies: 2, runs: 5, maps: 74, historical_net_divines: 0, missing_evidence: false, ambiguous_run_identity: false }
+  it.each([
+    { change: { runs: null, maps: null, historical_net_divines: null, ambiguous_run_identity: true }, counts: '2 strategies', caption: 'Totals hidden: some runs may be duplicates.' },
+    { change: { runs: null, maps: null, historical_net_divines: null, missing_evidence: true }, counts: '2 strategies', caption: 'Totals hidden: some run details are missing.' },
+    { change: { historical_net_divines: null }, counts: '2 strategies · 5 runs · 74 maps', caption: 'Wealth hidden: some runs have no recorded profit.' },
+    { change: { strategies: 0, runs: 0, maps: 0 }, counts: '0 strategies · 0 runs · 0 maps', caption: 'Recorded net profit' },
+    { change: { strategies: 1, runs: 1, maps: null, historical_net_divines: null }, counts: '1 strategy · 1 run', caption: 'Wealth hidden: some runs have no recorded profit.' },
+  ])('shows $counts with $caption', ({ change, counts, caption }) => {
+    expect(authorSummaryDisplay({ ...totals, ...change })).toMatchObject({ counts, caption })
+  })
+  it.each([-10, 0, 40])('keeps the recorded subtotal of %s when some run profit is missing', wealth => {
+    const result = authorSummaryDisplay({ ...totals, historical_net_divines: null,
+      subtotal: { runs: 5, maps: 74, priced_runs: 3, historical_net_divines: wealth } })
+    expect(result.wealth).toBe(wealth)
+    expect(result.counts).toBe('2 strategies · 5 runs · 74 maps')
+    expect(result.caption).toContain('3 contributing runs')
+  })
+  const author = fixture.row.attribution.registration_id
+  const summary = { schema_version: 2, author: { registration_id: author, display_name: 'Runner' },
+    shared_in: [{ id: 'home', name: 'WraeclastLedger' }], league: 'covens',
+    totals: { strategies: 1, runs: 1, maps: 20, historical_net_divines: -2, missing_evidence: false, ambiguous_run_identity: false } }
+
+  it('uses the server total and verifies the league and registration', async () => {
+    const read = vi.fn().mockResolvedValue(summary)
+    const reader = new SafeStrategyReader(read)
+    expect(await reader.authorSummary(author, 'Covens')).toEqual(summary)
+    expect(read).toHaveBeenCalledWith('/web/v2/strategies?author=' + author + '&summary=author&league=Covens')
+    await expect(reader.authorSummary(generation, 'Covens')).rejects.toThrow()
+    await expect(reader.authorSummary(author, '')).rejects.toThrow()
+  })
+
+  it('preserves unknown totals and rejects a numeric total with ambiguous evidence', async () => {
+    const incomplete = { ...summary.totals, runs: null, maps: null, historical_net_divines: null, ambiguous_run_identity: true }
+    const read = vi.fn().mockResolvedValue({ ...summary, totals: incomplete })
+    const reader = new SafeStrategyReader(read)
+    expect((await reader.authorSummary(author, 'Covens')).totals.maps).toBeNull()
+    read.mockResolvedValue({ ...summary, totals: { ...incomplete, historical_net_divines: 0 } })
+    await expect(reader.authorSummary(author, 'Covens')).rejects.toThrow()
+  })
+
+  it('rejects rows from another registration on a scoped page', async () => {
+    await expect(new SafeStrategyReader(async () => page()).list(listPath() + '&author=' + generation)).rejects.toThrow(/author/)
   })
 })

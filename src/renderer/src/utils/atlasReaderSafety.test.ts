@@ -50,6 +50,9 @@ describe('community and OS external URL validation', () => {
   });
 
   it('allows only the external destinations used by the app', () => {
+    expect(isAllowedExternalUrl('https://wraeclastledger.com/#/community/home')).toBe(true);
+    expect(isAllowedExternalUrl('https://wraeclastledger.com/#/other')).toBe(false);
+    expect(isAllowedExternalUrl('https://wraeclastledger.com.example/#/community/home')).toBe(false);
     expect(isAllowedExternalUrl('https://pathofpathing.com/#AAAA')).toBe(true);
     expect(isAllowedExternalUrl(
       'https://www.pathofexile.com/trade/search/Mirage/abc',

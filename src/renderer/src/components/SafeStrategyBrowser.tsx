@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Badge, Button, Card, Divider, Group, Loader, Modal, Paper, Radio, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { IconBrandDiscord, IconRefresh, IconShare2 } from '@tabler/icons-react'
 import { SAFE_SORTS, safeSortOrder, safeIdentityKey, type SafeDetail, type SafeSnapshot, type SafeSort } from '../../../shared/safeStrategy'
 import type { StrategySetupCode } from '../../../shared/strategySetupCode'
@@ -21,14 +21,16 @@ import { usePanelMaximized, useSetupSidebarCollapsed } from '../layout/panelLayo
 import { SafeStrategyHeaders, SafeStrategyListEmpty, SafeStrategyRow } from './SafeStrategyRow'
 import { SectionLabel } from './ui/SectionLabel'
 import './SafeStrategyBrowser.css'
+import { AuthorProfileHeader } from './AuthorProfileHeader'
+import { OpenAuthorContext } from './OpenAuthorContext'
 import { SafeStrategyActions, type SafeStrategyAction } from '../utils/safeStrategyActions'
 type BoardToolbar = (total: number | null, loading: boolean, refresh?: () => void) => ReactNode
 type CardAction = (detail: SafeDetail, onError: (error: unknown) => void) => void
 
-function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSort, invalidate, toolbar, filters }: {
+function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSort, invalidate, toolbar, filters, profileBack, authorId }: {
   path: string; title?: string; onLoad: CardAction; onContinue: CardAction; onName: (d: SafeDetail) => void
   sort?: SafeSort; order?: 'asc' | 'desc'; onSort?: (s: SafeSort) => void
-  invalidate: () => void; toolbar?: BoardToolbar; filters?: ReactNode
+  profileBack?: () => void; authorId?: string; invalidate: () => void; toolbar?: BoardToolbar; filters?: ReactNode
 }) {
   const [requests] = useState(() => new SafeBrowserRequests())
   const state = useSyncExternalStore(requests.subscribe, requests.getSnapshot)
@@ -43,13 +45,22 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
   const expanded = current?.expanded
   const back = () => { invalidate(); void requests.expand(null); requestAnimationFrame(() => { viewport.current?.scrollTo({ top: scroll.current }); viewport.current?.focus({ preventScroll: true }) }) }
   const refresh = () => { invalidate(); void requests.refresh() }
-  return <div className="safe-strategy-board" onKeyDown={e => {
+  const openAuthor = useContext(OpenAuthorContext)
+  const goBack = expanded ? back : profileBack
+  function navigateToAuthor(id: string) {
+    invalidate()
+    if (id !== authorId) openAuthor?.(id)
+    else if (expanded) back()
+  }
+  return <OpenAuthorContext.Provider value={navigateToAuthor}>
+  <div className="safe-strategy-board" onKeyDown={e => {
     const el = e.target as HTMLElement
-    if (expanded && isStrategyBackIntent({ kind: 'keyboard', key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey,
-      defaultPrevented: e.defaultPrevented, targetEditable: !!el.closest('input,textarea,select,[contenteditable="true"]') })) { e.preventDefault(); back() }
+    if (goBack && isStrategyBackIntent({ kind: 'keyboard', key: e.key, altKey: e.altKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey,
+      defaultPrevented: e.defaultPrevented, targetEditable: !!el.closest('input,textarea,select,[contenteditable="true"]') })) { e.preventDefault(); goBack() }
   }} onMouseDown={e => {
-    if (expanded && isStrategyBackIntent({ kind: 'mouse', button: e.button, defaultPrevented: e.defaultPrevented })) { e.preventDefault(); back() }
+    if (goBack && isStrategyBackIntent({ kind: 'mouse', button: e.button, defaultPrevented: e.defaultPrevented })) { e.preventDefault(); goBack() }
   }}>
+    {profileBack && <Group><Button size="compact-xs" variant="subtle" autoFocus onClick={goBack}>{expanded ? '← Back to author profile' : '← Back'}</Button></Group>}
     {toolbar ? toolbar(current?.page?.total ?? null, !!current?.loading, refresh) :
       <Group justify="space-between"><Text fw={600} size="sm">{title} · {current?.page?.total ?? '…'}</Text>
         <ActionIcon size="md" variant="default" aria-label="Refresh strategies" loading={current?.loading} onClick={refresh}><IconRefresh size={14} /></ActionIcon></Group>}
@@ -84,14 +95,37 @@ function SafeBoard({ path, title, onLoad, onContinue, onName, sort, order, onSor
       {!expanded && current?.page?.scope === 'current' && current.page.next_cursor && <Button mt="xs" size="xs" variant="subtle" onClick={() => void requests.more()}>Load more</Button>}
     </div>
     <Text ta="center" c="dimmed" size="xs">Vote with the thumbs reactions in Discord · Share submits your session · Load Build starts a fresh session</Text>
-  </div>
+  </div></OpenAuthorContext.Provider>
 }
 
-export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, onLoadPersonal, message }: {
+type BrowserProps = {
   onShare: () => void; onImport: () => void; applySetup: (s: StrategySetupCode, action: SafeStrategyAction, continuationLeague?: string) => Promise<void>
   runAction: (action: () => Promise<void>, fresh: boolean, current: () => boolean) => void; onLoadPersonal: (id: string) => void; message: string | null
-}) {
+}
+
+export function SafeStrategyBrowser(props: BrowserProps) {
+  const [author, setAuthor] = useState<string | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  function openAuthor(id: string) {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setAuthor(id)
+  }
+  function returnToOrigin() {
+    setAuthor(null)
+    requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }))
+  }
+  return <OpenAuthorContext.Provider value={openAuthor}>
+    <div hidden={!!author} style={{ height: '100%', minHeight: 0 }}>
+      <BrowserScreen {...props} />
+    </div>
+    {author && <BrowserScreen key={author} {...props} authorId={author} profileBack={returnToOrigin} />}
+  </OpenAuthorContext.Provider>
+}
+
+function BrowserScreen({ onShare, onImport, applySetup, runAction, onLoadPersonal, message, authorId, profileBack }:
+  BrowserProps & { authorId?: string; profileBack?: () => void }) {
   const [view, setView] = useState('current'), [league, setLeague] = useState(activeKnownLeagues()[0] ?? '')
+  const [summaryLeague, setSummaryLeague] = useState(() => activeKnownLeagues()[0] ?? '')
   const [search, setSearch] = useState(''), [tags, setTags] = useState<string[]>([]), [group, setGroup] = useState('all')
   const [mapType, setMapType] = useState(''), [since, setSince] = useState('all'), [min, setMin] = useState('')
   const [sort, setSort] = useState<SafeSort>('activity'), [order, setOrder] = useState<'asc' | 'desc'>('desc')
@@ -102,8 +136,8 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   const [source, setSource] = useState('current'), [naming, setNaming] = useState<SafeDetail | null>(null)
   const nonce = useSessionStore(s => s.sessionNonce)
   const [actions] = useState(() => new SafeStrategyActions(() => useSessionStore.getState().sessionNonce))
-  useEffect(() => { void refreshSafeAuthorState().catch(() => undefined) }, [])
-  useEffect(() => { void window.api.authorHandoff({ action: 'share-refresh' }).catch(() => undefined) }, [])
+  useEffect(() => { if (!authorId) void refreshSafeAuthorState().catch(() => undefined) }, [authorId])
+  useEffect(() => { if (!authorId) void window.api.authorHandoff({ action: 'share-refresh' }).catch(() => undefined) }, [authorId])
   useEffect(() => { setCandidate(null); setNaming(null) }, [nonce, view])
   useEffect(() => {
     if (view !== 'frozen') return
@@ -150,7 +184,9 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   }
   const chooseRun: CardAction = (detail, onError) => { actions.invalidate(); setCandidate({ detail, onError }); setOperation('evidence'); setSource('current') }
   const boardActions = { invalidate: actions.invalidate, onLoad: load, onContinue: chooseRun, onName: setNaming }
-  const toolbar: BoardToolbar = (total, loading, refresh) => <Group justify="space-between" py={2}>
+  const toolbar: BoardToolbar = (total, loading, refresh) => authorId
+    ? <AuthorProfileHeader id={authorId} league={summaryLeague} onLeague={setSummaryLeague} refreshList={refresh} />
+    : <Group justify="space-between" py={2}>
     <Group gap="xs" wrap="nowrap"><SegmentedControl size="xs" value={view} onChange={setView}
       data={[{ value: 'current', label: 'Live' }, { value: 'frozen', label: 'Retrospectives' }]} />
       {view === 'current' && <Badge color="gray" variant="outline" size="sm">{total ?? '…'} {total === 1 ? 'strategy' : 'strategies'}</Badge>}
@@ -182,8 +218,8 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
   return <Card withBorder p="sm" radius="md" className="safe-strategy-browser">
     {message && <Alert color="gray" p="xs" mb="xs">{message}</Alert>}
     {view === 'current' ? query !== null
-      ? <SafeBoard path={'/web/v2/strategies?' + query} {...boardActions} sort={sort} order={order} onSort={changeSort} toolbar={toolbar} filters={filters} />
-      : <Stack>{toolbar(null, false)}{filters}<Text size="sm" c="dimmed">Correct or clear the minimum to show matching strategies.</Text></Stack>
+      ? <SafeBoard authorId={authorId} profileBack={profileBack} path={'/web/v2/strategies?' + query + (authorId ? '&author=' + encodeURIComponent(authorId) : '')} {...boardActions} sort={sort} order={order} onSort={changeSort} toolbar={toolbar} filters={filters} />
+      : <Stack>{profileBack && <Button onClick={profileBack}>← Back</Button>}{toolbar(null, false)}{filters}<Text size="sm" c="dimmed">Correct or clear the minimum to show matching strategies.</Text></Stack>
       : <div className="safe-strategy-retrospectives">
         {toolbar(null, false)}
         {error && <Alert color="red" p="xs">{error}<Button size="compact-xs" onClick={() => setCatalogueAttempt(v => v + 1)}>Retry</Button></Alert>}

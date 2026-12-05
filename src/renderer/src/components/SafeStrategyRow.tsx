@@ -56,12 +56,13 @@ export function SafeStrategyRow({ row: r, expanded, maximized, activity, onToggl
     style={{ color: signed ? chaos === null ? COLOR.textFaint : chaos < 0 ? COLOR.loss : COLOR.profit : COLOR.textSoft, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
     {compactChaos(chaos, signed)}{divines !== null && <Text span c="dimmed" fw={400} style={{ fontSize: FONT.label }}> ({listDivineTotal(divines, signed)})</Text>}
   </Text>
-  return <UnstyledButton className="safe-strategy-row" aria-expanded={expanded}
-    aria-label={`${expanded ? 'Collapse' : 'Open'} ${r.title || 'Untitled strategy'}`}
-    onClick={onToggle} style={{ ...gridStyle(maximized, activity), width: '100%' }}>
+  return <div className="safe-strategy-row"
+    onClick={event => { if (!(event.target as Element).closest('button')) onToggle() }}
+    style={{ ...gridStyle(maximized, activity), width: '100%' }}>
     {expanded ? <IconChevronDown size={12} color={COLOR.textFaint} /> : <IconChevronRight size={12} color={COLOR.textFaint} />}
     <Stack gap={1} style={{ minWidth: 0 }}>
-      <Group gap={3} wrap="nowrap"><Text size="xs" fw={700} truncate="end" title={r.title || 'Untitled strategy'} style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>{r.title || 'Untitled strategy'}</Text>
+      <Group gap={3} wrap="nowrap"><Text component="button" className="strategy-row-title" aria-expanded={expanded}
+        aria-label={`${expanded ? 'Collapse' : 'Open'} ${r.title || 'Untitled strategy'}`} onClick={onToggle} size="xs" fw={700} truncate="end" title={r.title || 'Untitled strategy'} style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>{r.title || 'Untitled strategy'}</Text>
         {group && <Tooltip withArrow label={group}><IconUsers size={12} color={COLOR.textMuted} aria-label={group} style={{ flexShrink: 0 }} /></Tooltip>}
         {r.scope === 'frozen' && <IconSnowflake size={10} color={COLOR.accent} />}
       </Group>
@@ -87,5 +88,5 @@ export function SafeStrategyRow({ row: r, expanded, maximized, activity, onToggl
       fontVariantNumeric: 'tabular-nums', lineHeight: 1 }}>{perMap === null ? '—' : `${perMap.toFixed(3)}d`}</Text>
       {(r.evidence.run_count ?? 0) > 1 && <Text c="dimmed" style={{ fontSize: FONT.micro, lineHeight: 1.1 }}>historical</Text>}
     </Stack>
-  </UnstyledButton>
+  </div>
 }

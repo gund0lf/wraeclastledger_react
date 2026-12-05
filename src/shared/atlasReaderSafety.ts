@@ -53,6 +53,7 @@ export function isAllowedExternalUrl(rawUrl: string): boolean {
     if (!hasSafeAuthority) return false
 
     if (url.protocol === 'https:') {
+      if (url.href === 'https://wraeclastledger.com/#/community/home') return true
       if (isAtlasPlannerUrl(rawUrl)) return isSafeStrategyAtlasUrl(rawUrl)
       if (url.hostname === 'wealthyexile.com' || url.hostname === 'www.wealthyexile.com') return true
       return url.hostname === 'www.pathofexile.com'
