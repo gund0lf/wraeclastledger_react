@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, flushActiveSessionAutoSave, useSessionStore } from './useSessionStore';
 import { InputDraft } from '../utils/inputDraft';
 import { rollingQuotes } from '../utils/rollingPurchase';
+import { investmentMarketFields } from '../utils/investmentMarket';
+import { buildCovensShare } from '../utils/covensShare';
 import { parsePriceEntry } from '../utils/priceUtils';
 import { computeRollingSessionTotal } from '../utils/profit';
 import { SESSION_PAYLOAD_STATE_KEYS } from '../repository/sessionPayloadCodec';
@@ -43,6 +45,37 @@ describe('input mutation boundaries', () => {
     state.setRollingPrice(price, '');
     expect(settings().freeInvestmentPrices).not.toContain(price);
     expect(settings().rollingUnitPrices?.[price]).toBeUndefined();
+  });
+
+  it('keeps every market-filled rolling quote when its quantity changes and shares the updated total', () => {
+    const state = useSessionStore.getState();
+    state.updateSetting('leagueName', 'Covens');
+    for (const [qty] of rollingQuotes) state.updateAdvSetting(qty, 300);
+    const next = { ...useSessionStore.getState().settings };
+    const fields = investmentMarketFields(next, []).filter(field => field.type === 'Currency');
+    expect(fields.map(field => field.name)).toEqual(rollingQuotes.map(([, , name]) => name));
+    const prices = [1, 20, .004, .75];
+    fields.forEach((field, i) => field.fill(next, prices[i]));
+    useSessionStore.setState({ settings: next });
+    expect(buildCovensShare(next, [])?.originator_purchase).toEqual({ bought: 300, total_paid_chaos: 6000 });
+    for (const [qty] of rollingQuotes) state.updateAdvSetting(qty, 9999);
+    const updated = useSessionStore.getState().settings;
+    expect(rollingQuotes.map(([, key]) => updated[key])).toEqual([9999, 199980, 40, 7499.25]);
+    expect(buildCovensShare(updated, [])?.originator_purchase).toEqual({ bought: 9999, total_paid_chaos: 199980 });
+    expect(investmentMarketFields(updated, []).filter(field => field.type === 'Currency')).toHaveLength(0);
+  });
+
+  it('market fill skips manually entered totals and explicit free purchases', () => {
+    const state = useSessionStore.getState();
+    state.updateAdvSetting('advExalt', 300);
+    state.updateAdvSetting('advOriginatorExalt', 300);
+    state.setRollingPrice('advExaltPrice', '6000');
+    state.setRollingPrice('advOriginatorExaltPrice', '0');
+    state.updateAdvSetting('advExalt', 9999);
+    const settings = useSessionStore.getState().settings;
+    expect(investmentMarketFields(settings, []).filter(field => field.type === 'Currency')).toHaveLength(0);
+    expect(settings.advExaltPrice).toBe(6000);
+    expect(settings.freeInvestmentPrices).toContain('advOriginatorExaltPrice');
   });
 
   it('converts a Divine unit rate once and preserves sub-cent unit prices', () => {

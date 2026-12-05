@@ -2,7 +2,7 @@ import type { SessionSettings } from '../types';
 import { deliOrbItemName, type getDeviceMarketPrice } from './itemIcons';
 import { enchantInvestment, enchantSetup, isEmber } from './mapEnchants';
 import { deviceInvestment } from './profit';
-import { rollingQuotes } from './rollingPurchase';
+import { rollingQuotes, withRollingPrice } from './rollingPurchase';
 
 type MarketType = Parameters<typeof getDeviceMarketPrice>[2];
 type Field = { name: string; type: MarketType; fill: (next: SessionSettings, price: number) => void };
@@ -27,7 +27,9 @@ export function investmentMarketFields(settings: SessionSettings, maps: readonly
   for (const [qty, key, name] of rollingQuotes) {
     const count = settings[qty] ?? 0;
     if (count > 0 && !settings[key] && settings.rollingUnitPrices?.[key] === undefined && !free.has(key))
-      fields.push({name, type:'Currency', fill:(next, price) => {next[key] = count * price;}});
+      fields.push({ name, type: 'Currency', fill: (next, price) => {
+        Object.assign(next, withRollingPrice(next, key, `x${price}`));
+      }});
   }
   settings.deliriumOrbSpend?.forEach((orb,index) => {
     const name = deliOrbItemName(orb.type);

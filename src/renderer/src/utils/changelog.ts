@@ -13,7 +13,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   { version: '1.0.128', date: '2026-12-05', changes: [
     'Strategy Browser combines title and tag search with the mechanics picker. Results match every selected mechanic and every typed word, in any order.',
     'Rolling Costs updates the cost per orb as you type Total paid for Exalted and Originator’s Exalted Orbs. Escape restores the saved price.',
-    'Rolling Costs remembers prices entered with x or * and recalculates Total paid when you change the quantity bought. A total entered directly stays fixed.',
+    'Rolling Costs keeps the cost per orb from Use market prices or an x or * entry, and recalculates Total paid when you change the quantity bought. A total entered directly stays fixed.',
   ] },
   { version: '1.0.127', date: '2026-12-05', changes: ['Map Log records individual Beyond and Sentinel rolls on new captures. Supported shares show roll counts in encounter tooltips.', 'Edit strategy → Run costs compares recorded and corrected costs before Discord confirmation. Enter a missing price per map, correct a recorded Thread unit price or Thread total, or adjust recorded Delirium Orb and Astrolabe spend. Thread quantities stay tied to the published setup.', 'Covens strategy cards show confirmed encounter counts with a line for their share of recorded maps. Hover or focus an encounter to see the count and percentage. Map averages and the Dashboard use Maps and Threads as labels.'] },
   { version: '1.0.126', date: '2026-12-04', changes: [
