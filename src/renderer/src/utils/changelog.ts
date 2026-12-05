@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.129', date: '', changes: [
+  { version: '1.0.129', date: '2026-12-06', changes: [
     "Click an author's name in the Strategy Browser or a strategy card to open their author profile with all their strategies and results.",
     'Allflame names wrap beside their icons in the Investment panel.',
     'In Share My Session, click Add a run or Replace runs to share as a new strategy. Click the banner again to return to the original destination while the dialog is open.',
