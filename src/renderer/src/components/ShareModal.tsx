@@ -46,7 +46,7 @@ import { useEditorCapabilities } from '../utils/useEditorCapabilities';
 import { notesAllowanceText } from '../utils/editorNotesBudget';
 import { cardOverflowMessage } from '../utils/exportBudget';
 import { ManagePublicNames } from './ManagePublicNames';
-import { migrateStrategyTarget } from '../../../shared/strategyTarget';
+import { migrateStrategyTarget, type StrategyTarget } from '../../../shared/strategyTarget';
 import { postedSharePresentation } from '../utils/postedSharePresentation';
 import type { ShareWindowPresentation } from '../utils/shareWindowPresentation';
 
@@ -267,6 +267,9 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const [shareArchived, setShareArchived] = useState(false);
   const [sharePresentation, setSharePresentation] = useState<ShareWindowPresentation | null>(null);
   const currentShareTarget = useMemo(() => migrateStrategyTarget(settings as unknown as Record<string, unknown>), [settings]);
+  const [returnTarget, setReturnTarget] = useState<Exclude<StrategyTarget, { state: 'legacy_review' }> | null>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const focusTitle = useRef(false);
   const postedScope = JSON.stringify([currentSessionIdentity,
     currentShareTarget && currentShareTarget.state !== 'legacy_review' ? currentShareTarget.generation : null]);
   const postedDisplay = useMemo(() => {
@@ -290,6 +293,15 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const restoreOrdinaryDraft = authorReview === true && !settings.strategyTarget;
   const draftLoading = opened && (authorReview === null || (restoreOrdinaryDraft && draftRestoration?.key !== draftKey));
   const draftError = draftRestoration?.key === draftKey ? draftRestoration.error : null;
+  useLayoutEffect(() => {
+    if (!opened) {
+      setReturnTarget(null);
+      focusTitle.current = false;
+    } else if (focusTitle.current && !currentShareTarget && !draftLoading && shareCompleted === false && !titleInput.current?.disabled) {
+      focusTitle.current = false;
+      titleInput.current?.focus();
+    }
+  }, [opened, currentShareTarget, draftLoading, shareCompleted]);
   useEffect(() => {
     if (!opened) { setDraftRestoration(null); return; }
     if (!restoreOrdinaryDraft) return;
@@ -311,10 +323,12 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       const description = useSessionStore.getState().settings.shareDescription ?? draft;
       setStratName(description?.title ?? ''); setStratNotes(description?.notes ?? '');
       setShareTags(description?.tags ?? initialTags);
-      setIsGroupPlay(draft?.group ?? settings.strategySourceParty?.group ?? false);
-      setGroupSize(draft?.groupSize ?? settings.strategySourceParty?.size ?? 2);
-      const estimate = computeTimeEstimate(maps);
-      setTimeText(draft ? draft.time : estimate ? String(Math.round(estimate.activeMs / 60_000)) : '');
+      if (!returnTarget) {
+        setIsGroupPlay(draft?.group ?? settings.strategySourceParty?.group ?? false);
+        setGroupSize(draft?.groupSize ?? settings.strategySourceParty?.size ?? 2);
+        const estimate = computeTimeEstimate(maps);
+        setTimeText(draft ? draft.time : estimate ? String(Math.round(estimate.activeMs / 60_000)) : '');
+      }
       setDraftRestoration({ key: draftKey, error: null });
     }).catch((error) => {
       if (isCurrent()) setDraftRestoration({ key: draftKey, error: error instanceof Error ? error.message :
@@ -736,6 +750,29 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       ? `${completedTarget ? 'Replaced the runs of' : 'Replaces the runs of'} ${targetTitle}. Votes are kept.`
       : 'Creates a strategy and its Discord card';
   const IntentIcon = targetOperation === 'replace' ? IconRefresh : targetOperation === 'evidence' ? IconPlaylistAdd : IconPlus;
+  const canSwitchDestination = !shareTracking && !sharePosted && !draftLoading &&
+    (currentShareTarget?.state === 'ready' || (!currentShareTarget && !!returnTarget));
+  const switchDestination = () => {
+    if (!canSwitchDestination) return;
+    editDescription({});
+    if (currentShareTarget?.state === 'ready') {
+      setReturnTarget(currentShareTarget);
+      focusTitle.current = true;
+      updateSetting('strategyTarget', null);
+    } else if (!currentShareTarget && returnTarget) {
+      updateSetting('strategyTarget', returnTarget);
+      setReturnTarget(null);
+    }
+  };
+  const intentContents = <>
+    <IntentIcon size={18} color={COLOR.accent} style={{ flexShrink: 0 }} />
+    <span className="share-intent-copy">
+      <Text span size="sm" fw={600}>{currentShareTarget?.state === 'legacy_review'
+        ? 'Review the saved target in the Strategy Browser' : intentTitle}</Text>
+      <Text span size="xs" c={COLOR.textDim}>{currentShareTarget?.state === 'legacy_review'
+        ? 'Choose how to continue before sharing.' : intentDescription}</Text>
+    </span>
+  </>;
   const contentSizedDialog = manageNames || shareArchived || missingPostedDetails;
 
   const lastOpen = useRef<React.ReactElement<React.ComponentProps<typeof Modal>> | null>(null);
@@ -754,16 +791,13 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       {draftLoading && <Text size="xs" role="status">Restoring saved sharing details…</Text>}
       {draftError && restoreOrdinaryDraft && !(authorReview && opened && !manageNames) &&
         <Alert color="red" role="alert">{draftError}</Alert>}
-      {authorReview && !manageNames && shareCompleted === false && <Group gap="sm" mx={16} mb="sm" p="sm" wrap="nowrap"
-        style={{ background: COLOR.surfaceSectionBg, borderLeft: `3px solid ${COLOR.info}`, borderRadius: 6 }}>
-        <IntentIcon size={18} color={COLOR.accent} style={{ flexShrink: 0 }} />
-        <Stack gap={2}>
-          <Text size="sm" fw={600}>{currentShareTarget?.state === 'legacy_review'
-            ? 'Review the saved target in the Strategy Browser' : intentTitle}</Text>
-          <Text size="xs" c={COLOR.textDim}>{currentShareTarget?.state === 'legacy_review'
-            ? 'Choose how to continue before sharing.' : intentDescription}</Text>
-        </Stack>
-      </Group>}
+      {authorReview && !manageNames && shareCompleted === false && (canSwitchDestination
+        ? <button type="button" className="share-intent" onClick={switchDestination}>
+            {intentContents}
+            <Text span size="xs" fw={600} c={COLOR.accent}>{currentShareTarget ? 'Share as a new strategy'
+              : returnTarget?.operation === 'evidence' ? 'Add a run instead' : 'Replace runs instead'}</Text>
+          </button>
+        : <div className="share-intent">{intentContents}</div>)}
       <div className="share-scroll-body" style={manageNames || shareArchived || missingPostedDetails ? { display: 'none' } : undefined}>
       {sharePosted && shareCompleted === false && !shareArchived && <Group gap="xs" wrap="nowrap" align="flex-start" mb="sm" p="xs"
         style={{ background: COLOR.surfaceInfoBg, border: `1px solid ${COLOR.surfaceInfoBorder}`, borderRadius: 6 }}>
@@ -974,7 +1008,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         )}
         </>}
         <Text fw={600} c="dimmed" mt={4} style={{ fontSize: FONT.small, letterSpacing: '.08em' }}>STRATEGY</Text>
-        <TextInput size="xs" label={<>Title <Text span inherit c={COLOR.textDim}>optional</Text></>}
+        <TextInput ref={titleInput} size="xs" label={<>Title <Text span inherit c={COLOR.textDim}>optional</Text></>}
           placeholder={sharePosted ? undefined : 'e.g. Shrine strat with Memory Tears'}
           maxLength={STRAT_NAME_MAX}
           disabled={evidenceTargetId !== null || shareTracking || sharePosted || draftLoading}

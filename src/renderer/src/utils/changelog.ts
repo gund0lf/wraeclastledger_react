@@ -10,6 +10,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.129', date: '', changes: [
+    'Allflame names wrap beside their icons in the Investment panel.',
+    'In Share My Session, click Add a run or Replace runs to share as a new strategy. Click the banner again to return to the original destination while the dialog is open.',
+  ] },
   { version: '1.0.128', date: '2026-12-05', changes: [
     'Strategy Browser combines title and tag search with the mechanics picker. Results match every selected mechanic and every typed word, in any order.',
     'Rolling Costs updates the cost per orb as you type Total paid for Exalted and Originator’s Exalted Orbs. Escape restores the saved price.',

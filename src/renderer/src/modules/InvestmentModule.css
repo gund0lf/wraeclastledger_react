@@ -167,15 +167,20 @@
   align-items: center;
 }
 .device-grid > * { min-width: 0; }
-.device-ember-picker { display: grid; align-items: stretch; }
-.device-ember-picker > * { grid-area: 1 / 1; min-width: 0; }
+.device-ember-picker {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
+}
+.device-ember-picker > * { grid-area: 1 / 1 / 2 / -1; min-width: 0; }
 .device-ember-picker .mantine-Select-wrapper,
 .device-ember-picker .mantine-Select-input { height: 100%; }
 .device-ember-picker[data-open="false"] .mantine-Select-input { color: transparent; }
-.device-ember-picker-label {
+.device-ember-picker > .device-ember-picker-label {
+  grid-column: 2;
   position: relative;
   align-self: center;
-  padding: 5px var(--input-right-section-width, 28px) 5px var(--input-left-section-width, 28px);
+  padding-block: 5px;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .device-ember-picker[data-open="true"] .device-ember-picker-label { visibility: hidden; }

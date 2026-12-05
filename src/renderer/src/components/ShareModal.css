@@ -1,3 +1,22 @@
+.share-intent {
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  margin: 0 16px var(--mantine-spacing-sm);
+  padding: var(--mantine-spacing-sm);
+  background: var(--mantine-color-dark-6);
+  border: 0;
+  border-inline-start: 3px solid var(--mantine-color-blue-6);
+  border-radius: 6px;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.share-intent-copy { display: grid; flex: 1; min-width: 0; gap: 2px; }
+button.share-intent { cursor: pointer; }
+button.share-intent:hover { background: var(--mantine-color-dark-5); }
+button.share-intent:focus-visible { outline: 2px solid var(--mantine-color-blue-4); outline-offset: -3px; }
+
 .share-target-status {
   padding: 7px 9px;
   background: rgba(255, 255, 255, 0.025);
