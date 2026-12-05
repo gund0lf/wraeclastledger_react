@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.128', date: 'Unreleased', changes: [
+  { version: '1.0.128', date: '2026-12-05', changes: [
     'Strategy Browser combines title and tag search with the mechanics picker. Results match every selected mechanic and every typed word, in any order.',
     'Rolling Costs updates the cost per orb as you type Total paid for Exalted and Originator’s Exalted Orbs. Escape restores the saved price.',
     'Rolling Costs remembers prices entered with x or * and recalculates Total paid when you change the quantity bought. A total entered directly stays fixed.',
