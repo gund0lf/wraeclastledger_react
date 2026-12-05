@@ -21,6 +21,13 @@
   align-items: start;
 }
 .safe-strategy-filters > * { min-width: 0; }
+.safe-strategy-search { grid-column: span 2; }
+.safe-strategy-search .search-with-tags {
+  field-sizing: content;
+  flex: 0 1 auto;
+  min-width: 1ch;
+  max-width: 100%;
+}
 .safe-strategy-sort { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px; }
 .safe-strategy-retrospectives { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
 .safe-strategy-retrospectives .safe-strategy-board { flex: none; max-height: 650px; }
@@ -39,4 +46,5 @@
 }
 @container safe-browser (max-width: 320px) {
   .safe-strategy-filters { grid-template-columns: minmax(0, 1fr); }
+  .safe-strategy-search { grid-column: auto; }
 }

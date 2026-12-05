@@ -1,13 +1,14 @@
-import { ActionIcon, Alert, Badge, Button, Card, Divider, Group, Loader, Modal, MultiSelect, Paper, Radio, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Alert, Badge, Button, Card, Divider, Group, Loader, Modal, Paper, Radio, SegmentedControl, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { IconBrandDiscord, IconRefresh, IconSearch, IconShare2 } from '@tabler/icons-react'
+import { IconBrandDiscord, IconRefresh, IconShare2 } from '@tabler/icons-react'
 import { SAFE_SORTS, safeSortOrder, safeIdentityKey, type SafeDetail, type SafeSnapshot, type SafeSort } from '../../../shared/safeStrategy'
 import type { StrategySetupCode } from '../../../shared/strategySetupCode'
 import { SafeBrowserRequests, safeStrategyReader } from '../utils/safeStrategyReader'
 import { safeStrategyQuery } from '../utils/safeStrategyQuery'
 import { bindSafeTarget, confirmedStrategyAuthor, refreshSafeAuthorState } from '../utils/safeStrategyTarget'
 import { useSessionStore } from '../store/useSessionStore'
-import { TAG_OPTIONS, BROWSER_MIN_CONTENT_WIDTH, BROWSER_MAXIMIZED_MIN_CONTENT_WIDTH, BROWSER_SETUP_COLLAPSED_MIN_CONTENT_WIDTH, BROWSER_MAXIMIZED_SETUP_COLLAPSED_MIN_CONTENT_WIDTH } from '../utils/strategyConstants'
+import { BROWSER_MIN_CONTENT_WIDTH, BROWSER_MAXIMIZED_MIN_CONTENT_WIDTH, BROWSER_SETUP_COLLAPSED_MIN_CONTENT_WIDTH, BROWSER_MAXIMIZED_SETUP_COLLAPSED_MIN_CONTENT_WIDTH } from '../utils/strategyConstants'
+import { StrategySearch } from './StrategySearch'
 import { activeKnownLeagues, KNOWN_LEAGUES } from '../utils/league'
 import { ManagePublicNames } from './ManagePublicNames'
 import { PersonalRetrospectives } from './PersonalRetrospectives'
@@ -161,10 +162,7 @@ export function SafeStrategyBrowser({ onShare, onImport, applySetup, runAction, 
     </Group>
   </Group>
   const filters = <Paper withBorder radius="md" p="sm" className="safe-strategy-filters">
-    <TextInput size="xs" label="Title" placeholder="Search titles" leftSection={<IconSearch size={13} aria-hidden />}
-      value={search} maxLength={120} onChange={e => setSearch(e.currentTarget.value)} />
-    <MultiSelect size="xs" label="Mechanics" placeholder={tags.length ? undefined : 'Any mechanic'} clearable
-      value={tags} onChange={setTags} maxValues={24} data={TAG_OPTIONS.slice(1)} searchable maxDropdownHeight={200} />
+    <StrategySearch search={search} tags={tags} onSearch={setSearch} onTags={setTags} />
     <Select size="xs" label="Map type" value={mapType} allowDeselect={false} onChange={v => setMapType(v ?? '')}
       data={[{ value: '', label: 'Any map type' }, { value: '6-mod', label: '6-mod' }, { value: '8-mod', label: '8-mod' }]} />
     <Select size="xs" label="Party" value={group} allowDeselect={false} onChange={v => setGroup(v ?? 'all')}

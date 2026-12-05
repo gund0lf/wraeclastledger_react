@@ -22,6 +22,7 @@ export function safeStrategyQuery(filters: SafeStrategyFilters): { query: string
     return { query: null, error: 'Use at most 32 characters and a value no greater than 1,000,000,000,000,000.' }
   }
   const q = new URLSearchParams({ limit: '20', sort, order, group, since })
+  if (search.trim() || tags.length) q.set('match', 'all')
   if (search.trim()) q.set('search', search.trim())
   if (league) q.set('league', league)
   if (tags.length) q.set('tags', tags.join(','))

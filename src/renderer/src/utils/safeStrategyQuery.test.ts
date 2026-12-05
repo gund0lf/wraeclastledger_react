@@ -10,12 +10,16 @@ describe('safe browser query controls', () => {
       limit: '20', sort: 'activity', order: 'desc', group: 'all', since: 'all'
     })
   })
+  it.each([{ search: 'rush abomination' }, { tags: ['breach', 'legion'] }])('requests all matches with either input alone', selection => {
+    const query = new URLSearchParams(safeStrategyQuery({ ...filters, ...selection }).query!)
+    expect(query.get('match')).toBe('all')
+  })
   it('preserves combined selections and literal URL-sensitive text', () => {
     const { query, error } = safeStrategyQuery({ ...filters, search: '  %_ & + 名  ', league: 'Hardcore Allflame',
       tags: ['bestiary', 'anarchy'], group: 'solo', mapType: '8-mod', since: '7d', min: '0.5', sort: 'maps', order: 'asc' })
     expect(error).toBeNull()
     expect(Object.fromEntries(new URLSearchParams(query!))).toEqual({ limit: '20', sort: 'maps', order: 'asc',
-      group: 'solo', since: '7d', search: '%_ & + 名', league: 'Hardcore Allflame', tags: 'bestiary,anarchy', map_type: '8-mod', min_div: '0.5' })
+      group: 'solo', since: '7d', match: 'all', search: '%_ & + 名', league: 'Hardcore Allflame', tags: 'bestiary,anarchy', map_type: '8-mod', min_div: '0.5' })
   })
   it.each(['0', '0.5', '1000000000000000', '0.' + '1'.repeat(30)])('retains the valid minimum %s including explicit zero', min => {
     const result = safeStrategyQuery({ ...filters, min })
