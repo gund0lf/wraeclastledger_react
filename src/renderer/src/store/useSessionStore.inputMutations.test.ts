@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, flushActiveSessionAutoSave, useSessionStore } from './useSessionStore';
 import { InputDraft } from '../utils/inputDraft';
+import { rollingQuotes } from '../utils/rollingPurchase';
+import { parsePriceEntry } from '../utils/priceUtils';
+import { computeRollingSessionTotal } from '../utils/profit';
 import { SESSION_PAYLOAD_STATE_KEYS } from '../repository/sessionPayloadCodec';
 
 describe('input mutation boundaries', () => {
@@ -17,6 +20,34 @@ describe('input mutation boundaries', () => {
   afterEach(() => {
     flushActiveSessionAutoSave();
     vi.useRealTimers();
+  });
+
+  it.each(rollingQuotes)('keeps the entered unit rate through quantity edits for %s', (qty, price) => {
+    const state = useSessionStore.getState();
+    const settings = () => useSessionStore.getState().settings;
+    state.updateAdvSetting('advChaos', 1300);
+    state.updateAdvSetting(qty, 300);
+    state.setRollingPrice(price, 'x20');
+    expect(settings()[price]).toBe(6000);
+    state.updateAdvSetting(qty, 9999);
+    expect(settings()[price]).toBe(199980);
+    expect(computeRollingSessionTotal(settings(), 0)).toBe(201280);
+    state.updateAdvSetting(qty, 0);
+    expect(settings()[price]).toBe(0);
+    state.updateAdvSetting(qty, 300);
+    state.setRollingPrice(price, '6000');
+    state.updateAdvSetting(qty, 9999);
+    expect(settings()[price]).toBe(6000);
+    state.setRollingPrice(price, 'x0');
+    expect(settings().freeInvestmentPrices).toContain(price);
+    state.setRollingPrice(price, '');
+    expect(settings().freeInvestmentPrices).not.toContain(price);
+    expect(settings().rollingUnitPrices?.[price]).toBeUndefined();
+  });
+
+  it('converts a Divine unit rate once and preserves sub-cent unit prices', () => {
+    expect(parsePriceEntry('*0.25d', 178, 300)).toEqual({ total: 13350, unitPrice: 44.5 });
+    expect(parsePriceEntry('x.004', 178, 300)).toEqual({ total: 1.2, unitPrice: .004 });
   });
 
   it('does not emit settings or preference changes for unchanged inputs', () => {

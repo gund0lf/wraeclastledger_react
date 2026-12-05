@@ -1,4 +1,5 @@
 import { getCurrentLeague } from './league';
+import { rollingTotal } from './rollingPurchase';
 import { MOD_TOKENS } from './modTokens';
 import { ATLAS_DROPS_ANCHOR, exactIntegerThresholdPattern } from './regexThreshold';
 import {
@@ -11,6 +12,10 @@ import {
 
 /** A missing or malformed price must never become an explicitly free investment. */
 export function parsePriceInput(raw: string, divinePrice: number, quantity?: number): number | null {
+  return parsePriceEntry(raw, divinePrice, quantity)?.total ?? null;
+}
+
+export function parsePriceEntry(raw: string, divinePrice: number, quantity?: number): { total: number; unitPrice?: number } | null {
   const match = /^([x*]?)\s*((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)\s*([cd]?)$/i.exec(raw.trim());
   if (!match) return null;
   const [, shortcut, amount, unit] = match;
@@ -18,10 +23,10 @@ export function parsePriceInput(raw: string, divinePrice: number, quantity?: num
   if (factor === undefined || !Number.isFinite(factor) || factor <= 0) return null;
   const isDivine = unit.toLowerCase() === 'd';
   if (isDivine && !(Number.isFinite(divinePrice) && divinePrice > 0)) return null;
-  const value = Number(amount.replaceAll(',', '')) * factor * (isDivine ? divinePrice : 1);
-  const rounded = Number(value.toFixed(2));
+  const price = Number(amount.replaceAll(',', '')) * (isDivine ? divinePrice : 1);
+  const rounded = rollingTotal(factor, price);
   if (!Number.isFinite(rounded) || (rounded === 0 && /[1-9]/.test(amount))) return null;
-  return rounded;
+  return shortcut ? { total: rounded, unitPrice: price } : { total: rounded };
 }
 
 export const formatChaos = (chaos: number, divinePrice: number): string => {

@@ -2,15 +2,10 @@ import type { SessionSettings } from '../types';
 import { deliOrbItemName, type getDeviceMarketPrice } from './itemIcons';
 import { enchantInvestment, enchantSetup, isEmber } from './mapEnchants';
 import { deviceInvestment } from './profit';
+import { rollingQuotes } from './rollingPurchase';
 
 type MarketType = Parameters<typeof getDeviceMarketPrice>[2];
 type Field = { name: string; type: MarketType; fill: (next: SessionSettings, price: number) => void };
-export const rollingQuotes = [
-  ['advExalt', 'advExaltPrice', 'Exalted Orb'],
-  ['advOriginatorExalt', 'advOriginatorExaltPrice', "Originator's Exalted Orb"],
-  ['advAlch', 'advAlchPrice', 'Orb of Alchemy'],
-  ['advScour', 'advScourPrice', 'Orb of Scouring'],
-] as const;
 
 export function investmentMarketFields(settings: SessionSettings, maps: readonly {rawText?: string}[]): Field[] {
   const fields: Field[] = [];
@@ -31,7 +26,7 @@ export function investmentMarketFields(settings: SessionSettings, maps: readonly
   }
   for (const [qty, key, name] of rollingQuotes) {
     const count = settings[qty] ?? 0;
-    if (count > 0 && !settings[key] && !free.has(key))
+    if (count > 0 && !settings[key] && settings.rollingUnitPrices?.[key] === undefined && !free.has(key))
       fields.push({name, type:'Currency', fill:(next, price) => {next[key] = count * price;}});
   }
   settings.deliriumOrbSpend?.forEach((orb,index) => {

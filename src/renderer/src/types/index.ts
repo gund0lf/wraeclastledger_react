@@ -238,6 +238,7 @@ export interface SessionSettings {
   // (NOT here) so it can't rewrite saved-session history and resets each league.
   atlasBonus: boolean;
   advChaos: number;
+  rollingUnitPrices?: Partial<Record<'advExaltPrice' | 'advOriginatorExaltPrice' | 'advScourPrice' | 'advAlchPrice', number>>;
   advExalt: number; advExaltPrice: number;
   advOriginatorExalt?: number; advOriginatorExaltPrice?: number;
   advScour: number; advScourPrice: number;

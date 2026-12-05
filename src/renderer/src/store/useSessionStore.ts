@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { MapData, SessionSettings, LootItem, ManualLootItem, ManualSessionStatistics, ManualRunTimer, SavedSession, ScarabSlot, ScarabPreset, RegexSet, ExclusionPreset, LeagueCloseouts } from '../types';
 import { v4 as uuidv4 } from 'uuid';
 import { newSessionAtlasUrl } from '../utils/atlasUrl';
+import { rollingQuotes, rollingTotal, withRollingPrice, type RollingPriceKey } from '../utils/rollingPurchase';
 import { DIVINE_PRICE_COOLDOWN_MS, requestDivinePrice, sanitizeExclusionTerms } from '../utils/priceUtils';
 import { confirmedLeagueSync, currentLeagueSync, getCurrentLeague, leagueFallbackSince, normalizeLeagueOverride, setLeagueOverrideValue } from '../utils/league';
 import { ModGroupState, cloneDefaultGroups } from '../utils/regexBuilderPresets';
@@ -385,6 +386,7 @@ export interface SessionState {
     origin?: SessionMutationOrigin,
   ) => void;
   updateAdvSetting: <K extends keyof SessionSettings>(key: K, value: SessionSettings[K]) => void;
+  setRollingPrice: (key: RollingPriceKey, entry: string) => void;
   updateScarab: (index: number, field: keyof ScarabSlot, value: string | number) => void;
   clearScarab: (index: number) => void;
   setLootItems: (items: LootItem[], source?: import('../types').CsvSource) => void;
@@ -545,11 +547,18 @@ export const useSessionStore = create<SessionStoreState>()(
         else apply();
       },
 
+      setRollingPrice: (key, entry) => set(s => ({ settings: withRollingPrice(s.settings, key, entry) })),
       updateAdvSetting: (key, value) =>
         set((s) => {
           const split = (key === 'advSplitPrice' ? Number(value) : s.settings.advSplitPrice) > 0;
           if (Object.is(s.settings[key], value) && s.settings.isSplitSession === split) return s;
           const ns = { ...s.settings, [key]: value };
+          const purchase = rollingQuotes.find(([quantityKey]) => quantityKey === key);
+          if (purchase) {
+            const priceKey = purchase[1];
+            const unitPrice = ns.rollingUnitPrices?.[priceKey];
+            if (unitPrice !== undefined) ns[priceKey] = rollingTotal(Number(value), unitPrice);
+          }
           // Sync isSplitSession from advSplitPrice. (The old rollingCostPerMap
           // recalc side effect is gone — the session total is derived live in
           // utils/profit.ts computeRollingSessionTotal. updateAdvSetting is kept

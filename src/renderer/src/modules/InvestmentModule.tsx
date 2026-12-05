@@ -14,7 +14,8 @@ import {
   selectableChiselList, selectableDeliriumOrbList, selectableScarabOptions,
   getManifest, preserveHistoricalSelection,
 } from '../utils/gameData';
-import { parsePriceInput } from '../utils/priceUtils';
+import { parsePriceEntry, parsePriceInput } from '../utils/priceUtils';
+import type { RollingPriceKey } from '../utils/rollingPurchase';
 import { computeCosts, deliriumSessionCost } from '../utils/profit';
 import { investmentCompleteness, type InvestmentSectionStatus } from '../utils/investmentCompleteness';
 import {
@@ -77,21 +78,29 @@ const InvestmentMetric = ({
 
 const PriceInput = ({
   label, description, selectValue, onChange, divinePrice, placeholder = '0', style, size = 'xs',
-  previewWidth = 52, compactSpacing = false, freeKey, quantity, showUnitCost = false,
+  previewWidth = 52, compactSpacing = false, freeKey, rollingKey, quantity, showUnitCost = false,
 }: {
   label?: string; description?: string; selectValue: (state: SessionState) => number;
-  onChange: (v: number) => void; divinePrice: number;
+  divinePrice: number;
   placeholder?: string; style?: React.CSSProperties; size?: 'xs' | 'sm';
   previewWidth?: number; compactSpacing?: boolean; freeKey?: string; quantity?: number;
   showUnitCost?: boolean;
-}) => {
+} & ({ rollingKey: RollingPriceKey; onChange?: never } | { rollingKey?: never; onChange: (v: number) => void })) => {
+  const savedTotal = useSessionStore(selectValue);
   const storedPrice = (state: SessionState) => {
+    const unitPrice = rollingKey && state.settings.rollingUnitPrices?.[rollingKey];
+    if (unitPrice !== undefined) return 'x' + unitPrice;
     const price = selectValue(state);
-    return price > 0 || freeKey && state.settings.freeInvestmentPrices?.includes(freeKey) ? String(price) : '';
+    const key = rollingKey ?? freeKey;
+    return price > 0 || key && state.settings.freeInvestmentPrices?.includes(key) ? String(price) : '';
   };
-  const { raw, change, commit, cancel } = useSessionInputDraft(
+  const { raw, isEditing, change, commit, cancel } = useSessionInputDraft(
     storedPrice,
     value => {
+      if (rollingKey) {
+        useSessionStore.getState().setRollingPrice(rollingKey, value);
+        return;
+      }
       onChange(Number(value));
       if (!freeKey) return;
       const state = useSessionStore.getState();
@@ -101,20 +110,23 @@ const PriceInput = ({
     },
     text => {
       if (!text.trim()) return '';
-      const price = parsePriceInput(text, divinePrice, quantity);
-      return price === null ? storedPrice(useSessionStore.getState()) : String(price);
+      const entry = parsePriceEntry(text, divinePrice, quantity);
+      if (!entry) return storedPrice(useSessionStore.getState());
+      return entry.unitPrice === undefined ? String(entry.total) : 'x' + entry.unitPrice;
     },
   );
-  const previewTotal = parsePriceInput(raw, divinePrice, quantity);
+  const savedUnitPrice = !isEditing && rollingKey && raw.startsWith('x');
+  const display = savedUnitPrice ? String(savedTotal) : raw;
+  const previewTotal = parsePriceInput(display, divinePrice, quantity);
   const divPreview = (() => {
     const n = previewTotal;
     if (n === null) return null;
-    if (/^[x*]/i.test(raw.trim())) return `= ${n.toLocaleString('en-US')}c`;
+    if (/^[x*]/i.test(display.trim())) return `= ${n.toLocaleString('en-US')}c`;
     if (/d$/i.test(raw.trim())) return null;
     return n > 0 && divinePrice > 0 ? `≈${(n / divinePrice).toFixed(2)}d` : null;
   })();
   return (<>
-    <TextInput label={label} description={description} placeholder={placeholder} value={raw}
+    <TextInput label={label} description={description} placeholder={placeholder} value={display}
       error={!divinePrice && /d$/i.test(raw.trim()) ? 'Divine price unavailable. Enter chaos or choose your league manually in Investment.' : undefined}
       onChange={(e) => change(e.currentTarget.value)}
       onBlur={commit} onKeyDown={(e) => {
@@ -411,22 +423,22 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Exalted Orb" size={16} category="orb" /><Text size="xs">Exalted</Text></Group>
               <NumberInput size="xs" value={settings.advExalt} onChange={(v) => updateAdvSetting('advExalt', Number(v))} min={0} />
-              <PriceInput showUnitCost quantity={settings.advExalt ?? 0} freeKey="advExaltPrice" selectValue={(state) => state.settings.advExaltPrice} onChange={(v) => updateAdvSetting('advExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput showUnitCost quantity={settings.advExalt ?? 0} rollingKey="advExaltPrice" selectValue={(state) => state.settings.advExaltPrice} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Originator's Exalted Orb" size={16} category="orb" /><Text size="xs">Originator&apos;s Exalted Orb</Text></Group>
               <NumberInput aria-label="Originator's Exalted Orbs bought" size="xs" value={settings.advOriginatorExalt ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExalt', Number(v))} min={0} allowDecimal={false} />
-              <PriceInput showUnitCost quantity={settings.advOriginatorExalt ?? 0} freeKey="advOriginatorExaltPrice" selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} onChange={(v) => updateAdvSetting('advOriginatorExaltPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput showUnitCost quantity={settings.advOriginatorExalt ?? 0} rollingKey="advOriginatorExaltPrice" selectValue={(state) => state.settings.advOriginatorExaltPrice ?? 0} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Scouring" size={16} category="orb" /><Text size="xs">Scour</Text></Group>
               <NumberInput size="xs" value={settings.advScour} onChange={(v) => updateAdvSetting('advScour', Number(v))} min={0} />
-              <PriceInput quantity={settings.advScour ?? 0} freeKey="advScourPrice" selectValue={(state) => state.settings.advScourPrice} onChange={(v) => updateAdvSetting('advScourPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advScour ?? 0} rollingKey="advScourPrice" selectValue={(state) => state.settings.advScourPrice} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
             <SimpleGrid cols={3} style={{ alignItems: 'center' }}>
               <Group gap={4} wrap="nowrap"><PoeItemIcon name="Orb of Alchemy" size={16} category="orb" /><Text size="xs">Alch</Text></Group>
               <NumberInput size="xs" value={settings.advAlch} onChange={(v) => updateAdvSetting('advAlch', Number(v))} min={0} />
-              <PriceInput quantity={settings.advAlch ?? 0} freeKey="advAlchPrice" selectValue={(state) => state.settings.advAlchPrice} onChange={(v) => updateAdvSetting('advAlchPrice', v)} divinePrice={divinePrice} placeholder="total paid" />
+              <PriceInput quantity={settings.advAlch ?? 0} rollingKey="advAlchPrice" selectValue={(state) => state.settings.advAlchPrice} divinePrice={divinePrice} placeholder="total paid" />
             </SimpleGrid>
           </AdvSection>
           <AdvSection title="Delirium Orbs" status={completeness.sections.delirium}>
@@ -747,6 +759,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                     updateSetting('ember', undefined);
                     updateSetting('mapEnchants', undefined);
                     updateSetting('freeInvestmentPrices', undefined);
+                    updateSetting('rollingUnitPrices', undefined);
                     updateSetting('baseMapCost', 0);
                     updateSetting('chiselUsed', false);
                     updateSetting('chiselType', '');

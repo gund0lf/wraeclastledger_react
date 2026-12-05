@@ -45,5 +45,5 @@ export function useSessionInputDraft<T extends string | number>(
   const commit = (): void => { flush(); render(); };
 
   const cancel = (): void => { draft.cancel(); render(); };
-  return { raw: draft.raw, change, commit, cancel };
+  return { raw: draft.raw, isEditing: draft.isEditing, change, commit, cancel };
 }

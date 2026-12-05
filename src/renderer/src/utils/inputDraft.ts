@@ -7,6 +7,7 @@ export interface InputSource<T> {
 export class InputDraft<T extends string | number> {
   raw: string;
   private dirty = false;
+  get isEditing(): boolean { return this.dirty; }
 
   constructor(private source: InputSource<T>, private format: (value: T) => string) {
     this.raw = format(source.value);
