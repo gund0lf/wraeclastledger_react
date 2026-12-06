@@ -2,6 +2,7 @@ export interface StrategyRevision { strategy_id: string; revision: number }
 export interface StrategyFields { title?: string; tags?: string[]; notes?: string }
 export interface RunCorrection {
   ordinal: number
+  chisel_price?: number
   map_and_rolling_chaos?: number
   threads_after_savings_chaos?: number
   item_costs?: import('./runCostItems.mjs').ItemEdit[]
@@ -32,9 +33,10 @@ function amount(value: unknown, maximum: number) {
 }
 function validRun(row: unknown): row is RunCorrection {
   if (!object(row) || !Number.isInteger(row.ordinal) || Number(row.ordinal) < 1 || Number(row.ordinal) > 100 ||
-    Object.keys(row).length < 2 || !allows(row, ['ordinal','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices','item_costs'])) return false
+    Object.keys(row).length < 2 || !allows(row, ['ordinal','chisel_price','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices','item_costs'])) return false
   for (const key of ['map_and_rolling_chaos', 'threads_after_savings_chaos'])
     if (key in row && !amount(row[key], 1e12)) return false
+  if ('chisel_price' in row && !amount(row.chisel_price,1e9)) return false
   if ('item_costs' in row) {
     const edits = row.item_costs
     if (!Array.isArray(edits) || edits.length === 0 || edits.length > 64 ||

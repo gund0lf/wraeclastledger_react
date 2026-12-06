@@ -10,6 +10,9 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.131', date: '', changes: [
+    'Run costs can correct a verified chisel price. Change history shows the price, maps charged and change in investment.',
+  ] },
   { version: '1.0.130', date: '2026-12-06', changes: [
     'Checks for unposted shares pause after an hour. Reopen or copy a share to check it again.',
     "If a new session can't fetch the Divine Orb price, it tries again once a minute later. It won't replace a price you've entered.",

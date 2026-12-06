@@ -4,13 +4,18 @@ import { hasItemizedEmbers } from '../../../shared/covensShareCosts'
 import { enchantName } from './covensCardCosts'
 
 export interface CostInput { key: string; label: string; amount: number; unit: string; multiplier: number }
-export function editableCosts(run: SafeRun): CostInput[] {
+export function editableCosts(run: SafeRun, allowChisel = false): CostInput[] {
   const split = run.cost_split, count = run.observed.map_count, total = run.economics.total_invest_chaos
   if (!split || !count || total === null) return []
   const fields: CostInput[] = [
     { key: 'map_and_rolling_chaos', label: 'Map and rolling costs (whole run)', amount: split.map_and_rolling_chaos, unit: 'c', multiplier: 1 },
     { key: 'threads_after_savings_chaos', label: 'Thread cost after Atlas savings (whole run)', amount: split.threads_after_savings_chaos, unit: 'c', multiplier: 1 },
   ]
+  const chisel = allowChisel && run.chisel_quote
+  if (chisel) fields.push({
+    key: 'chisel_price', amount: chisel.price, unit: 'c each', multiplier: chisel.maps / (chisel.split ? 2 : 1),
+    label: chisel.name + ' chisel price · ' + chisel.maps + (chisel.split ? ' split maps (half cost per map)' : ' maps')
+  })
   const covens = run.covens
   if (!covens) return fields
   const rows = [...(covens.enchants ?? [])]
@@ -31,7 +36,7 @@ export function editableCosts(run: SafeRun): CostInput[] {
   return accounted - total <= 4 * Number.EPSILON * accounted ? [...fields, ...enchants] : fields
 }
 
-export function previewRunCosts(run: SafeRun, draft: Record<string, number | string>, missingMapPrice?: number | string) {
+export function previewRunCosts(run: SafeRun, draft: Record<string, number | string>, missingMapPrice?: number | string, allowChisel = false) {
   if (missingMapPrice !== undefined && run.cost_split && run.observed.map_count) {
     const price = missingMapPrice === '' ? 0 : missingMapPrice
     if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) throw Error('Enter a non-negative map price.')
@@ -41,11 +46,11 @@ export function previewRunCosts(run: SafeRun, draft: Record<string, number | str
   }
   const correction: RunCorrection = { ordinal: run.ordinal }
   let delta = 0
-  for (const field of editableCosts(run)) {
+  for (const field of editableCosts(run,allowChisel)) {
     if (!(field.key in draft) || draft[field.key] === field.amount) continue
     const amount = draft[field.key]
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) throw Error('Enter a non-negative cost.')
-    if (field.key === 'map_and_rolling_chaos' || field.key === 'threads_after_savings_chaos') correction[field.key] = amount
+    if (field.key === 'chisel_price' || field.key === 'map_and_rolling_chaos' || field.key === 'threads_after_savings_chaos') correction[field.key] = amount
     else (correction.enchant_prices ??= []).push({ id: field.key, amount })
     delta += (amount - field.amount) * field.multiplier
   }
@@ -56,7 +61,7 @@ export function previewRunCosts(run: SafeRun, draft: Record<string, number | str
 
 export function sharedEnchantPrices(runs: SafeRun[]) {
   if (runs.length < 2) return []
-  const fields = runs.map(editableCosts)
+  const fields = runs.map(run=>editableCosts(run))
   return fields[0].filter(f => f.unit.endsWith(' each') &&
     fields.every(list => list.some(candidate => candidate.key === f.key && candidate.unit === f.unit)))
 }

@@ -19,7 +19,7 @@ export class SafeStrategyReader {
   constructor(private read: SafeRead = bridge) {}
   async changeHistory(id: string, revision: number, signal: AbortSignal, before?: number) {
     signal.throwIfAborted()
-    const path = '/web/v2/strategies/' + id + '/evidence?format=change-history-v1'
+    const path = '/web/v2/strategies/' + id + '/evidence?format=change-history-v2'
     const page = await this.read(path + (before === undefined ? '' : '&before=' + before))
     signal.throwIfAborted()
     validateHistory(page, revision, before)
@@ -83,6 +83,7 @@ export class SafeStrategyReader {
       ? ['booked-item-costs-v1', 'thread-corrections-v1', 'farm-profit-v2', 'covens-enchants-v2', 'covens-enchants-v1', 'covens-costs-v1']
       : ['farm-profit-v2', '']
     let includePurchase = formats[0] === 'booked-item-costs-v1'
+    let includeChisel = includePurchase
     let includeRolls = includePurchase
     let formatIndex = 0
     let cursor: string | null = null
@@ -92,6 +93,8 @@ export class SafeStrategyReader {
       let body: unknown
       for (;;) {
         const format = formats[formatIndex]
+        if (includeChisel) params.set('chisel','1')
+        else params.delete('chisel')
         if (includeRolls) params.set('rolls', '1')
         else params.delete('rolls')
         if (includePurchase) params.set('originator', '1')
@@ -103,7 +106,8 @@ export class SafeStrategyReader {
           break
         } catch (error) {
           if (cursor || (error as { status?: number } | null)?.status !== 400 || formatIndex + 1 >= formats.length) throw error
-          if (includeRolls) includeRolls = false
+          if (includeChisel) includeChisel = false
+          else if (includeRolls) includeRolls = false
           else if (includePurchase) includePurchase = false
           else formatIndex++
         }

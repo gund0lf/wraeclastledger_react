@@ -1,6 +1,7 @@
 import { enchantName as covensItemName } from './covensCardCosts'
 
 export type Change =
+  | { field:'chisel_price'; name:string; maps:number; split:boolean; ordinal:number; before:number; after:number }
   | { field: 'notes' }
   | { field: 'title'; before: string; after: string }
   | { field: 'tags'; before: string[]; after: string[] }
@@ -36,6 +37,7 @@ function validChange(v: unknown, kind: string) {
     return v.field === 'tags' && tags(v.before) && tags(v.after);
   }
   if (!positive(v.ordinal) || !finite(v.before) || !finite(v.after) || v.before < 0 || v.after < 0) return false;
+  if (v.field === 'chisel_price') return typeof v.name === 'string' && /^[A-Za-z][A-Za-z '-]{0,64}$/.test(v.name) && positive(v.maps) && typeof v.split === 'boolean';
   return v.field === 'map_and_rolling_chaos' || v.field === 'threads_after_savings_chaos' ||
     (v.field === 'enchant_price' && typeof v.enchant_id === 'string' && positive(v.used) &&
       (v.unit === 'chaos' || v.unit === 'divine'));
@@ -62,6 +64,12 @@ export function validateHistory(v: unknown, revision: number, before?: number): 
 const amount = new Intl.NumberFormat('en', { maximumSignificantDigits: 15 });
 
 export function displayCost(change: Extract<Change, { ordinal: number }>) {
+  if (change.field === 'chisel_price') {
+    const quantity = change.maps / (change.split ? 2 : 1);
+    const delta = (change.after - change.before) * quantity;
+    return { name:change.name+' chisel', before:amount.format(change.before)+'c', after:amount.format(change.after)+'c',
+      detail:amount.format(change.maps)+(change.split ? ' split maps · half cost per map' : ' maps')+' · Investment '+(delta > 0 ? '+' : '')+amount.format(delta)+'c' };
+  }
   const enchant = change.field === 'enchant_price';
   const unit = enchant && change.unit === 'divine' ? 'd' : 'c';
   const name = enchant ? covensItemName(change.enchant_id) :

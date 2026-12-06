@@ -98,7 +98,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const rowsFor = (run:SafeRun) => features.itemCosts ? recordedCostItems(run,detail.setup.atlas.url) : []
   let previews:ReturnType<typeof itemCostPreview>[] = []
   try { previews = chosen.map(run=>itemCostPreview(run,rowsFor(run),itemDrafts[run.ordinal] ?? {},drafts[run.ordinal] ?? {},
-    editTotals[run.ordinal] ? undefined : missingMapPrices[run.ordinal] ?? '',!!editThreads[run.ordinal])) }
+    editTotals[run.ordinal] ? undefined : missingMapPrices[run.ordinal] ?? '',!!editThreads[run.ordinal],features.chiselCosts)) }
   catch (e) { validation = (e as Error).message }
   const edit: StrategyEdit = mode === 'remove' ? { kind: 'author_remove', intent: revision } : mode === 'details'
     ? { kind: 'edit_strategy_details', intent: { ...revision, fields } }
@@ -190,18 +190,20 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
               </> : <NumberInput label="Thread total" min={0} suffix="c" value={edits.threads_after_savings_chaos ?? r.cost_split!.threads_after_savings_chaos}
                 onChange={v=>changeCost([r],'threads_after_savings_chaos',v)} />}
               {!editTotals[r.ordinal] && <RunCostItems rows={advanced} drafts={values} change={change} />}
-              {editableCosts(r).filter(f=>f.key!=='map_and_rolling_chaos' && f.key!=='threads_after_savings_chaos' &&
+              {editableCosts(r,features.chiselCosts).filter(f=>f.key!=='map_and_rolling_chaos' && f.key!=='threads_after_savings_chaos' &&
                 !(sharingPrices && commonPrices.some(shared=>shared.key===f.key))).map(f=><NumberInput key={f.key} label={f.label} suffix={f.unit} min={0}
                   value={edits[f.key] ?? f.amount} onChange={v=>changeCost([r],f.key,v)} />)}
             </Stack>
           })}
           {previews.filter(p=>p.changed).map(p=>{
+            const chisel = p.correction.chisel_price === undefined ? undefined : p.run.chisel_quote
+            const exact = (n:number|null,unit:string) => n === null ? '–' : n.toLocaleString('en-US',{maximumSignificantDigits:15})+unit
             function row(name:string,before:number|null,after:number|null,unit='c',bold=false) {
-              return <Table.Tr key={name} fw={bold?600:undefined}><Table.Td>{name}</Table.Td><Table.Td ta="right">{safeNumber(before,unit)}</Table.Td><Table.Td ta="right">{safeNumber(after,unit)}</Table.Td></Table.Tr>
+              return <Table.Tr key={name} fw={bold?600:undefined}><Table.Td>{name}</Table.Td><Table.Td ta="right">{chisel ? exact(before,unit) : safeNumber(before,unit)}</Table.Td><Table.Td ta="right">{chisel ? exact(after,unit) : safeNumber(after,unit)}</Table.Td></Table.Tr>
             }
             return <Table key={p.run.ordinal} aria-label={'Cost comparison for Run '+p.run.ordinal} verticalSpacing={5} horizontalSpacing="xs" style={{fontVariantNumeric:'tabular-nums'}}>
               <Table.Thead><Table.Tr><Table.Th>Run {p.run.ordinal} · {p.run.observed.map_count} maps</Table.Th><Table.Th ta="right">Recorded</Table.Th><Table.Th ta="right">Corrected</Table.Th></Table.Tr></Table.Thead>
-              <Table.Tbody>{editableCosts(p.run).map(f=>{
+              <Table.Tbody>{editableCosts(p.run,features.chiselCosts).map(f=>{
                 const map=f.key==='map_and_rolling_chaos', thread=f.key==='threads_after_savings_chaos'
                 const items=p.changedItems.filter(i=>map?i.kind!=='thread':thread && i.kind==='thread')
                 if (!(f.key in p.totals) || (p.totals[f.key]===f.amount && !items.length && !(map && p.added))) return null
@@ -209,6 +211,7 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
                   map && p.added>0 && (items.length>0 || f.amount!==0) ? row('↳ Added map cost · '+p.run.observed.map_count+' maps',0,p.added) : null,
                   ...items.map(item=><Table.Tr key={item.key}><Table.Td>↳ {itemName(item)}</Table.Td><Table.Td ta="right">{safeNumber(item.before,'c')}</Table.Td><Table.Td ta="right">{safeNumber(item.after,'c')}</Table.Td></Table.Tr>)]
               })}
+                {chisel && row('Chisel spend',chisel.price*chisel.maps/(chisel.split?2:1),p.correction.chisel_price!*chisel.maps/(chisel.split?2:1))}
                 {row('Investment',p.run.economics.total_invest_chaos,p.investment,'c',true)}
                 {row('Net profit',p.run.economics.net_profit_chaos,p.net,'c',true)}
               </Table.Tbody>

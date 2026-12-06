@@ -33,6 +33,7 @@ function CorrectionMarker({ history, api, strategy, button }: {
       {cost && change && 'ordinal' in change ? <>
         <span>{((strategy.coverage.run_count ?? 0) > 1 || change.ordinal > 1) && `Run ${change.ordinal} · `}
           {cost.name} · {cost.before} → {cost.after}{change.field === 'enchant_price' && ' each'}</span>
+        {cost.detail && <small>{cost.detail}</small>}
         {more > 0 && <small>+{more} more {more === 1 ? 'change' : 'changes'}</small>}
       </> : <span>{failed ? 'Preview unavailable' : 'Loading…'}</span>}
   </div>
@@ -51,9 +52,9 @@ function ChangeRow({ change }: { change: Change }) {
     return <tr><th scope="row">{change.field === 'title' ? 'Title' : 'Tags'}</th>
       <td>{display(change.before)}</td><td>{display(change.after)}</td></tr>;
   }
-  const { name, before, after } = displayCost(change);
+  const { name, before, after, detail:costDetail } = displayCost(change);
   const enchant = change.field === 'enchant_price';
-  return <tr><th scope="row">Run {change.ordinal}</th><td>{name}{enchant && ` price · ${change.used} ${change.used === 1 ? 'map' : 'maps'}`}</td>
+  return <tr><th scope="row">Run {change.ordinal}</th><td>{name}{costDetail && <small style={{display:'block'}}>{costDetail}</small>}{enchant && ` price · ${change.used} ${change.used === 1 ? 'map' : 'maps'}`}</td>
     <td>{before}{enchant && ' each'}</td><td>{after}{enchant && ' each'}</td></tr>;
 }
 

@@ -11,6 +11,18 @@ const run = () => ({
 }) as unknown as SafeRun
 
 describe('itemized cost handoff',()=>{
+  it('uses the verified allocation only while chisel edits are enabled',()=>{
+    for (const split of [false,true]) {
+      const r=run()
+      r.chisel_quote={name:'Divination',maps:320,price:1,split}
+      const preview=(allow:boolean)=>itemCostPreview(r,[],{},{chisel_price:2},undefined,false,allow)
+      expect(preview(false).changed).toBe(false)
+      expect(preview(true).delta).toBe(split ? 160 : 320)
+      expect(preview(true).correction).toEqual({ordinal:1,chisel_price:2})
+      delete r.chisel_quote
+      expect(preview(true).changed).toBe(false)
+    }
+  })
   it('sends unit edits and the map addition independently, and counts each once',()=>{
     const r=run(), rows=recordedCostItems(r,null)
     const p=itemCostPreview(r,rows,{'thread-1':{price:'0.30'},'deli-fine':{quantity:12,price:6},astrolabe:{quantity:3,price:35}},{},20,false)

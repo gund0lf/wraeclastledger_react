@@ -240,7 +240,8 @@ export class AuthorHandoffService {
         probe('author-removal-v1'), probe('run-cost-corrections-v1'), probe('strategy-details-v1'),
       ])
       const itemCosts = corrections && await probe('item-cost-corrections-v1')
-      this.features = { removal, corrections, details, ...(itemCosts && {itemCosts}) }
+      const chiselCosts = corrections && await probe('chisel-cost-corrections-v1')
+      this.features = { removal, corrections, details, ...(chiselCosts && {chiselCosts}), ...(itemCosts && {itemCosts}) }
       return this.features
     }
     if (!this.options.origin) throw new Error('Disabled')
@@ -479,6 +480,8 @@ export class AuthorHandoffService {
     }
     if (exact(input, ['action', 'context', 'operation']) && input.action === 'prepare') {
       const c = this.requireContext(input.context), op = validateAuthorManagement(input.operation)
+      if (op.kind === 'correct_run_costs' && op.intent.runs.some(run=>run.chisel_price !== undefined) && !this.features.chiselCosts)
+        throw new AuthorExchangeError('Chisel price corrections are unavailable. Reopen Edit strategy and try again.')
       if (op.kind === 'correct_run_costs' && op.intent.runs.some(run=>run.item_costs) && !this.features.itemCosts)
         throw new AuthorExchangeError('Item cost corrections are unavailable. Reopen Edit strategy and try again.')
       return this.prepare(c, op.kind, op.intent, op.kind === 'recovery' ? null :

@@ -42,7 +42,7 @@ export type AuthorRequest =
   | { action: 'prepare'; context: AuthorContext; operation: AuthorManagement }
   | { action: 'publication'; context: AuthorContext; core: string; metadata: AuthorSubmissionMetadata; confirmation: boolean; newIntent: false; sessionIdentity: string; targetGeneration?: string | null; recoveryConfirmed?: true }
   | { action: 'status' | 'paste' | 'accept' | 'cancel'; context: AuthorContext; requestId: string }
-export interface EditorCapabilities { itemCosts?:boolean; removal: boolean; corrections: boolean; details: boolean }
+export interface EditorCapabilities { chiselCosts?:boolean; itemCosts?:boolean; removal: boolean; corrections: boolean; details: boolean }
 export function editorFeatureEnabled(state: unknown, key: string): boolean {
   return closedAuthorObject(state, ['schema_version', 'epoch', 'author_actions_available', key]) &&
     state.schema_version === 1 && typeof state.epoch === 'string' && AUTHOR_UUID.test(state.epoch) &&
