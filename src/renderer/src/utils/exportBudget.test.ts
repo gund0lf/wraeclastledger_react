@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { EXPORT_EMOJI } from './discordEmoji';
+import { formatShareNotes } from '../../../shared/shareNotes.mjs';
 import {
   CARD_HEADER_ALLOWANCE,
   CURRENT_CARD_HEADER_ALLOWANCE,
@@ -15,6 +16,17 @@ import {
 } from './exportBudget';
 
 describe('exportBudget', () => {
+  it('counts multiline quote prefixes at the exact Discord card limit', () => {
+    const base = '[WraeclastLedger Session]';
+    const budget = (notes: string) => computeCompactShareBudget('', base + '\n' + formatShareNotes(notes), base, notes.length, null);
+    const short = 'First' + '\n'.repeat(601) + 'Last';
+    expect(budget(short).plainCardLength).toBe(budget('First\n\nLast').plainCardLength);
+    expect(budget(short).notesRemaining).toBe(budget('First\n\nLast').notesRemaining);
+    const exact = short + 'a'.repeat(budget(short).notesRemaining);
+    expect(budget(exact)).toMatchObject({ fitsPlain: true, pooledPlainCardLength: 2000, notesRemaining: 0 });
+    expect(budget(exact + 'a')).toMatchObject({ fitsPlain: false, pooledPlainCardLength: 2001, notesRemaining: -1 });
+  });
+
   it('explains the exact overflow only when a card exceeds the limit', () => {
     expect(cardOverflowMessage(2000)).toBeNull();
     expect(cardOverflowMessage(2001)).toContain('1 character over');

@@ -4,6 +4,7 @@
  * Pure parser for WraeclastLedger Discord export strings.
  * No React or store dependencies — safe to test in isolation.
  */
+import { packQuotedNotes, readShareNotes } from '../../../shared/shareNotes.mjs';
 import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { stripExportDecoration } from './discordEmoji';
 import { decodeLootSummary, LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
@@ -73,6 +74,7 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
     // Strip all decoration (custom/app emoji refs + unicode emoji) up front so
     // every field pattern below keys on the text label, never on a glyph
     // (BACKLOG "Discord export/import" Part 1 - import stays decoration-proof).
+    raw = packQuotedNotes(raw);
     const textRaw = stripExportDecoration(
       raw.replace(/^```\s*/m, '').replace(/\s*```\s*$/m, '').replace(/\*\*/g, '')
     ).trim();
@@ -216,8 +218,7 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
     }
     const strategyName = raw.match(/^[ \t]*(?:📝️?|<a?:\w+:\d+>|\[strategy\])?[ \t]*(?:\*\*Strategy:\*\*|Strategy:)[ ]*([^\r\n]*)/im)?.[1].replace(/ +$/, '') ?? '';
     if (!validStrategyTitle(strategyName)) return null;
-    const strategyNotesRaw = str([/Notes:\s*([^\n]+)/]);
-    const strategyNotes    = strategyNotesRaw.replace(/[^\x00-\x7F]/g, '').trim();
+    const strategyNotes = readShareNotes(raw) ?? '';
     const typeTagsRaw      = str([/Tags:\s*([^\n]+)/]);
     const typeTags         = typeTagsRaw
       .split(',')

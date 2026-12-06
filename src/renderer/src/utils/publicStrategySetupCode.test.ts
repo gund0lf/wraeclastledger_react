@@ -169,7 +169,7 @@ describe('public strategy setup-code adapter', () => {
     });
   });
 
-  it('flattens public DTO multiline notes for the production single-line wire', async () => {
+  it('preserves public multiline notes in portable shares', async () => {
     const result = await generatePublicStrategySetupCode(
       { ...strategy(), notes: 'First public line\nSecond public line' },
       page(),
@@ -179,7 +179,7 @@ describe('public strategy setup-code adapter', () => {
     expect(result.status).toBe('available');
     if (result.status !== 'available') return;
     const decoded = decodeDiscordSharePayload(decodeDiscordShareBrotli(result.code));
-    expect(decoded?.strategyNotes).toBe('First public line Second public line');
+    expect(decoded?.strategyNotes).toBe('First public line\nSecond public line');
   });
 
   it('fails closed on setup/cost disagreement and invalid transport output', async () => {

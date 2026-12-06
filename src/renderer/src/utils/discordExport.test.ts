@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { SessionSettings, LootItem } from '../types';
 import { buildDiscordExport, formatDiscordExport, postedCardExport, ExportMapStats, type DiscordExportInput } from './discordExport';
 import { lootSummaryWireLine } from './lootSummary';
+import { compactPostedCardPreview } from './exportBudget';
 import { parseDiscordExport } from './parseDiscordExport';
 import { summarizeCovensRewards } from './covensObservations';
 import { buildCovensShare } from './covensShare';
@@ -249,6 +250,12 @@ describe('buildDiscordExport pre-refactor byte compatibility', () => {
     const expected = golden.cases.find(item => item.name === name);
     expect(expected).toBeDefined();
     let expectedOutput = expected!.output;
+    if (name === 'optional-metadata') {
+      const previous = 'First point Second point Third point';
+      expect(parseDiscordExport(expectedOutput)?.strategyNotes).toBe(previous);
+      const encoded = Buffer.from('First point\nSecond point\nThird point').toString('base64');
+      expectedOutput = expectedOutput.replace('**Notes:** ' + previous, '**Notes (lines):** ' + encoded);
+    }
     if (name === 'structured-loot-and-manual-addition') {
       const legacy = parseDiscordExport(expectedOutput)?.lootSummary;
       expect(legacy?.version).toBe(1);
@@ -316,14 +323,28 @@ describe('exact posted presentation and current-session edits', () => {
 /* ------------------------------------------------------------------ */
 
 describe('buildDiscordExport — corrected money lines (Sad fixture parity)', () => {
-  it('keeps multiline notes on one canonical parser-safe field line', () => {
+  it('keeps accents and emoji in a single-line note through sharing and import', () => {
+    const notes = 'Böse Karte 🎲 📋';
+    const raw = buildDiscordExport({ maps, settings: settings(), lootItems, baselineTotal, investmentNeutralization: 0, stratNotes: notes });
+    const parsed = parseDiscordExport(raw)!;
+    expect(parsed.strategyNotes).toBe(notes);
+    expect(decodeDiscordSharePayload(buildDiscordSharePayload(parsed))?.strategyNotes).toBe(notes);
+    expect(parseDiscordExport(compactPostedCardPreview(postedCardExport(raw, parsed), null))?.strategyNotes).toBe(notes);
+  });
+
+  it('preserves paragraphs through the posted card without reading note text as fields', () => {
     const out = buildDiscordExport({
       maps, settings: settings(), lootItems, baselineTotal,
       investmentNeutralization: 0,
-      stratNotes: 'First point\nSecond point\r\nThird point',
+      stratNotes: 'First point\n\r\n \n\nUpdate strategy: chapter two\n**Net Profit:** 999c 🎲',
     });
-    expect(out).toContain('**Notes:** First point Second point Third point');
-    expect(parseDiscordExport(out)!.strategyNotes).toBe('First point Second point Third point');
+    const notes = 'First point\n\n \n\nUpdate strategy: chapter two\n**Net Profit:** 999c 🎲';
+    const parsed = parseDiscordExport(out)!;
+    expect(parsed.strategyNotes).toBe(notes);
+    const preview = compactPostedCardPreview(postedCardExport(out, parsed), null);
+    expect(preview).toContain('📋 **Notes:**\n> First point\n> \n> Update strategy: chapter two\n> **Net Profit:** 999c 🎲');
+    expect(decodeDiscordSharePayload(buildDiscordSharePayload(parsed))?.strategyNotes).toBe(notes);
+    expect(parseDiscordExport(preview)).toMatchObject({ strategyNotes: 'First point\n\nUpdate strategy: chapter two\n**Net Profit:** 999c 🎲', operation: 'share' });
   });
 
   it('round-trips optional game-data authoring provenance', () => {

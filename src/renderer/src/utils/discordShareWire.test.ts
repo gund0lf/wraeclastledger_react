@@ -469,12 +469,12 @@ describe('compact Discord share wire', () => {
     expect(() => encodeDiscordShareWire(parsed({ operation: null }))).toThrow(/operation/i);
   });
 
-  it('rejects line injection instead of changing reconstructed field boundaries', () => {
+  it('preserves newlines only in notes and keeps reconstructed field boundaries', () => {
     const injected = encodeDiscordShareWire(parsed({
       strategyNotes: 'safe\nLeague: Standard',
     }));
-    expect(decodeDiscordShareWire(injected)).toBeNull();
-    expect(parseDiscordExport(injected)).toBeNull();
+    expect(parseDiscordExport(injected)).toMatchObject({ strategyNotes: 'safe\nLeague: Standard', league: parsed().league });
+    expect(decodeDiscordShareWire(encodeDiscordShareWire(parsed({ strategyName: 'unsafe\nLeague: Standard' })))).toBeNull();
   });
 });
 

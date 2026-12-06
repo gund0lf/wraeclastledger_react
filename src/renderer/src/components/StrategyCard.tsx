@@ -725,7 +725,7 @@ export const StrategyCard = ({
           {strategy.strategy_notes && (
             <div className="strategy-card-supporting-note" style={{ background: COLOR.surfaceSectionBg, borderRadius: 4, padding: '6px 8px' }}>
               <SectionLabel style={{ marginBottom: 2 }}>Notes</SectionLabel>
-              <Text size="xs" style={{ color: COLOR.textDim, lineHeight: 1.5 }}>{strategy.strategy_notes}</Text>
+              <Text size="xs" style={{ color: COLOR.textDim, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{strategy.strategy_notes}</Text>
             </div>
           )}
 

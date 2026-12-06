@@ -11,6 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { version: '1.0.130', date: '', changes: [
+    'Shared strategy notes keep accents, emoji and paragraphs. Discord cards show one blank line between paragraphs.',
     'Name this strategy appears only when the strategy can receive its first public name.',
     'Share My Session no longer jumps while you edit the title, notes, tags or Solo/Group.',
   ] },

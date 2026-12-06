@@ -16,6 +16,7 @@ import { deliOrbItemName } from './itemIcons';
  * (parsed by the bot + client import paths) - do not change the bytes without
  * moving every parser in lockstep.
  */
+import { formatShareNotes } from '../../../shared/shareNotes.mjs';
 import { SessionSettings, LootItem, ManualLootItem } from '../types';
 import { compactCovensCard, covensExportLines } from '../../../shared/covensCard.mjs';
 import { summarizeCovensRewards, observedMean } from './covensObservations';
@@ -108,7 +109,7 @@ export function buildDiscordExport(input: DiscordExportInput): string {
   const inlineText = (value: string | undefined): string =>
     value?.trim().replace(/\s*[\r\n]+\s*/g, ' ') ?? '';
   const stratName   = inlineText(input.stratName);
-  const stratNotes  = inlineText(input.stratNotes);
+  const stratNotes  = input.stratNotes?.replace(/\r\n?/g, '\n').trim() ?? '';
   const shareTags   = input.shareTags ?? [];
   const isGroupPlay = input.isGroupPlay ?? false;
   const groupSize   = input.groupSize ?? null;
@@ -329,7 +330,7 @@ export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: s
     ]),
     ...(p.strategyName ? [`${E.strategy.uni} **Strategy:** ${p.strategyName}`] : []),
     ...(p.typeTags.length > 0 ? [`${E.tags.uni} **Tags:** ${p.typeTags.join(', ')}`] : []),
-    ...(p.strategyNotes ? [`${E.notes.uni} **Notes:** ${p.strategyNotes}`] : []),
+    ...(p.strategyNotes ? [formatShareNotes(p.strategyNotes)] : []),
     ...(p.isGroupPlay ? [
       // Legacy-compatible extension: bare "Yes" stays valid for old parsers;
       // the "(N players)" suffix is only read by post-batch parsers.

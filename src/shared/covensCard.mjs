@@ -1,4 +1,5 @@
 // Shared by Discord card presentation and the desktop size preview.
+import { displayShareNotes } from './shareNotes.mjs';
 export function authoredHourlyRate(text) {
   const body = text.split(/\n[^\n]*\*\*Notes:\*\*/i, 1)[0];
   const net = body.match(/\*\*Net Profit:\*\* ([+-]?[\d.]+)c(?:\s|$)/)?.[1];
@@ -81,12 +82,12 @@ function enchantCardLine(fields, maps, labels, pooled) {
 }
 
 export function fitCardBody(body, rate, limit) {
-  const rated = withHourlyRate(body, rate);
+  const rated = displayShareNotes(withHourlyRate(body, rate));
   if (rated.length <= limit) return rated;
   const namesOnly = body.replace(/^\*\*Enchants?(?: \(authored run\))?:\*\* [^\n]+/m,
     line => line.replace(/ \((?:\d+\/\d+ maps, )?(?:[\d.e+-]+[cd] each|price unknown)\)/g, ''));
-  const compact = withHourlyRate(namesOnly, rate);
-  return compact.length <= limit ? compact : namesOnly;
+  const compact = displayShareNotes(withHourlyRate(namesOnly, rate));
+  return compact.length <= limit ? compact : displayShareNotes(namesOnly);
 }
 
 export function compactCovensCard(text, fields, labels, pooled = false) {

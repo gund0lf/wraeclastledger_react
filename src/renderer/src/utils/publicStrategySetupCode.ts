@@ -81,15 +81,12 @@ const integer = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value);
 const boundedText = (value: unknown, maximum: number): value is string =>
   typeof value === 'string' && value.length <= maximum && !/[\r\n]/.test(value);
-// The public DTO preserves normalized line breaks, while the production wl2/wl3
-// validators intentionally accept one-line strategy notes. Load does not apply
-// notes, so flatten formatting for this optional portable code without rejecting
-// otherwise complete financial/setup proof.
+// Keep normalized public Notes intact when rebuilding a portable share.
 const wireNotes = (value: unknown, maximum: number): string | null => {
   if (typeof value !== 'string'
     || [...value].length > maximum
     || /[\r\u0000-\u0009\u000b-\u001f\u007f]/.test(value)) return null;
-  return value.replace(/\n+/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  return value.trim();
 };
 const normalizedIdentity = (value: string): string => value.trim().replace(/\s+/g, ' ').toLowerCase();
 

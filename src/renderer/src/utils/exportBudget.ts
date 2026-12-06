@@ -26,6 +26,7 @@ import { EXPORT_EMOJI } from './discordEmoji';
 import { DISCORD_SHARE_COMMAND_MAX } from './discordShareWire';
 import { LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
 import { authoredHourlyRate, compactCovensCard, fitCardBody } from '../../../shared/covensCard.mjs';
+import { cardDecorationParts, displayShareNotes, multilineShareNotes, quotedNoteText } from '../../../shared/shareNotes.mjs';
 
 export const DISCORD_MSG_LIMIT = 2000;
 
@@ -87,9 +88,10 @@ const countOccurrences = (text: string, needle: string): number => {
 
 /** Length of `text` after the bot swaps every known marker for its emote ref. */
 export function projectDecoratedLength(text: string): number {
+  const markers = cardDecorationParts(text).filter((_, index) => index % 2 === 0).join('\n');
   let extra = 0;
   for (const marker of Object.values(EXPORT_EMOJI)) {
-    extra += countOccurrences(text, marker.uni) * (SHORT_REF_LENGTH - marker.uni.length);
+    extra += countOccurrences(markers, marker.uni) * (SHORT_REF_LENGTH - marker.uni.length);
   }
   return text.length + extra;
 }
@@ -110,13 +112,14 @@ export function projectBestDecoratedLength(
 ): { length: number; mode: DecorationMode } {
   let length = projectDecoratedLength(text);
   if (length <= bodyLimit) return { length, mode: 'full' };
+  const markers = cardDecorationParts(text).filter((_, index) => index % 2 === 0).join('\n');
   let decoratedOccurrences = 0;
   for (const marker of Object.values(EXPORT_EMOJI)) {
-    decoratedOccurrences += countOccurrences(text, marker.uni);
+    decoratedOccurrences += countOccurrences(markers, marker.uni);
   }
   for (const key of DECORATION_FALLBACK_ORDER) {
     const marker = EXPORT_EMOJI[key];
-    const occurrences = countOccurrences(text, marker.uni);
+    const occurrences = countOccurrences(markers, marker.uni);
     if (occurrences === 0) continue;
     length -= occurrences * (SHORT_REF_LENGTH - marker.uni.length);
     decoratedOccurrences -= occurrences;
@@ -131,6 +134,12 @@ export function projectBestDecoratedLength(
 // The notes line the export gains when notes are non-empty:
 // `\n` + notes marker + ` **Notes:** ` + <the notes text>
 export const NOTES_LINE_OVERHEAD = 1 + EXPORT_EMOJI.notes.uni.length + ' **Notes:** '.length;
+
+// Compare the visible quote with the original input used by the character counter.
+function notesQuoteOverhead(raw: string): number {
+  const notes = multilineShareNotes(raw);
+  return notes === null ? 0 : quotedNoteText(notes).length - notes.length;
+}
 
 export interface ShareBudget {
   /** Compact author paste length. */
@@ -173,7 +182,7 @@ export function presentAuthoredTotals(exportText: string, bodyLimit = Infinity):
   exportText = compactCovensCard(exportText);
   const divinePriceMatch = exportText.match(/Divine Price:\*{0,2}\s*([\d.]+)c/i);
   const divinePrice = divinePriceMatch ? Number(divinePriceMatch[1]) : 0;
-  if (!Number.isFinite(divinePrice) || divinePrice <= 0) return exportText;
+  if (!Number.isFinite(divinePrice) || divinePrice <= 0) return displayShareNotes(exportText);
 
   const plain = exportText.replace(
     /(Total Invest|Total Return|Net Profit):(\*{0,2}\s*)([+-]?[\d.]+)c/gi,
@@ -237,6 +246,7 @@ export function computeShareBudget(
   const budgetForNotes = DISCORD_MSG_LIMIT
     - CARD_HEADER_ALLOWANCE
     - presentedNoNotes.length
+    - notesQuoteOverhead(exportText)
     - NOTES_LINE_OVERHEAD;
   return {
     wireLength: exportText.length,
@@ -283,6 +293,7 @@ export function computeCompactShareBudget(
     - reservedHeader
     - caption.length
     - visibleNoNotes.length
+    - notesQuoteOverhead(raw)
     - NOTES_LINE_OVERHEAD;
   return {
     wireLength: wireText.length,
