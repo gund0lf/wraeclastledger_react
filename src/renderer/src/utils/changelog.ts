@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.131', date: '', changes: [
+  { version: '1.0.131', date: '2026-12-06', changes: [
     'Run costs can correct a verified chisel price. Change history shows the price, maps charged and change in investment.',
   ] },
   { version: '1.0.130', date: '2026-12-06', changes: [
