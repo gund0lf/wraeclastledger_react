@@ -176,7 +176,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
   const features = useEditorCapabilities(d.scope === 'current')
   const [editing, setEditing] = useState(false)
   const canEdit = d.scope === 'current' && d.lifecycle.state === 'current' && (features.details || features.corrections || features.removal)
-  const canName = d.attribution === null || d.scope === 'current' && d.attribution.status === 'active'
+  const canName = d.first_naming_available || d.scope === 'current' && d.attribution?.status === 'active'
   const prefs = useSessionStore(s => s.authorPreferences)
   const [runs, setRuns] = useState<SafeRun[] | null>(null), [error, setError] = useState<string | null>(null), [retry, setRetry] = useState(0)
   const key = safeIdentityKey(d)
@@ -377,7 +377,7 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
       close={() => setEditing(false)} saved={() => { setEditing(false); onSaved() }} />}
     <Stack gap={3} mt="xs" align="center">
       {!continuing && <Text size="xs" c="dimmed">{d.scope === 'frozen' ? 'Frozen strategies cannot be continued.' : d.continuation_setup.status === 'unavailable'
-        ? safeContinuationMessage(d.continuation_setup.reason, d.attribution === null) : 'Confirm the assigned public name to continue. Discord verifies ownership.'}</Text>}
+        ? safeContinuationMessage(d.continuation_setup.reason, d.first_naming_available) : 'Confirm the assigned public name to continue. Discord verifies ownership.'}</Text>}
       {!reusable && <Text size="xs" c="dimmed">{d.reusable_setup.status === 'unavailable' && safeSetupUnavailableMessage(d.reusable_setup.reason)}</Text>}
     </Stack>
   </div>

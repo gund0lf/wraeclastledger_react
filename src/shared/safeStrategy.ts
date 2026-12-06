@@ -120,7 +120,7 @@ export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { c
       split.map_and_rolling_chaos + split.threads_after_savings_chaos > total + 0.05 + Number.EPSILON * total) return bad()
   return { ...run, covens, cost_split: split, ...(items && { booked_item_costs: items }), ...(thread_cost_corrected === true && { thread_cost_corrected: true as const }) }
 }
-export const parseSafeDetail = scoped(shape({ ...common, notes: nullable(string(16000)), setup, observed,
+const detailFields = scoped(shape({ ...common, notes: nullable(string(16000)), setup, observed,
   economics: shape({ all_in_cost_per_map_chaos: metric, recurring_cost_per_map_chaos: metric, net_per_map_divines: metric,
     historical_net_divines: metric, historical_invest_divines: metric, total_invest_chaos: metric, net_profit_chaos: metric }),
   coverage: shape({ run_count: count, map_count: count, timed_run_count: count, timed_map_count: count, timed_minutes: metric,
@@ -130,6 +130,14 @@ export const parseSafeDetail = scoped(shape({ ...common, notes: nullable(string(
   ancillary: shape({ excluded_drops: nullable(shape({ entries: array(shape({ name: string(160), chaos: amount }), 100), declared_count: nullable(integer(1000000)), total_chaos: amount, complete: bool })),
     gem_leveling: nullable(shape({ count: nullable(integer(1000000)), buy_chaos: amount, sell_chaos: amount, net_chaos: metric })), observed_delirium: delirium }),
   continuation_setup: continuation, lifecycle: shape({ state: literal('current', 'frozen'), continuation_reason: nullable(reasons) }) }))
+export function parseSafeDetail(value: unknown) {
+  const data = object(value)
+  const { first_naming_available, ...fields } = data
+  const detail = detailFields(fields)
+  const eligible = Object.hasOwn(data, 'first_naming_available') && bool(first_naming_available)
+  if (eligible && detail.attribution !== null) return bad()
+  return { ...detail, first_naming_available: eligible }
+}
 export const SAFE_SORTS = { activity: 'Latest activity', title: 'Strategy name', mod: 'Mod', maps: 'Maps', cost_per_map: 'Cost / map',
   profit_per_map: 'Div / map', net_profit: 'Net profit', total_invest: 'Total investment', score: 'Score', div_per_hour: 'Div / hour' } as const
 export type SafeSort = keyof typeof SAFE_SORTS

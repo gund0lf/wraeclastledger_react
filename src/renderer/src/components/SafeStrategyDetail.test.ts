@@ -10,10 +10,10 @@ import { SafeStrategyDetail } from './SafeStrategyDetail'
 vi.mock('../utils/useEditorCapabilities')
 const off = { loaded: true, details: false, corrections: false, removal: false }
 
-function cardText(scope: 'current' | 'frozen', named: boolean, features: typeof off, runCount: number) {
+function cardText(scope: 'current' | 'frozen', named: boolean, features: typeof off, runCount: number, eligible = !named) {
   vi.mocked(useEditorCapabilities).mockReturnValue(features)
   const record = scope === 'current' ? fixture.detail : fixture.frozen
-  const detail = parseSafeDetail({ ...record, attribution: named ? record.attribution : null, coverage: { ...record.coverage, run_count: runCount } })
+  const detail = parseSafeDetail({ ...record, first_naming_available: eligible, attribution: named ? record.attribution : null, coverage: { ...record.coverage, run_count: runCount } })
   return renderText(createElement(MantineProvider, null, createElement(SafeStrategyDetail, {
     detail, onLoad: vi.fn(), onContinue: vi.fn(), onName: vi.fn(), onSaved: vi.fn(),
   })))
@@ -35,6 +35,9 @@ describe('first strategy card render', () => {
 })
 
 describe('strategy author button', () => {
+  it.each(['current', 'frozen'] as const)('omits first naming and its continuation hint for a hidden name (%s)', scope => {
+    expect(cardText(scope, false, off, 0, false)).not.toContain('Name this strategy')
+  })
   it.each([true, false])('waits for the live check before offering attribution (named: %s)', named => {
     expect(actions('current', named, { ...off, loaded: false })).toEqual([])
   })

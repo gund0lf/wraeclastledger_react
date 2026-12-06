@@ -28,6 +28,20 @@ const board = (reader: SafeStrategyReader) => {
 afterEach(() => { controllers.splice(0).forEach(value => value.deactivate()); vi.useRealTimers() })
 
 describe('safe reader failures and retries', () => {
+  it('can open an unnamed card from an older server without offering first naming', async () => {
+    const read = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Unsupported query'), { status: 400 }))
+      .mockResolvedValueOnce({ ...fixture.detail, attribution: null })
+    const card = await new SafeStrategyReader(read).detail(detail())
+    expect(card.first_naming_available).toBe(false)
+    expect(read.mock.calls.map(([url]) => url)).toEqual([
+      safeDetailPath(card) + '?format=farm-profit-v2&naming=1', safeDetailPath(card) + '?format=farm-profit-v2'
+    ])
+  })
+
+  it('rejects malformed or contradictory first-naming eligibility', () => {
+    expect(() => parseSafeDetail({ ...fixture.detail, attribution: null, first_naming_available: 'true' })).toThrow()
+    expect(() => parseSafeDetail({ ...fixture.detail, first_naming_available: true })).toThrow()
+  })
   it('keeps the open card mounted across timer ticks and an already pending background refresh', async () => {
     vi.useFakeTimers()
     const pending = deferred<unknown>()
@@ -101,7 +115,7 @@ describe('safe reader failures and retries', () => {
     expect(controller.getSnapshot()).toMatchObject({ detail: null, error: 'Unavailable detail' })
     await controller.expand(fixture.row.id)
     expect(controller.getSnapshot()).toMatchObject({ error: null, detail: { scope: frozen ? 'frozen' : 'current' } })
-    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=farm-profit-v2'
+    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=farm-profit-v2&naming=1'
     expect(read.mock.calls.map(([url]) => url)).toEqual([path, path, target, target])
   })
 
