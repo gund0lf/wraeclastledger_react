@@ -13,13 +13,9 @@ interface TrackedShare {
 }
 function nextDelay(entry: TrackedShare, now: number): number {
   const active = activeIntervals[Math.min(entry.attempts++, activeIntervals.length - 1)]
-  // Age never expires a share or slows uncertain/accepted work. A deliberate
-  // Copy/reopen gives the selected draft a fresh ten-minute active window.
-  if (entry.view.status !== 'ready' || entry.view.accepted || now < entry.activeUntil) return active
-  const age = Math.max(0, now - (entry.pollingActivityAt ?? entry.firstSeenAt))
-  // Older development records have no timestamp. Observe them promptly, then
-  // use only time seen in this process instead of inventing an age on restart.
-  return Math.max(active, age >= 7 * day ? day : age >= day ? hour : age >= hour ? 15 * minute : 0)
+  if (entry.view.status !== 'ready' || entry.view.accepted) return active
+  const deadline = Math.max((entry.pollingActivityAt ?? entry.firstSeenAt) + hour, entry.activeUntil)
+  return deadline > now ? Math.min(active, deadline - now) : Infinity
 }
 
 /** One main-process observer for persisted share capabilities. It performs only
@@ -56,13 +52,21 @@ export class DurableShareTracker {
     }
     for (const { view, pollingActivityAt } of active) {
       const old = this.entries.get(view.id)
-      if (!old || old.view.archived || old.view.draftRevision !== view.draftRevision || view.status === 'complete')
-        this.entries.set(view.id, { view, due: now, attempts: 0, pollingActivityAt, firstSeenAt: now,
+      if (!old || old.view.archived || old.view.draftRevision !== view.draftRevision || view.status === 'complete') {
+        const age = pollingActivityAt === null ? 0 : now - pollingActivityAt
+        const skipInitialRead = view.status === 'ready' && !view.accepted && id !== view.id && age > 7 * day
+        this.entries.set(view.id, { view, due: skipInitialRead ? Infinity : now, attempts: 0, pollingActivityAt, firstSeenAt: now,
           activeUntil: id === view.id ? now + 10 * minute : 0 })
-      else {
-        old.view = { ...old.view, copiedRevision: view.copiedRevision }
+      } else {
+        // An independent status read or preparation may have discovered work
+        // while this share was paused. A general browser refresh alone cannot resume it.
+        if (view.status !== 'ready' && view.status !== old.view.status) {
+          old.view = view
+          old.due = now
+          old.attempts = 0
+        } else old.view = { ...old.view, copiedRevision: view.copiedRevision }
         old.pollingActivityAt = pollingActivityAt
-        if (!id || id === view.id) old.due = Math.min(old.due, now + 1000)
+        if ((!id && Number.isFinite(old.due)) || id === view.id) old.due = Math.min(old.due, now + 1000)
         if (id === view.id) { old.attempts = 0; old.activeUntil = now + 10 * minute }
       }
     }
@@ -118,7 +122,7 @@ export class DurableShareTracker {
       // its distinct message during retries, without an unhandled rejection.
       if (error instanceof ProtectedShareStorageError) this.storageError = error
       for (const entry of this.entries.values()) {
-        if (!entry.view.archived && !['complete', 'restore_review'].includes(entry.view.status)) {
+        if (Number.isFinite(entry.due) && !entry.view.archived && !['complete', 'restore_review'].includes(entry.view.status)) {
           if (!this.storageError) entry.view = { ...entry.view, status: 'checking' }
           entry.due = this.now() + minute
         }

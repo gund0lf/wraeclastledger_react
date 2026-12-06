@@ -26,73 +26,83 @@ function setup(age: number | null, status: ActiveDurableShareView['status'] = 'r
   return { records, read, vault, create }
 }
 
-it.each([
-  [0, 2000], [hour, 15 * minute], [day, hour], [7 * day, day]
-])('ready share aged %s ms is observed at startup, then waits %s ms', async (age, delay) => {
-  const f = setup(age), tracker = f.create()
-  await tracker.start(); await vi.advanceTimersByTimeAsync(0)
-  expect(f.read).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(delay - 1)
-  expect(f.read).toHaveBeenCalledTimes(1)
-  await vi.advanceTimersByTimeAsync(1)
+it('polls through the one-hour deadline, then stays paused across general refreshes', async () => {
+  const f = setup(hour - 3000), tracker = f.create()
+  await tracker.start(); await vi.advanceTimersByTimeAsync(2000)
   expect(f.read).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(999)
+  expect(f.read).toHaveBeenCalledTimes(2)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(f.read).toHaveBeenCalledTimes(3)
+  await tracker.wake(); await vi.advanceTimersByTimeAsync(10 * day)
+  expect(f.read).toHaveBeenCalledTimes(3)
   expect(tracker.view('share')?.status).toBe('ready')
 })
 
-it('restart immediately checks an old draft and retains the age-based schedule', async () => {
-  const f = setup(2 * day), first = f.create()
-  await first.start(); await vi.advanceTimersByTimeAsync(0); first.stop()
-  await vi.advanceTimersByTimeAsync(10 * minute)
-  const restarted = f.create()
-  await restarted.start(); await vi.advanceTimersByTimeAsync(0)
-  expect(f.read).toHaveBeenCalledTimes(2)
-  await vi.advanceTimersByTimeAsync(hour - 1)
-  expect(f.read).toHaveBeenCalledTimes(2)
-  f.records[0].view = { ...f.records[0].view, status: 'complete', accepted: true,
-    outcome: { strategy_id: 'synthetic-result', revision: 1 } }
-  await vi.advanceTimersByTimeAsync(1)
-  expect(restarted.view('share')).toMatchObject({ status: 'complete', outcome: f.records[0].view.outcome })
-  await vi.advanceTimersByTimeAsync(day)
-  expect(f.read).toHaveBeenCalledTimes(3)
-})
-
-it('a deliberate re-copy stays responsive after restart even if its draft is old', async () => {
-  const f = setup(8 * day), first = f.create()
+it.each([hour, day, 7 * day])('checks a paused copy aged %s once per launch without renewing its age', async age => {
+  const f = setup(age), first = f.create()
   await first.start(); await vi.advanceTimersByTimeAsync(0)
-  // copiedDurable persists this activity independently of the share identity.
-  f.records[0].pollingActivityAt = Date.now()
+  await first.wake(); await vi.advanceTimersByTimeAsync(1000)
+  expect(f.read).toHaveBeenCalledTimes(1)
   first.stop()
   const restarted = f.create()
-  await restarted.start(); await vi.advanceTimersByTimeAsync(0)
-  f.records[0].view = { ...f.records[0].view, status: 'complete', accepted: true,
-    outcome: { strategy_id: 'synthetic-result', revision: 1 } }
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(restarted.view('share')?.status).toBe('complete')
-  expect(f.read).toHaveBeenCalledTimes(3)
+  await restarted.start(); await vi.advanceTimersByTimeAsync(day)
+  expect(f.read).toHaveBeenCalledTimes(age === 7 * day ? 1 : 2)
 })
 
-it('explicitly reopening or copying one share wakes only that share and keeps it responsive', async () => {
-  const f = setup(8 * day)
-  f.records.push({ view: { ...f.records[0].view, id: 'other-share' }, pollingActivityAt: Date.now() - 8 * day })
-  const tracker = f.create()
-  await tracker.start(); await vi.advanceTimersByTimeAsync(1)
+it('startup skips shares beyond seven days and checks a recent draft even without a saved clipboard acknowledgement', async () => {
+  const f = setup(7 * day + 1), tracker = f.create()
+  f.records.push({ view: { ...f.records[0].view, id: 'uncopied', copiedRevision: null }, pollingActivityAt: Date.now() - hour })
+  await tracker.start(); await tracker.wake(); await vi.advanceTimersByTimeAsync(day)
+  expect(vi.mocked(f.vault.observeDurable).mock.calls.map(([id]) => id)).toEqual(['uncopied'])
+})
+
+it('detects a late paste on startup and follows it through processing to completion', async () => {
+  const f = setup(3 * day), tracker = f.create()
+  f.read.mockImplementationOnce(async () => {
+    Object.assign(f.records[0].view, { accepted: true, status: 'processing' })
+    return null
+  })
+  await tracker.start(); await vi.advanceTimersByTimeAsync(0)
+  expect(tracker.view('share')?.status).toBe('processing')
+  Object.assign(f.records[0].view, { status: 'complete', outcome: { strategy_id: 'synthetic-result', revision: 1 } })
+  await vi.advanceTimersByTimeAsync(day)
+  expect(tracker.view('share')).toMatchObject({ status: 'complete', outcome: f.records[0].view.outcome })
   expect(f.read).toHaveBeenCalledTimes(2)
-  await tracker.wake('share'); await vi.advanceTimersByTimeAsync(1000)
-  expect(f.read).toHaveBeenCalledTimes(3)
-  await vi.advanceTimersByTimeAsync(2000)
-  expect(f.read).toHaveBeenCalledTimes(4)
-  expect(vi.mocked(f.vault.observeDurable).mock.calls.slice(2).map(([id]) => id)).toEqual(['share', 'share'])
 })
 
-it('Strategy Browser refresh checks all old shares promptly without discarding their age', async () => {
+it('reopening resumes only the selected share for ten minutes and can discover a much later paste', async () => {
+  const f = setup(12 * day), tracker = f.create()
+  f.records.push({ ...f.records[0], view: { ...f.records[0].view, id: 'other-share' } })
+  await tracker.start(); await vi.advanceTimersByTimeAsync(0)
+  await tracker.wake('share'); await vi.advanceTimersByTimeAsync(10 * minute)
+  const calls = f.read.mock.calls.length
+  expect(calls).toBeGreaterThan(1)
+  await vi.advanceTimersByTimeAsync(day)
+  expect(f.read).toHaveBeenCalledTimes(calls)
+  f.read.mockImplementationOnce(async () => {
+    Object.assign(f.records[0].view, { accepted: true, status: 'complete', outcome: { strategy_id: 'synthetic-result', revision: 2 } })
+    return null
+  })
+  await tracker.wake('share'); await vi.advanceTimersByTimeAsync(1000)
+  expect(tracker.view('share')).toMatchObject({ status: 'complete', outcome: f.records[0].view.outcome })
+  expect(vi.mocked(f.vault.observeDurable).mock.calls.every(([id]) => id === 'share')).toBe(true)
+})
+
+it('copying again renews a full hour across a restart', async () => {
   const f = setup(8 * day), tracker = f.create()
   await tracker.start(); await vi.advanceTimersByTimeAsync(0)
-  await tracker.wake(); await vi.advanceTimersByTimeAsync(1000)
-  expect(f.read).toHaveBeenCalledTimes(2)
-  await vi.advanceTimersByTimeAsync(day - 1)
-  expect(f.read).toHaveBeenCalledTimes(2)
+  f.records[0].pollingActivityAt = Date.now()
+  await tracker.wake('share'); await vi.advanceTimersByTimeAsync(20 * minute)
+  expect(f.read.mock.calls.length).toBeGreaterThan(2)
+  tracker.stop()
+  const restarted = f.create()
+  await restarted.start(); await vi.advanceTimersByTimeAsync(40 * minute - 1)
+  const calls = f.read.mock.calls.length
   await vi.advanceTimersByTimeAsync(1)
-  expect(f.read).toHaveBeenCalledTimes(3)
+  expect(f.read).toHaveBeenCalledTimes(calls + 1)
+  await vi.advanceTimersByTimeAsync(day)
+  expect(f.read).toHaveBeenCalledTimes(calls + 1)
 })
 
 it('explicit recovery drains an in-flight observation before discarding its cached result', async () => {
@@ -124,7 +134,7 @@ it.each(['processing', 'checking'] as const)('age never slows %s work', async st
 })
 
 it('a formerly ready old share becomes responsive on a status outage and recovers automatically', async () => {
-  const f = setup(8 * day), tracker = f.create()
+  const f = setup(6 * day), tracker = f.create()
   f.read.mockRejectedValueOnce(new Error('offline'))
   await tracker.start(); await vi.advanceTimersByTimeAsync(0)
   expect(tracker.view('share')).toMatchObject({ status: 'checking', accepted: false })
@@ -135,7 +145,7 @@ it('a formerly ready old share becomes responsive on a status outage and recover
   expect(f.read).toHaveBeenCalledTimes(3)
 })
 
-it('legacy records without an age are not guessed old, but slow after an observed hour', async () => {
+it('legacy records without an age are checked for one observed hour', async () => {
   const f = setup(null), tracker = f.create()
   await tracker.start(); await vi.advanceTimersByTimeAsync(0)
   await vi.advanceTimersByTimeAsync(2000)
@@ -143,7 +153,7 @@ it('legacy records without an age are not guessed old, but slow after an observe
   await vi.advanceTimersByTimeAsync(hour)
   const calls = f.read.mock.calls.length
   await vi.advanceTimersByTimeAsync(10 * minute)
-  expect(f.read.mock.calls.length - calls).toBeLessThanOrEqual(1)
+  expect(f.read.mock.calls.length).toBe(calls)
   expect(tracker.view('share')?.status).toBe('ready')
 })
 

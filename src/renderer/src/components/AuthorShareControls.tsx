@@ -71,6 +71,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   const [nameRequest, setNameRequest] = useState<AuthorResults['resume-name']>(null)
   const [verifiedHere, setVerifiedHere] = useState<string | null>(null)
   const restoredNameFor = useRef<string | null>(null)
+  const resumedShare = useRef<string | null>(null)
   const shownShareScope = useRef<{ sessionIdentity: string | null; targetGeneration: string | null } | null>(null)
   const share = shownShareScope.current?.sessionIdentity === sessionIdentity
     && shownShareScope.current?.targetGeneration === targetGeneration ? observedShare : null
@@ -108,11 +109,12 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   }, [destinationLoaded, share?.status, onCompletedChange])
   useEffect(() => { setVerifiedHere(null) }, [sessionIdentity])
   useEffect(() => {
-    if (!enabled) { setLoadedView(null); return }
+    if (!enabled) { resumedShare.current = null; setLoadedView(null); return }
     let stopped = false
     const current = () => !stopped && active.current === context
     const previousScope = shownShareScope.current
     if (!previousScope || previousScope.sessionIdentity !== sessionIdentity || previousScope.targetGeneration !== targetGeneration) {
+      resumedShare.current = null
       setLoadedView(null); setShare(null); windowPresentation.current = null
     }
     shownShareScope.current = { sessionIdentity, targetGeneration }
@@ -127,10 +129,11 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
         if (!current()) return
         if (!result.ok) { showFailure(result); return }
         setShare(result.value)
-        if (result.value && !result.value.archived) {
+        if (result.value && !result.value.archived && resumedShare.current !== result.value.id) {
           const refreshed = await window.api.authorHandoff({ action: 'share-refresh', shareId: result.value.id })
           if (!current()) return
           if (!refreshed.ok) { showFailure(refreshed); return }
+          resumedShare.current = result.value.id
         }
         if (result.value && !result.value.archived && !currentTarget.current) {
           const resumed = await window.api.authorHandoff({ action: 'resume-name', context, sessionIdentity })

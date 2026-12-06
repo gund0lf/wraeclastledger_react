@@ -73,6 +73,28 @@ it('polling age survives restart; unchanged preparation keeps it and deliberate 
     expect(validDurableShare({ ...stored, pollingActivityAt: invalid })).toBe(false)
 })
 
+it('an inconclusive read of an old copy survives relaunch and a late acceptance is retained through another outage', async () => {
+  const copiedAt = 1_000_000
+  let now = copiedAt
+  const f = await setup('publication', () => now)
+  const { view } = await f.vault.prepareDurable(f.input, f.exchange)
+  await f.vault.copiedDurable({ sessionIdentity: f.input.sessionIdentity, shareId: view.id, draftRevision: 1 }, () => true)
+  now += 10 * 24 * 60 * 60_000
+  const offline = async () => { throw new Error('test offline') }
+  await expect(f.vault.observeDurable(view.id, offline)).rejects.toThrow('test offline')
+  expect(await f.reopen().durableTrackingShares()).toMatchObject([{ pollingActivityAt: copiedAt, view: { status: 'checking' } }])
+  f.saved.value!.state = 'accepted'
+  const read = vi.fn(async () => f.saved.value!)
+  const restarted = new DurableShareTracker(f.reopen(), read, () => now); trackers.push(restarted)
+  await restarted.start()
+  await vi.waitFor(() => expect(restarted.view(view.id)).toMatchObject({ status: 'processing', accepted: true }))
+  await restarted.pauseForRecovery()
+  await expect(f.reopen().observeDurable(view.id, offline)).rejects.toThrow('test offline')
+  expect(await f.reopen().durableTrackingShares()).toMatchObject([{ pollingActivityAt: copiedAt, view: { status: 'processing', accepted: true } }])
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(f.exchange).toHaveBeenCalledTimes(1)
+})
+
 it('Share refresh targets its one share while the Browser refresh remains global; malformed scope is refused', async () => {
   const f = await setup(), shareId = randomUUID()
   const wake = vi.spyOn(DurableShareTracker.prototype, 'wake').mockResolvedValue()

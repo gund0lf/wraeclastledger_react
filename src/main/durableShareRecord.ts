@@ -115,3 +115,6 @@ export function shareView(s: DurableShareRecord, checking = false): ActiveDurabl
     status: s.result?.state === 'complete' ? 'complete' : s.result?.state === 'restore_review' ? 'restore_review' :
       checking || !s.draft ? 'checking' : accepted ? 'processing' : 'ready', outcome: s.result?.outcome ?? null }
 }
+export function trackingShareView(s: DurableShareRecord): ActiveDurableShareView {
+  return shareView(s, !s.result || !!s.proposed)
+}

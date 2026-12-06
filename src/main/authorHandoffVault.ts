@@ -3,7 +3,7 @@ import { randomBytes, randomUUID, createHash } from 'node:crypto'
 import { readFile, open, rename, mkdir, stat, lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { closedAuthorObject, type PublicationOperation, type ShareStorageCode } from '../shared/authorHandoff'
-import { shareDraft, shareView, validDurableShare, completedShare, completedView, validCompletedShare,
+import { shareDraft, shareView, trackingShareView, validDurableShare, completedShare, completedView, validCompletedShare,
   type DurableShareRecord, type CompletedShareRecord } from './durableShareRecord'
 import { parseDurableShareResult, type DurableShareView, type ActiveDurableShareView,
   type CompletedShareView, type ShareDisplaySnapshot } from '../shared/durableShare'
@@ -360,7 +360,7 @@ export class AuthorHandoffVault {
     return this.durableTrackingShares().then(records => records.map(record => record.view))
   }
   durableTrackingShares(): Promise<{ view: DurableShareView; pollingActivityAt: number | null }[]> {
-    return this.run(async () => (await this.load()).shares?.map(s => ({ view: shareView(s),
+    return this.run(async () => (await this.load()).shares?.map(s => ({ view: trackingShareView(s),
       pollingActivityAt: s.pollingActivityAt ?? null })) ?? [])
   }
   durableForSession(sessionIdentity: string, targetGeneration: string | null): Promise<DurableShareView | null> {
@@ -525,19 +525,30 @@ export class AuthorHandoffVault {
         return done ? this.completedDisplayView(done) : null
       }
       if (s.result?.state === 'complete' || s.result?.state === 'restore_review') return shareView(s)
-      const raw = await exchange('Handoff ' + s.readerSecret)
-      const revision = (raw as { draft_revision?: unknown })?.draft_revision
-      const observedDraft = s.proposed?.revision === revision ? s.proposed : s.draft
-      if (!observedDraft) throw new Error('Share preparation has not been confirmed')
-      const result = parseDurableShareResult(raw, s.id, observedDraft.revision, s.operation)
-      if (result.epoch !== s.epoch && result.state !== 'restore_review') throw new Error('Share epoch changed')
-      if (observedDraft === s.proposed) { s.draft = s.proposed; s.proposed = null }
+      let result: ReturnType<typeof parseDurableShareResult>
+      try {
+        const raw = await exchange('Handoff ' + s.readerSecret)
+        const revision = (raw as { draft_revision?: unknown })?.draft_revision
+        const observedDraft = s.proposed?.revision === revision ? s.proposed : s.draft
+        if (!observedDraft) throw new Error('Share preparation has not been confirmed')
+        result = parseDurableShareResult(raw, s.id, observedDraft.revision, s.operation)
+        if (result.epoch !== s.epoch && result.state !== 'restore_review') throw new Error('Share epoch changed')
+        if (observedDraft === s.proposed) { s.draft = s.proposed; s.proposed = null }
+      } catch (error) {
+        // A restart must retry an inconclusive read even for an old copy.
+        // Keep any known acceptance, the draft and the original copy time.
+        if (s.result?.state === 'ready') {
+          s.result = null
+          await this.save(data)
+        }
+        throw error
+      }
       // A competing acceptance won before the draft edit. Preserve that outcome
       // and discard only the unaccepted local proposal, never the share identity.
       if (s.proposed && result.state !== 'ready') s.proposed = null
       s.result = result
       await this.save(data)
-      return shareView(s)
+      return trackingShareView(s)
     })
   }
   markDurableUnavailable(id: string): Promise<DurableShareView | null> {

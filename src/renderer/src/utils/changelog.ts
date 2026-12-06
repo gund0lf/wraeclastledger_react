@@ -11,6 +11,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { version: '1.0.130', date: '', changes: [
+    'Checks for unposted shares pause after an hour. Reopen or copy a share to check it again.',
     "If a new session can't fetch the Divine Orb price, it tries again once a minute later. It won't replace a price you've entered.",
     'Choosing a league keeps the session’s existing Divine Orb price. Use the refresh button beside the price to get a new quote.',
     'Shared strategy notes keep accents, emoji and paragraphs. Discord cards show one blank line between paragraphs.',
