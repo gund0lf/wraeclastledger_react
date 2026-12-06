@@ -10,6 +10,9 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.130', date: '', changes: [
+    'Share My Session no longer jumps while you edit the title, notes, tags or Solo/Group.',
+  ] },
   { version: '1.0.129', date: '2026-12-06', changes: [
     "Click an author's name in the Strategy Browser or a strategy card to open their author profile with all their strategies and results.",
     'Allflame names wrap beside their icons in the Investment panel.',

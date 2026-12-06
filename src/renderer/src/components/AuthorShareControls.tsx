@@ -57,7 +57,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   const [newName, setNewName] = useState(!preferences.registrations.some(r => r.confirmed))
   const [name, setName] = useState('')
   const names = useCombobox({ onDropdownClose: () => names.resetSelectedOption() })
-  const [ready, setReady] = useState(false)
+  const [loadedView, setLoadedView] = useState<{ scope: string; context: AuthorContext } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [storageRecovery, setStorageRecovery] = useState(false)
@@ -81,12 +81,15 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   // A completed target's bookkeeping may change while the same share stays open.
   const context: AuthorContext = useMemo(() => ({ sessionId, generation: crypto.randomUUID() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sessionId, core, selection, name, confirmation, enabled, targetGeneration, recoveryGeneration])
+    [sessionId, sessionIdentity, core, selection, name, confirmation, enabled, targetGeneration, recoveryGeneration])
   const active = useRef(context)
   active.current = context
   const currentTarget = useRef(target)
   currentTarget.current = target
   const shareScope = JSON.stringify([sessionIdentity, targetGeneration])
+  // Edits invalidate Copy immediately, but the destination is already known.
+  const destinationLoaded = loadedView?.scope === shareScope
+  const ready = loadedView?.context === context
   windowPresentation.current = observeShareWindowPresentation(windowPresentation.current, shareScope, share)
   const presentation = windowPresentation.current
   const showFailure = (result: Extract<AuthorResult<keyof AuthorResults>, { ok: false }>) => {
@@ -100,20 +103,20 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
   useEffect(() => { onPresentationChange(presentation) }, [presentation, onPresentationChange])
   useEffect(() => () => onPresentationChange(null), [onPresentationChange])
   useEffect(() => {
-    onCompletedChange(ready ? share?.status === 'complete' : null)
+    onCompletedChange(destinationLoaded ? share?.status === 'complete' : null)
     return () => onCompletedChange(null)
-  }, [ready, share?.status, onCompletedChange])
+  }, [destinationLoaded, share?.status, onCompletedChange])
   useEffect(() => { setVerifiedHere(null) }, [sessionIdentity])
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) { setLoadedView(null); return }
     let stopped = false
     const current = () => !stopped && active.current === context
     const previousScope = shownShareScope.current
     if (!previousScope || previousScope.sessionIdentity !== sessionIdentity || previousScope.targetGeneration !== targetGeneration) {
-      setShare(null); windowPresentation.current = null
+      setLoadedView(null); setShare(null); windowPresentation.current = null
     }
     shownShareScope.current = { sessionIdentity, targetGeneration }
-    setReady(false); setWire(null); setNameRequest(null); setError(null); setObservationError(null); setBusy(false)
+    setWire(null); setNameRequest(null); setError(null); setObservationError(null); setBusy(false)
     setStorageRecovery(false); setRecoveryWarning(null)
     void (async () => {
       const activated = await window.api.authorHandoff({ action: 'activate', context })
@@ -144,7 +147,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
         }
       }
       if (!current()) return
-      setReady(true)
+      setLoadedView({ scope: shareScope, context })
       const state = await window.api.authorHandoff({ action: 'state' })
       if (!current()) return
       if (state.ok) {
@@ -157,6 +160,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [context, enabled, sessionIdentity, targetGeneration])
   const prepareAndCopy = async (recoveryConfirmed = false) => {
+    if (!ready || active.current !== context) return
     setBusy(true); setError(null)
     try {
       if (!sessionIdentity) throw new Error('The selected session is still loading. Try again when it is ready.')
@@ -297,11 +301,11 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
     ? 'This update was already submitted. Open the strategy and choose Continue strategy to prepare another share.'
     : 'Open the strategy and choose Continue strategy to confirm the saved target.')
     : blockReason ?? (pasteTarget === 'too-long' ? DISCORD_CODE_TOO_LONG
-      : !ready ? 'Preparing sharing…' : !sessionIdentity ? 'Loading the saved session…'
+      : !destinationLoaded ? 'Preparing sharing…' : !sessionIdentity ? 'Loading the saved session…'
       : !core ? 'The share code could not be generated. Review the bot card preview.'
       : selected && !selected.confirmed ? 'Verify your public name before copying.'
       : !target && !selected && !newName ? 'Choose a public name before copying.' : null)
-  const copyBlocked = copyBlockReason !== null
+  const copyBlocked = !ready || copyBlockReason !== null
   const resultDescription = share?.operation.kind === 'evidence' ? 'Your run is on the strategy’s Discord card.'
     : share?.operation.kind === 'replace' ? 'Your strategy and its Discord card are updated.' : 'Your card is in Discord.'
   const fields = <Stack gap={6}>
@@ -369,7 +373,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
     {storageRecovery && <ShareStorageRecovery key={context.generation} context={context} onBusyChange={setBusy}
       onRecovered={() => {
         if (active.current !== context) return
-        setReady(false); setWire(null); setShare(null); setNameRequest(null); setVerifiedHere(null)
+        setLoadedView(null); setWire(null); setShare(null); setNameRequest(null); setVerifiedHere(null)
         setError(null); setObservationError(null); setStorageRecovery(false); setRecoveryWarning(null)
         restoredNameFor.current = null; shownShareScope.current = null; windowPresentation.current = null
         setRecoveryGeneration(generation => generation + 1)
@@ -393,7 +397,7 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
       : removalEnabled ? <ShareListingStatus key={context.generation + share.id}
       context={context} sessionIdentity={sessionIdentity} shareId={share.id} targetGeneration={targetGeneration}
       onReserved={() => {
-        setReady(false); setWire(null); setShare(null); windowPresentation.current = null
+        setLoadedView(null); setWire(null); setShare(null); windowPresentation.current = null
         setRecoveryGeneration(value => value + 1)
       }}>{completePanel}</ShareListingStatus> : completePanel : checking ? <Stack gap={5} p="sm" role="status" align="center" style={{ background: COLOR.tintGoldBg, borderRadius: 6, textAlign: 'center' }}>
       <ShareStatusHeading icon={<Loader size={19} color={COLOR.orange} />} color={COLOR.orange}>Checking share status…</ShareStatusHeading>
@@ -425,7 +429,8 @@ export function AuthorShareControls({ removalEnabled, core, raw, blockReason, re
         pasteTarget === 'command' ? 'Use /wledger-share.' : 'Fits in the sharing channel.'}
     </Text>}
     {showCopy && <Button size="sm" variant={changed ? 'filled' : copy.pasteHint ? 'default' : 'filled'}
-      styles={copy.pasteHint && !changed ? { root: { background: COLOR.bgInset } } : undefined}
+      data-share-rechecking={!ready && copyBlockReason === null && !visibleError && !busy || undefined}
+      styles={copy.pasteHint && !changed && !copyBlocked ? { root: { background: COLOR.bgInset } } : undefined}
       leftSection={copy.pasteHint ? undefined : <IconCopy size={17} />}
       disabled={copyBlocked || pasteTarget === 'too-long'}
       loading={busy} onClick={() => void prepareAndCopy()}>
