@@ -5,7 +5,7 @@ import { MapData, SessionSettings, LootItem, ManualLootItem, ManualSessionStatis
 import { v4 as uuidv4 } from 'uuid';
 import { newSessionAtlasUrl } from '../utils/atlasUrl';
 import { rollingQuotes, rollingTotal, withRollingPrice, type RollingPriceKey } from '../utils/rollingPurchase';
-import { DIVINE_PRICE_COOLDOWN_MS, requestDivinePrice, sanitizeExclusionTerms } from '../utils/priceUtils';
+import { DIVINE_PRICE_COOLDOWN_MS, divinePriceCooldownRemaining, requestDivinePrice, sanitizeExclusionTerms } from '../utils/priceUtils';
 import { confirmedLeagueSync, currentLeagueSync, getCurrentLeague, leagueFallbackSince, normalizeLeagueOverride, setLeagueOverrideValue } from '../utils/league';
 import { ModGroupState, cloneDefaultGroups } from '../utils/regexBuilderPresets';
 import { isRetrospectiveLeague, normalizeLeagueKey } from '../utils/retrospectives';
@@ -76,6 +76,8 @@ let divineInitSequence = 0;
 let latestApplicableDivineInit = 0;
 let divineManualEditSequence = 0;
 let divineContextEditSequence = 0;
+// A manual price edit or a spent automatic retry closes this session's retry window.
+let closedDivineRetryNonce: number | undefined;
 
 export function configureSessionRepositoryActions(actions: SessionRepositoryActions | null): void {
   repositoryActions = actions;
@@ -420,7 +422,7 @@ export interface SessionState {
   // too. Only the explicit reprice confirmation flow passes
   // { repriceLoaded: true }, and even then leagueName stays untouched
   // (league is session provenance, never a side effect of a price quote).
-  initDivinePrice: (opts?: { force?: boolean; repriceLoaded?: boolean; retryLeague?: boolean }) => Promise<void | 'unavailable' | 'unconfirmed'>;
+  initDivinePrice: (opts?: { force?: boolean; repriceLoaded?: boolean; retryLeague?: boolean; leagueSelection?: boolean }) => Promise<void | 'unavailable' | 'unconfirmed'>;
   /** Manual divine-price entry updates this session's price snapshot. */
   setDivinePriceManual: (v: number) => void;
   saveAsNewSession: (name: string) => void;
@@ -817,7 +819,7 @@ export const useSessionStore = create<SessionStoreState>()(
       initDivinePrice: async (opts = {}): Promise<void | 'unavailable' | 'unconfirmed'> => {
         // Divine price is a session snapshot. Automatically seed only an unset
         // or legacy-default session; once authored, it stays fixed regardless
-        // of age. `force` is an explicit refresh/override action.
+        // of age. Only an explicit price refresh requests a replacement.
         const invocation = ++divineInitSequence;
         const manualEdit = divineManualEditSequence;
         const contextEdit = divineContextEditSequence;
@@ -845,14 +847,20 @@ export const useSessionStore = create<SessionStoreState>()(
         // context; skipping here used to carry the ended league's value for up
         // to 30 minutes. A context change also bypasses the one-minute retry
         // cooldown because that cooldown belongs to the previous league.
-        const league = await getCurrentLeague(opts.force || opts.retryLeague);
+        const league = await getCurrentLeague(opts.force || opts.retryLeague || opts.leagueSelection);
         if (!ownsSession(get()) || invocation < latestApplicableDivineInit) return;
         const resolvedContext = currentLeagueSync();
         if (resolvedContext && resolvedContext !== league) return;
         if (confirmedLeagueSync() !== league) return 'unconfirmed';
         const leagueChanged = st.leagueName.trim() !== '' && st.leagueName !== league;
-        const isUnset = st.divinePrice === 0 || (st.divinePrice === 200 && !st.divinePriceQuotedAt);
-        if (!opts.force && !leagueChanged && !isUnset) return;
+        const isUnset = !st.divinePriceQuotedAt && (st.divinePrice === 0 || st.divinePrice === 200);
+        const needsQuote = opts.force || isUnset || (leagueChanged && !opts.leagueSelection);
+        // Returning to Auto can still need to stamp the league and seed Atlas
+        // even when a saved price makes the currency lookup unnecessary.
+        const needsLeagueSetup = opts.leagueSelection && (
+          leagueChanged || !st.leagueName || get().pendingAtlasBonusSeed || get().pendingAtlasBonusValue !== null
+        );
+        if (!needsQuote && !needsLeagueSetup) return;
         // A later automatic no-op must not supersede a real explicit refresh.
         latestApplicableDivineInit = invocation;
         // Price is cooldown-gated unless explicitly forced or the league
@@ -860,21 +868,20 @@ export const useSessionStore = create<SessionStoreState>()(
         // to CURRENT_LEAGUE on failure.
         // A failed refresh preserves the old price. Confirmed league/Atlas
         // seeding keeps its independent provenance guards below.
-        const request = requestDivinePrice(league, opts.force === true || leagueChanged);
-        const price = await request.result;
+        const request = needsQuote ? requestDivinePrice(league, !!opts.force || !!opts.leagueSelection || leagueChanged) : null;
+        const price = request ? await request.result : null;
         const quotedAt = new Date().toISOString();
         const applyPriceSnapshot = () => set((s) => {
           const priceOk = !!(price && price > 0);
           const stillLive = s.sessionLifecycle === 'live';
           // A cached or pending result must still own both its request and the
           // unchanged session/price context when the synchronous write occurs.
-          if (!ownsSession(s) || invocation !== latestApplicableDivineInit || !request.isCurrent()) return {};
+          if (!ownsSession(s) || invocation !== latestApplicableDivineInit || (request && !request.isCurrent())) return {};
           const realLeague = confirmedLeagueSync();
           // The quote belongs to the league captured before the transport, not
           // whichever league happened to become confirmed while it was pending.
           const currentLeague = currentLeagueSync();
-          if ((currentLeague && currentLeague !== request.league) ||
-            realLeague !== request.league) return {};
+          if ((currentLeague && currentLeague !== league) || realLeague !== league) return {};
           const sameOrUnstamped = !!realLeague && (
             !s.settings.leagueName || s.settings.leagueName === realLeague
           );
@@ -922,13 +929,16 @@ export const useSessionStore = create<SessionStoreState>()(
         });
         if (!opts.force && !opts.repriceLoaded) withAutomaticSessionMutation(applyPriceSnapshot);
         else applyPriceSnapshot();
-        if (request.isCurrent() && !(price && price > 0)) return 'unavailable';
+        if (request?.isCurrent() && !(price && price > 0)) return 'unavailable';
         return;
       },
 
       setDivinePriceManual: (v) => {
         divineManualEditSequence += 1;
-        if (Object.is(get().settings.divinePrice, v)) return;
+        closedDivineRetryNonce = get().sessionNonce;
+        const { divinePrice, divinePriceQuotedAt } = get().settings;
+        // Explicitly entering 200 also confirms an old, unstamped 200c default.
+        if (Object.is(divinePrice, v) && (v !== 200 || divinePriceQuotedAt)) return;
         const now = Date.now();
         set((s) => ({
           divinePriceFetchedAt: now,
@@ -1098,7 +1108,7 @@ export const useSessionStore = create<SessionStoreState>()(
         // Resolve and fetch the selected context immediately. The provenance
         // guards above either seed a blank live session or suspend an old one
         // without restamping it.
-        get().initDivinePrice({ force: true });
+        void get().initDivinePrice({ leagueSelection: true });
       },
       assignMissingSessionLeague: (league) => {
         const v = normalizeLeagueOverride(league);
@@ -1358,10 +1368,10 @@ if (hydratedLeagueOverride !== useSessionStore.getState().leagueOverride) {
 }
 setLeagueOverrideValue(hydratedLeagueOverride);
 
-/** The dashboard owns one automatic fallback retry per live session, across panel mounts. */
+/** The app owns one automatic retry per live session, across panel mounts. */
 export function scheduleLiveDivineRetry(): (() => void) | undefined {
   const { sessionNonce, leagueOverride, sessionLifecycle, settings } = useSessionStore.getState();
-  if (sessionLifecycle !== 'live' || leagueOverride || settings.divinePrice) {
+  if (sessionLifecycle !== 'live' || closedDivineRetryNonce === sessionNonce || settings.divinePrice || settings.divinePriceQuotedAt) {
     return;
   }
   let cancelled = false;
@@ -1369,22 +1379,36 @@ export function scheduleLiveDivineRetry(): (() => void) | undefined {
   const eligible = (): boolean => {
     const current = useSessionStore.getState();
     return !cancelled && current.sessionNonce === sessionNonce && current.sessionLifecycle === 'live' &&
-      !current.leagueOverride && !current.settings.divinePrice;
+      current.leagueOverride === leagueOverride && closedDivineRetryNonce !== sessionNonce &&
+      !current.settings.divinePrice && !current.settings.divinePriceQuotedAt;
+  };
+  const retryQuoteWhenDue = (league: string): void => {
+    if (!eligible() || confirmedLeagueSync() !== league) return;
+    const delay = divinePriceCooldownRemaining(league);
+    if (delay > 0) {
+      timer = setTimeout(() => retryQuoteWhenDue(league), delay);
+      return;
+    }
+    closedDivineRetryNonce = sessionNonce;
+    void useSessionStore.getState().initDivinePrice();
   };
   const retryWhenDue = async (): Promise<void> => {
     if (!eligible()) return;
     // A manual Refresh may still be running when the cooldown expires.
-    await getCurrentLeague();
+    const league = await getCurrentLeague();
     const failedAt = leagueFallbackSince();
     if (!eligible()) return;
     if (failedAt === null) {
-      if (confirmedLeagueSync()) await useSessionStore.getState().initDivinePrice();
+      if (confirmedLeagueSync() === league && await useSessionStore.getState().initDivinePrice() === 'unavailable') {
+        retryQuoteWhenDue(league);
+      }
       return;
     }
     const delay = failedAt + DIVINE_PRICE_COOLDOWN_MS - Date.now();
     if (delay > 0) {
       timer = setTimeout(retryWhenDue, delay);
     } else {
+      closedDivineRetryNonce = sessionNonce;
       await useSessionStore.getState().initDivinePrice({ retryLeague: true });
     }
   };

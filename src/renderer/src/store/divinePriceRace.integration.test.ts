@@ -68,6 +68,92 @@ describe('Divine quote ownership through the real store and cache', () => {
     return scheduleLiveDivineRetry();
   }
 
+  it.each([
+    ['detected', 'Covens'],
+    ['selected before session', 'Allflame'],
+    ['selected during session', 'Mirage'],
+  ])('recovers a failed first quote with the league %s (%s)', async (mode, expectedLeague) => {
+      const { scheduleLiveDivineRetry } = await import('./useSessionStore');
+      if (mode !== 'selected before session') {
+        league.setLeagueOverrideValue(null);
+        store.setState({ leagueOverride: null });
+      }
+      if (mode === 'detected') {
+        fetch.mockResolvedValueOnce({ lines: Array.from({ length: 7 }, (_, i) => ({ id: String(i), primaryValue: 1 })) });
+        await league.getCurrentLeague();
+        fetch.mockClear();
+      }
+      store.getState().newSession();
+      fetch.mockRejectedValueOnce(new Error('quote unavailable')).mockResolvedValue(quote(197));
+      if (mode === 'selected during session') store.getState().setLeagueOverride('Mirage');
+      const cancel = scheduleLiveDivineRetry();
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(fetch.mock.calls).toEqual([[expectedLeague]]);
+      expect(store.getState().settings.divinePrice).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(fetch.mock.calls).toEqual([[expectedLeague], [expectedLeague]]);
+      expect(store.getState().settings).toMatchObject({ leagueName: expectedLeague, divinePrice: 197 });
+      cancel?.();
+    });
+
+  it('stops after one failed quote retry, including after rescheduling for the same session', async () => {
+    const { scheduleLiveDivineRetry } = await import('./useSessionStore');
+    store.getState().newSession();
+    fetch.mockRejectedValue(new Error('quote unavailable'));
+    const cancel = scheduleLiveDivineRetry();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(scheduleLiveDivineRetry()).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(store.getState().settings.divinePrice).toBe(0);
+    cancel?.();
+  });
+
+  it.each([250, 200])('keeps a typed %ic when selecting the same league until an explicit price refresh', async (price) => {
+    store.getState().newSession();
+    if (price === 200) store.setState(s => ({ settings: { ...s.settings, divinePrice: 200 } }));
+    store.getState().setDivinePriceManual(price);
+    const entered = store.getState().settings.divinePriceQuotedAt;
+    fetch.mockResolvedValue(quote(900));
+    store.getState().setLeagueOverride('Allflame');
+    await flush();
+    expect(store.getState().settings).toMatchObject({ divinePrice: price, divinePriceQuotedAt: entered });
+    expect(fetch).not.toHaveBeenCalled();
+    await store.getState().initDivinePrice({ force: true });
+    expect(store.getState().settings.divinePrice).toBe(900);
+    expect(fetch.mock.calls).toEqual([['Allflame']]);
+  });
+
+  it('keeps the typed price when returning to Auto and seeds the detected league and Atlas choice', async () => {
+    store.getState().setDivinePriceManual(250);
+    store.setState({ atlasBonusByLeague: { Covens: true } });
+    fetch.mockResolvedValue({ lines: [...quote(900).lines, ...Array.from({ length: 6 },
+      (_, i) => ({ id: String(i), primaryValue: 1 }))] });
+    store.getState().setLeagueOverride(null);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.getState().settings).toMatchObject({ divinePrice: 250, leagueName: 'Covens', atlasBonus: true });
+    expect(fetch.mock.calls).toEqual([['Covens']]); // League detection only.
+  });
+
+  it.each([['during cooldown', 200], ['during retry', 275], ['during cooldown', 0]] as const)(
+    'preserves a manual price entered %s (%i chaos)', async (when, manualPrice) => {
+      const { scheduleLiveDivineRetry } = await import('./useSessionStore');
+      store.getState().newSession();
+      const pending = deferred<ReturnType<typeof quote>>();
+      fetch.mockRejectedValueOnce(new Error('quote unavailable')).mockReturnValueOnce(pending.promise);
+      const cancel = scheduleLiveDivineRetry();
+      const inFlight = when === 'during retry';
+      await vi.advanceTimersByTimeAsync(inFlight ? 60_000 : 30_000);
+      store.getState().setDivinePriceManual(manualPrice);
+      const authored = store.getState().settings;
+      expect(authored.divinePrice).toBe(manualPrice);
+      pending.resolve(quote(900));
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(fetch).toHaveBeenCalledTimes(inFlight ? 2 : 1);
+      expect(store.getState().settings).toBe(authored);
+      expect(scheduleLiveDivineRetry()).toBeUndefined();
+      cancel?.();
+    });
+
   it('opens the 1.0.100 saved tree, then seeds a fresh Ledger session after delayed league confirmation', async () => {
     const { encodeSessionPayload, decodeSessionPayload } = await import('../repository/sessionPayloadCodec');
     const { newSessionAtlasUrl } = await import('../utils/atlasUrl');

@@ -11,6 +11,8 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   { version: '1.0.130', date: '', changes: [
+    "If a new session can't fetch the Divine Orb price, it tries again once a minute later. It won't replace a price you've entered.",
+    'Choosing a league keeps the session’s existing Divine Orb price. Use the refresh button beside the price to get a new quote.',
     'Shared strategy notes keep accents, emoji and paragraphs. Discord cards show one blank line between paragraphs.',
     'Name this strategy appears only when the strategy can receive its first public name.',
     'Share My Session no longer jumps while you edit the title, notes, tags or Solo/Group.',

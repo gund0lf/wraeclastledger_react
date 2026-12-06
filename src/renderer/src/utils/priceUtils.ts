@@ -290,11 +290,16 @@ interface DivinePriceAttempt {
 
 const divinePriceAttempts = new Map<string, DivinePriceAttempt>();
 
+export function divinePriceCooldownRemaining(league: string): number {
+  const attempt = divinePriceAttempts.get(league);
+  return attempt ? Math.max(0, attempt.attemptedAt + DIVINE_PRICE_COOLDOWN_MS - Date.now()) : 0;
+}
+
 /** The caller supplies its captured league; an attempt's identity owns that cache entry. */
 export function requestDivinePrice(league: string, force = false): DivinePriceRequest {
   const previous = divinePriceAttempts.get(league);
   if (!force && previous && (
-    previous.pending || Date.now() - previous.attemptedAt < DIVINE_PRICE_COOLDOWN_MS
+    previous.pending || divinePriceCooldownRemaining(league) > 0
   )) return previous.request;
 
   const attempt: DivinePriceAttempt = {
