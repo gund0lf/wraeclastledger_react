@@ -10,7 +10,7 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  { version: '1.0.132', date: 'Unreleased', changes: [
+  { version: '1.0.132', date: '2026-12-07', changes: [
     'Rare Map Workflow (experimental) generates Potential and Keeper searches with presets and chisel adjustment. Attach each search when sharing, then replace or remove it in Edit strategy.',
   ] },
   { version: '1.0.131', date: '2026-12-06', changes: [
