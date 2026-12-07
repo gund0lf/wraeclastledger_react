@@ -34,7 +34,7 @@ describe('safe reader failures and retries', () => {
     const card = await new SafeStrategyReader(read).detail(detail())
     expect(card.first_naming_available).toBe(false)
     expect(read.mock.calls.map(([url]) => url)).toEqual([
-      safeDetailPath(card) + '?format=farm-profit-v2&naming=1', safeDetailPath(card) + '?format=farm-profit-v2'
+      safeDetailPath(card) + '?format=rare-regex-v1&naming=1', safeDetailPath(card) + '?format=farm-profit-v2&naming=1'
     ])
   })
 
@@ -115,7 +115,7 @@ describe('safe reader failures and retries', () => {
     expect(controller.getSnapshot()).toMatchObject({ detail: null, error: 'Unavailable detail' })
     await controller.expand(fixture.row.id)
     expect(controller.getSnapshot()).toMatchObject({ error: null, detail: { scope: frozen ? 'frozen' : 'current' } })
-    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=farm-profit-v2&naming=1'
+    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=rare-regex-v1&naming=1'
     expect(read.mock.calls.map(([url]) => url)).toEqual([path, path, target, target])
   })
 

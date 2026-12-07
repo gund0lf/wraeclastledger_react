@@ -556,10 +556,12 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const sharedAtlas = structured.fields?.atlas;
   const missingChoices = sharedAtlas?.choices.filter(choice => choice.option === null)
     .map(choice => activeManifest.atlasTrees?.[sharedAtlas.version]?.choices?.[choice.node]?.name ?? String(choice.node)) ?? [];
+  const shareSearches = evidenceTargetId || (currentShareTarget?.state !== 'legacy_review' && currentShareTarget?.operation === 'evidence')
+    ? undefined : settings.rareMapRegexes;
   const parsedDiscordExport = useMemo(() => {
     const parsed = discordExport && parseDiscordExport(discordExport);
-    return parsed && structured.fields ? { ...parsed, covens: structured.fields } : parsed || null;
-  }, [discordExport,structured.fields]);
+    return parsed ? { ...parsed, ...(structured.fields ? {covens:structured.fields} : {}), rareRegexes:shareSearches } : null;
+  }, [discordExport,structured.fields,shareSearches]);
   const authorCore = useMemo(() => {
     try { return parsedDiscordExport ? buildDiscordSharePayload(parsedDiscordExport, structured.fields ?? undefined,
       structured.fields ? computeCosts(settings, maps.length, maps) : undefined) : ''; }
@@ -594,7 +596,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
       const supportsRolls = itemsSupported === true && structured.fields?.encounters?.rolls
         ? window.api.authorHandoff({ action: 'share-formats', format: 'encounter-rolls-v1' }).then(answer => answer.ok && answer.value)
         : Promise.resolve(false);
-      Promise.all([supportsMixed, supportsPurchase, supportsRolls]).then(([supported, purchase, rolls]) => window.api.encodeDiscordShare(compatibleShareCore(
+      const supportsSearches = parsedDiscordExport.rareRegexes && Object.keys(parsedDiscordExport.rareRegexes).length
+        ? window.api.authorHandoff({ action: 'share-formats', format: 'rare-regex-v1' }).then(answer => {
+          if (!answer.ok || !answer.value) throw new Error('The sharing service does not support attached searches.');
+        }) : Promise.resolve();
+      Promise.all([supportsMixed, supportsPurchase, supportsRolls, supportsSearches]).then(([supported, purchase, rolls]) => window.api.encodeDiscordShare(compatibleShareCore(
         authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true, purchase, rolls))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
@@ -945,6 +951,13 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
             <Text size="xs">No maps parsed yet — parse some maps in Map Log first for complete stats.</Text>
           </Alert>
         )}
+        {!sharePosted && shareSearches && Object.entries(shareSearches).map(([key, query]) => (
+          <Group key={key} align="center" gap="xs">
+            <Text size="xs" fw={700}>{key === 'potential' ? 'Potential' : 'Keeper'}</Text>
+            <Text size="xs" ff="monospace" style={{flex:1,overflowWrap:'anywhere'}}>{query}</Text>
+            <Button size="compact-xs" variant="default" aria-label={`Remove ${key} regex`} onClick={() =>
+              updateSetting('rareMapRegexes',Object.fromEntries(Object.entries(shareSearches).filter(([role]) => role !== key)))}>Remove</Button>
+          </Group>))}
         {!sharePosted && missingChoices.length > 0 && <Alert color="orange" variant="light" p="xs" title="Atlas setup">
           <Text size="xs">No selection recorded for {missingChoices.join(', ')}. You can still share this setup.</Text>
         </Alert>}

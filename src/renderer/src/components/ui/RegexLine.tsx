@@ -1,6 +1,20 @@
-import { Group, Text, Badge, ActionIcon, CopyButton, Tooltip } from '@mantine/core'
+import { Group, Text, Badge, ActionIcon, Button, CopyButton, Tooltip } from '@mantine/core'
 import { IconCopy, IconCheck } from '@tabler/icons-react'
 import { FONT } from '../../utils/uiTokens'
+
+/** Shared action for generated stash searches in the Regex Builder. */
+export function CopyGeneratedRegex({ value, disabled = false, grow = false }: { value: string; disabled?: boolean; grow?: boolean }) {
+  const iconSize = grow ? 12 : 11
+  return <CopyButton value={value} timeout={2000}>
+    {({ copied, copy }) => (
+      <Button size="xs" variant="light" color={copied ? 'teal' : 'orange'}
+        leftSection={copied ? <IconCheck size={iconSize} /> : <IconCopy size={iconSize} />}
+        disabled={disabled || !value} onClick={copy} style={grow ? undefined : { minWidth: 100 }}>
+        {copied ? 'Copied!' : 'Copy Regex'}
+      </Button>
+    )}
+  </CopyButton>
+}
 
 /**
  * WP6.4 — small copy-to-clipboard affordance for regex strings.
@@ -47,7 +61,7 @@ export const RegexLine = ({
       // Fixed width so paired Run/Slam lines start their regex text at the
       // same offset regardless of badge label length (Sad, 2026-07-09).
       <Tooltip label={badgeTooltip} withArrow multiline w={260} disabled={!badgeTooltip}>
-        <Badge size="xs" color={badgeColor} variant="light" w={44}
+        <Badge size="xs" color={badgeColor} variant="light" w={badge === 'Potential' || badge === 'Keeper' ? 66 : 44}
           style={{ flexShrink: 0, cursor: badgeTooltip ? 'help' : undefined }}>
           {badge}
         </Badge>

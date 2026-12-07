@@ -12,14 +12,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Text, Group, Stack, Button, TextInput, ActionIcon,
-  NumberInput, Tooltip, CopyButton, ScrollArea, Collapse,
+  NumberInput, Tooltip, ScrollArea, Collapse,
   Switch, Badge, Modal, Menu, Progress, SegmentedControl, Alert, Select,
 } from '@mantine/core';
 import {
-  IconCheck,
   IconChevronDown,
   IconChevronRight,
-  IconCopy,
   IconDeviceFloppy,
   IconPlus,
   IconX,
@@ -41,6 +39,7 @@ import { ALLFLAME_MANIFEST } from '../../../shared/gameData/manifest';
 import { CURRENT_LEAGUE, currentLeagueSync } from '../utils/league';
 import { activeChiselTypes, getManifest } from '../utils/gameData';
 import { COLOR, FONT } from '../utils/uiTokens';
+import { CopyGeneratedRegex } from '../components/ui/RegexLine';
 import { RareMapWorkflow } from './RareMapWorkflow';
 import { rareMapChoices } from '../utils/rareMapSearch';
 
@@ -648,16 +647,7 @@ const MagicMapWorkflowSection = ({ atlasDrops, onCharCountChange }: { atlasDrops
                 ? `${charCount - REGEX_CHAR_LIMIT} chars over the stash limit`
                 : `${blockCount} AND block${blockCount === 1 ? '' : 's'}`}
           </Text>
-          <CopyButton value={regex} timeout={2000}>
-            {({ copied, copy }) => (
-              <Button size="xs" variant="light" color={copied ? 'teal' : 'orange'}
-                leftSection={copied ? <IconCheck size={11} /> : <IconCopy size={11} />}
-                disabled={!canCopy}
-                onClick={copy} style={{ minWidth: 100 }}>
-                {copied ? 'Copied!' : 'Copy Regex'}
-              </Button>
-            )}
-          </CopyButton>
+          <CopyGeneratedRegex value={regex} disabled={!canCopy} />
         </Group>
       </Stack>
     </Stack>
@@ -847,7 +837,7 @@ export const BuilderTab = () => {
             </Text>
           </Alert>
           {atlasDrops && <Stack gap={0}>
-            <SectionBar open={rareOpen} title="Rare Map Workflow" description="" meta=""
+            <SectionBar open={rareOpen} title="Rare Map Workflow (experimental)" description="" meta=""
               onToggle={() => setRareOpen(open => !open)} />
             <Collapse in={rareOpen}><RareMapWorkflow /></Collapse>
           </Stack>}
@@ -1032,20 +1022,7 @@ export const BuilderTab = () => {
                       >
                         Save preset
                       </Button>
-                      <CopyButton value={finalRegex} timeout={2000}>
-                        {({ copied, copy }) => (
-                          <Button
-                            size="xs"
-                            variant="light"
-                            color={copied ? 'teal' : 'orange'}
-                            leftSection={copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
-                            disabled={!finalRegex}
-                            onClick={copy}
-                          >
-                            {copied ? 'Copied!' : 'Copy Regex'}
-                          </Button>
-                        )}
-                      </CopyButton>
+                      <CopyGeneratedRegex value={finalRegex} grow />
                     </Group>
                   </Stack>
                 </div>

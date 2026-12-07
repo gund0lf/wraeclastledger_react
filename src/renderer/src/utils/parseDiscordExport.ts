@@ -17,6 +17,7 @@ import { formatChaosValue } from './currencyDisplay';
 import { isSafeStrategyAtlasUrl } from './atlasUrl';
 
 export interface DiscordImport {
+  rareRegexes?: import('../../../shared/rareRegexes').RareRegexes;
   bookedCosts?: import('../../../shared/covensShareCosts').BookedShareCosts;
   covens?: import('../../../shared/covensWireValidator.mjs').CovensWire;
   mapCount: number; mapType: string; multiplier: number;

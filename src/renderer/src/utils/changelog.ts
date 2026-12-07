@@ -10,6 +10,9 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.132', date: 'Unreleased', changes: [
+    'Rare Map Workflow (experimental) generates Potential and Keeper searches with presets and chisel adjustment. Attach each search when sharing, then replace or remove it in Edit strategy.',
+  ] },
   { version: '1.0.131', date: '2026-12-06', changes: [
     'Run costs can correct a verified chisel price. Change history shows the price, maps charged and change in investment.',
   ] },

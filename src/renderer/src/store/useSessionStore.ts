@@ -1,3 +1,4 @@
+import type { RareMapPreset } from '../utils/rareMapPresets';
 import { create } from 'zustand';
 import { emptyAuthorPreferences, parseAuthorPreferences, type AuthorPreferences } from '../../../shared/authorRecognition';
 import { useShallow } from 'zustand/react/shallow';
@@ -323,6 +324,8 @@ export interface SessionState {
   // loadSession/newSession (not in SessionSettings, not a session snapshot).
   // Additive top-level + no partialize => persist's shallow merge defaults it
   // to cloneDefaultGroups() for old stores (no migration needed).
+  rareMapPresets: RareMapPreset[];
+  saveRareMapPreset: (preset: RareMapPreset) => void;
   regexBuilderGroups: ModGroupState[];
   isWatching: boolean;
   activeSessionId: string | null;
@@ -500,6 +503,7 @@ export const useSessionStore = create<SessionStoreState>()(
       retrospectiveCloseouts: {},
       pendingAtlasBonusSeed: false,
       pendingAtlasBonusValue: null,
+      rareMapPresets: [],
       regexBuilderGroups: cloneDefaultGroups(),
       isWatching: false, savedSessions: {},
       activeSessionId: null, activeSessionName: null, scarabPresets: [], sessionNonce: 0,
@@ -1078,6 +1082,7 @@ export const useSessionStore = create<SessionStoreState>()(
       },
       deleteRegexSet: (id) =>
         set((s) => ({ regexSets: s.regexSets.filter((r) => r.id !== id) })),
+      saveRareMapPreset: (preset) => set(state => ({ rareMapPresets: [...state.rareMapPresets.filter(p => p.name !== preset.name), preset] })),
       setRegexBuilderGroups: (groups) => set({ regexBuilderGroups: groups }),
       setDiscordTag: (tag) => set((s) => s.discordTag === tag ? s : { discordTag: tag }),
 

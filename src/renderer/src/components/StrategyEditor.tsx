@@ -20,6 +20,7 @@ interface Props {
 }
 
 export function StrategyEditor({ detail, runs, features, canName, onName, close, saved }: Props) {
+  const [searches, setSearches] = useState({ potential: detail.rare_regexes?.potential ?? '', keeper: detail.rare_regexes?.keeper ?? '' })
   const [title, setTitle] = useState(detail.title ?? ''), [notes, setNotes] = useState(detail.notes ?? '')
   const touchedNotes = useRef(false)
   useEffect(() => {
@@ -87,6 +88,9 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
   const fields: StrategyFields = {}
   const editedTitle = title.replace(/^ +| +$/g, '')
   if (editedTitle !== (detail.title ?? '')) fields.title = editedTitle
+  for (const key of ['potential', 'keeper'] as const) {
+    if (detail.rare_regexes && searches[key].trim() !== (detail.rare_regexes[key] ?? '')) fields[`${key}_regex`] = searches[key].trim() || null
+  }
   if (notes.trim() !== (detail.notes ?? '')) fields.notes = notes.trim()
   if (JSON.stringify(tags) !== JSON.stringify(detail.tags)) fields.tags = tags
   const eligible = runs?.filter(r => editableCosts(r).length) ?? []
@@ -152,6 +156,10 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
           <MultiSelect searchable label="Tags" maxValues={24} data={[...TAG_OPTIONS.filter(t => t.value),
             ...detail.tags.filter(tag => !TAG_OPTIONS.some(t => t.value === tag)).map(value => ({ value, label:value }))]}
             value={tags} onChange={setTags} />
+          {detail.rare_regexes && (['potential','keeper'] as const).map(key =>
+            <TextInput key={key} label={key === 'potential' ? 'Potential regex' : 'Keeper regex'} maxLength={250}
+              description="Clear to remove this search." value={searches[key]}
+              onChange={event => setSearches({...searches,[key]:event.currentTarget.value})} />)}
           <Textarea label="Notes" autosize minRows={3} maxRows={10} value={notes} onChange={e => { touchedNotes.current = true; setNotes(e.currentTarget.value) }}
             description={notes.length.toLocaleString('en-US') + ' / 4,000 characters'} />
           <Text size="xs" c="dimmed">{notesMax === null ? 'The app and website show your full notes. Discord shows as much as fits.' : notesAllowanceText(notesMax, notes.length, true)}</Text>

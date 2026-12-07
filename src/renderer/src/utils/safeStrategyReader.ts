@@ -47,7 +47,10 @@ export class SafeStrategyReader {
   }
   async detail(identity: SafeIdentity, fresh = false): Promise<SafeDetail> {
     const path = safeDetailPath(identity)
-    const payload = await this.read(path + '?format=farm-profit-v2&naming=1').catch(error => {
+    const payload = await this.read(path + '?format=rare-regex-v1&naming=1').catch(error => {
+      if (error?.status !== 400) throw error
+      return this.read(path + '?format=farm-profit-v2&naming=1')
+    }).catch(error => {
       if (error?.status !== 400) throw error
       return this.read(path + '?format=farm-profit-v2')
     }).catch(error => {

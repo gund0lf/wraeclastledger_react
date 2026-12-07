@@ -1,3 +1,4 @@
+import { isRareRegexes } from './rareRegexes'
 import { validRunCovens, type CovensWire } from './covensWireValidator.mjs'
 import { AUTHOR_UUID } from './authorHandoff'
 import { normalizePublicAuthorName } from './authorNames'
@@ -135,11 +136,12 @@ const detailFields = scoped(shape({ ...common, notes: nullable(string(16000)), s
   continuation_setup: continuation, lifecycle: shape({ state: literal('current', 'frozen'), continuation_reason: nullable(reasons) }) }))
 export function parseSafeDetail(value: unknown) {
   const data = object(value)
-  const { first_naming_available, ...fields } = data
+  const { first_naming_available, rare_regexes, ...fields } = data
+  if (Object.hasOwn(data, 'rare_regexes') && !isRareRegexes(rare_regexes)) return bad()
   const detail = detailFields(fields)
   const eligible = Object.hasOwn(data, 'first_naming_available') && bool(first_naming_available)
   if (eligible && detail.attribution !== null) return bad()
-  return { ...detail, first_naming_available: eligible }
+  return { ...detail, first_naming_available: eligible, ...(isRareRegexes(rare_regexes) ? {rare_regexes} : {}) }
 }
 export const SAFE_SORTS = { activity: 'Latest activity', title: 'Strategy name', mod: 'Mod', maps: 'Maps', cost_per_map: 'Cost / map',
   profit_per_map: 'Div / map', net_profit: 'Net profit', total_invest: 'Total investment', score: 'Score', div_per_hour: 'Div / hour' } as const

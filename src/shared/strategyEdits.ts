@@ -1,5 +1,6 @@
+import { isStashSearch } from './rareRegexes'
 export interface StrategyRevision { strategy_id: string; revision: number }
-export interface StrategyFields { title?: string; tags?: string[]; notes?: string }
+export interface StrategyFields { title?: string; tags?: string[]; notes?: string; potential_regex?: string | null; keeper_regex?: string | null }
 export interface RunCorrection {
   ordinal: number
   chisel_price?: number
@@ -65,7 +66,8 @@ export function validStrategyEdit(v: unknown): v is StrategyEdit {
     new Set(i.runs.map(r => r.ordinal)).size === i.runs.length
   if (v.kind !== 'edit_strategy_details' || !allows(i, ['strategy_id','revision','fields']) || !object(i.fields)) return false
   const f = i.fields
-  return Object.keys(f).length > 0 && allows(f, ['title','tags','notes']) &&
+  return Object.keys(f).length > 0 && allows(f, ['title','tags','notes','potential_regex','keeper_regex']) &&
+    ['potential_regex','keeper_regex'].every(key => !(key in f) || f[key] === null || isStashSearch(f[key])) &&
     (!('title' in f) || validStrategyTitle(f.title)) &&
     (!('notes' in f) || clean(f.notes, 4000)) &&
     (!('tags' in f) || Array.isArray(f.tags) && f.tags.length <= 24 && new Set(f.tags).size === f.tags.length &&

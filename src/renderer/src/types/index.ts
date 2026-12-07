@@ -204,6 +204,7 @@ export interface ThreadSlot {
 }
 
 export interface SessionSettings {
+  rareMapRegexes?: import('../../../shared/rareRegexes').RareRegexes;
   freeInvestmentPrices?: string[];
   threadSlots?: ThreadSlot[];
   ember?: { name: string; price: number };

@@ -56,6 +56,7 @@ const stateDefaults = (): Record<string, unknown> => {
     'historyStoragePressure', 'manualRunTimer', 'manualTimerRecoveryMs',
     'overlayPreferences', 'overlayShortcutStatus', 'lootCurrencyMode',
     'authorPreferences',
+    'rareMapPresets',
   ]) delete state[key];
   return state;
 };

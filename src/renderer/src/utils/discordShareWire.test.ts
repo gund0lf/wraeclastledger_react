@@ -28,6 +28,13 @@ import {
   encodeDiscordShareBrotli,
 } from '../../../main/discordShareCompression';
 
+it('round trips optional strategy searches alongside the original run regex', () => {
+  const pair = { potential: '"potential"', keeper: '"keeper"' };
+  const entry = parsed({rareRegexes:pair});
+  const wire = buildDiscordSharePayload(entry);
+  expect(decodeDiscordSharePayload(wire)).toMatchObject({rareRegexes:pair,runRegex:entry.runRegex});
+});
+
 it('reads a 1.0.99 Covens share without inferring structured setup from its notes', () => {
   const parsed = decodeDiscordSharePayload(decodeDiscordShareBrotli(legacyCovens.wl3));
   expect(parsed).toMatchObject({ league: 'Covens', mapCount: 6, deliOrbType: 'Fine', deliOrbQty: 3 });

@@ -362,8 +362,10 @@ export function SafeStrategyDetail({ detail: d, onLoad, onContinue, onName, onSa
         {d.ancillary.gem_leveling && <Text size="xs">Gem leveling outside map profit: {safeNumber(d.ancillary.gem_leveling.count)} gems · Buy {safeNumber(d.ancillary.gem_leveling.buy_chaos, 'c')} · Sell {safeNumber(d.ancillary.gem_leveling.sell_chaos, 'c')} · Net {safeNumber(d.ancillary.gem_leveling.net_chaos, 'c')}</Text>}
       </Stack>
     </div>
-    {(d.setup.run_regex || d.setup.slam_regex) && <Stack gap={6} className="strategy-card-regex-wide" style={panelStyle}>
+    {(d.setup.run_regex || d.setup.slam_regex || d.rare_regexes?.potential || d.rare_regexes?.keeper) && <Stack gap={6} className="strategy-card-regex-wide" style={panelStyle}>
       {d.setup.run_regex && <RegexLine value={d.setup.run_regex} badge="Run" badgeColor="green" />}
+      {d.rare_regexes?.potential && <RegexLine value={d.rare_regexes.potential} badge="Potential" />}
+      {d.rare_regexes?.keeper && <RegexLine value={d.rare_regexes.keeper} badge="Keeper" />}
       {d.setup.slam_regex && <RegexLine value={d.setup.slam_regex} badge="Slam" badgeColor="orange" />}
     </Stack>}
     <Group className="strategy-card-actions">

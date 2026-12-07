@@ -55,6 +55,7 @@ export const FIELD_OWNERSHIP = {
   leagueOverride: 'user-preference-cache',
   atlasBonusByLeague: 'user-preference-cache',
   retrospectiveCloseouts: 'user-preference-cache',
+  rareMapPresets: 'user-preference-cache',
   regexBuilderGroups: 'user-preference-cache',
   scarabPresets: 'user-preference-cache',
   onboardingDismissed: 'user-preference-cache',

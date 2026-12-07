@@ -1,0 +1,30 @@
+.rare-workflow-options {
+  display: grid;
+  grid-template-columns: minmax(6rem, 11rem) minmax(0, 1fr);
+  gap: 12px;
+}
+.rare-workflow-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  text-align: left;
+  font-size: var(--mantine-font-size-xs);
+}
+.rare-workflow-options button:hover {
+  background: var(--mantine-color-dark-5);
+}
+.rare-workflow-options button[aria-pressed='true'] {
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+}
+.rare-workflow-rows button {
+  border-bottom: 1px solid var(--mantine-color-dark-4);
+}
+.rare-workflow-rows button > strong {
+  white-space: nowrap;
+}
+.rare-workflow-groups button {
+  border-radius: var(--mantine-radius-sm);
+}

@@ -1,3 +1,4 @@
+import { readRareMapPresets } from '../utils/rareMapPresets';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 import { v4 as uuidv4 } from 'uuid';
 import { newSessionAtlasUrl } from '../utils/atlasUrl';
@@ -247,6 +248,7 @@ function applyPreferences(preferences: JsonObject): Partial<SessionState> {
       ? preferences.atlasBonusByLeague as SessionState['atlasBonusByLeague'] : {},
     retrospectiveCloseouts: typeof preferences.retrospectiveCloseouts === 'object' && preferences.retrospectiveCloseouts !== null
       ? preferences.retrospectiveCloseouts as unknown as SessionState['retrospectiveCloseouts'] : {},
+    rareMapPresets: readRareMapPresets(preferences.rareMapPresets),
     regexBuilderGroups: Array.isArray(preferences.regexBuilderGroups)
       ? preferences.regexBuilderGroups as unknown as SessionState['regexBuilderGroups'] : [],
     scarabPresets: Array.isArray(preferences.scarabPresets)
@@ -312,6 +314,7 @@ function preferencePayload(state = useSessionStore.getState()): JsonObject {
     leagueOverride: state.leagueOverride,
     atlasBonusByLeague: state.atlasBonusByLeague,
     retrospectiveCloseouts: state.retrospectiveCloseouts,
+    rareMapPresets: state.rareMapPresets,
     regexBuilderGroups: state.regexBuilderGroups,
     scarabPresets: state.scarabPresets,
     onboardingDismissed: state.onboardingDismissed,
@@ -1087,7 +1090,7 @@ function installStoreSubscription(): void {
       state.discordTag !== previous.discordTag || state.regexSets !== previous.regexSets ||
       state.leagueOverride !== previous.leagueOverride || state.atlasBonusByLeague !== previous.atlasBonusByLeague ||
       state.retrospectiveCloseouts !== previous.retrospectiveCloseouts ||
-      state.regexBuilderGroups !== previous.regexBuilderGroups || state.scarabPresets !== previous.scarabPresets ||
+      state.rareMapPresets !== previous.rareMapPresets || state.regexBuilderGroups !== previous.regexBuilderGroups || state.scarabPresets !== previous.scarabPresets ||
       state.onboardingDismissed !== previous.onboardingDismissed ||
       state.lootCurrencyMode !== previous.lootCurrencyMode ||
       state.defaultExclusionPreset !== previous.defaultExclusionPreset ||

@@ -6,6 +6,7 @@
  * mirrors this positional schema, reconstructs the human export, and then
  * invokes its existing parser/validation path.
  */
+import { isRareRegexes } from '../../../shared/rareRegexes';
 import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate';
 import { validShareNotes } from '../../../shared/shareNotes.mjs';
@@ -227,7 +228,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
       parsed.excludedDrops.map((drop) => [drop.name, drop.value]),
       parsed.gemInfo ? [parsed.gemInfo.count, parsed.gemInfo.buy, parsed.gemInfo.sell, parsed.gemInfo.net] : null,
     ],
-    parsed.runRegex,
+    parsed.rareRegexes && Object.keys(parsed.rareRegexes).length ? [parsed.runRegex, parsed.rareRegexes] : parsed.runRegex,
     parsed.lootSummary ? compactShareLootSummary(parsed.lootSummary) : null,
     covens ? null : compactObservedDelirium(parsed.observedDelirium),
     ...(covens ? [covens] : []),
@@ -247,6 +248,14 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
       // Validate the envelope, then import only through the existing core path.
       if (buildAuthorSubmission(JSON.stringify(payload[1]), payload[2] as AuthorSubmissionMetadata) !== payloadJson) return null;
       payload = payload[1];
+    }
+    if (Array.isArray(payload) && [4,8,9,10].includes(payload[0]) && Array.isArray(payload[9])) {
+      const pair = payload[9];
+      if (!tuple(pair,2) || typeof pair[0] !== 'string' || !isRareRegexes(pair[1])) return null;
+      const base = [...payload];
+      base[9] = pair[0];
+      const decoded = decodeDiscordSharePayload(JSON.stringify(base));
+      return decoded ? { ...decoded, rareRegexes: pair[1] } : null;
     }
     if ((tuple(payload,14) && payload[0] === 9) || (tuple(payload,15) && payload[0] === 10)) {
       const costs = readBookedShareCosts(payload);

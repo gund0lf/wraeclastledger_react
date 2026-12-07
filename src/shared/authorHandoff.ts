@@ -24,7 +24,7 @@ export type AuthorRequest =
   | { action: 'editor-notes'; strategyId: string }
   | { action: 'editor-capabilities' }
   | { action: 'available' }
-  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1' | 'encounter-rolls-v1' }
+  | { action: 'share-formats'; format?: 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1' | 'encounter-rolls-v1' | 'rare-regex-v1' }
   | { action: 'read' | 'read-duplicate-description'; path: string }
   | { action: 'state' }
   | { action: 'share-results' }
@@ -106,7 +106,7 @@ export function closedAuthorObject(value: unknown, keys: string[]): value is Rec
     Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
 }
 // Older servers return their ordinary state document for an unrecognised format.
-export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1' | 'encounter-rolls-v1'): boolean | null {
+export function covensFormatSupport(state: unknown, format: 'covens-v1' | 'covens-costs-v1' | 'covens-enchants-v1' | 'covens-enchants-v2' | 'farm-profit-v2' | 'booked-item-costs-v1' | 'originator-costs-v1' | 'encounter-rolls-v1' | 'rare-regex-v1'): boolean | null {
   const fields = ['schema_version', 'epoch', 'author_actions_available']
   if (!closedAuthorObject(state, fields) && !closedAuthorObject(state, [...fields, 'share_formats'])) return null
   if (state.schema_version !== 1 || typeof state.epoch !== 'string' || !AUTHOR_UUID.test(state.epoch)
