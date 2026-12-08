@@ -2,11 +2,12 @@ import {
   Modal, Stack, Text, Alert, TextInput, NumberInput, Combobox, Pill, useCombobox,
   Textarea, Group, SegmentedControl, Divider, Button, CopyButton,
 } from '@mantine/core';
-import { cloneElement, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { IconBrandDiscord, IconCheck, IconPlus, IconPlaylistAdd, IconRefresh, IconLock } from '@tabler/icons-react';
+import { registerSessionInputDraft } from '../utils/sessionInputDrafts';
 import { useSessionKeys, useSessionStore } from '../store/useSessionStore';
 import { restoreShareDraft } from '../utils/shareDraft';
-import { postedCardExport, buildDiscordExport, hasShareDivinePrice } from '../utils/discordExport';
+import { postedCardExport, prepareDiscordExport, hasShareDivinePrice } from '../utils/discordExport';
 import { LEGACY_DELIRIUM_ORB_LIMIT } from '../../../shared/deliriumOrbs';
 import {
   buildDiscordSharePayload,
@@ -89,7 +90,7 @@ function ShareTagsField({ value, onChange, disabled, choices }: {
           styles={{ input: { background: COLOR.bgDeep, border: `1px solid ${COLOR.borderSoft}`, borderRadius: 4, width: '100%', margin: 0, marginBottom: 6 } }}
           onChange={(event) => { setSearch(event.currentTarget.value); dropdown.updateSelectedOptionIndex(); }} />
         <Combobox.Options style={{ maxHeight: 200, overflowY: 'auto' }}>
-          {options.map((tag) => <Combobox.Option key={tag} value={tag} className="share-name-option" style={{ whiteSpace: 'nowrap' }}>{label(tag)}</Combobox.Option>)}
+          {dropdown.dropdownOpened && options.map((tag) => <Combobox.Option key={tag} value={tag} className="share-name-option" style={{ whiteSpace: 'nowrap' }}>{label(tag)}</Combobox.Option>)}
           {!options.length && <Combobox.Empty>No matching tags</Combobox.Empty>}
         </Combobox.Options>
       </Combobox.Dropdown>}
@@ -257,10 +258,27 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const [shareTags,  setShareTags]  = useState<string[]>(initialTags);
   const [stratName,  setStratName]  = useState('');
   const [stratNotes, setStratNotes] = useState('');
+  const pendingDescription = useRef<typeof settings.shareDescription>(undefined);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const flushDescription = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    const description = pendingDescription.current;
+    pendingDescription.current = undefined;
+    const state = useSessionStore.getState();
+    if (description && state.sessionNonce === sessionNonce && state.activeSessionId === activeSessionId &&
+        state.currentSessionIdentity === currentSessionIdentity) state.updateSetting('shareDescription', description);
+  }, [sessionNonce, activeSessionId, currentSessionIdentity]);
+  useLayoutEffect(() => {
+    if (!opened) return;
+    const unregister = registerSessionInputDraft(flushDescription);
+    return () => { unregister(); flushDescription(); };
+  }, [opened, flushDescription]);
   const editDescription = (patch: Partial<NonNullable<typeof settings.shareDescription>>) => {
     const description = { title: stratName, notes: stratNotes, tags: shareTags, ...patch };
     setStratName(description.title); setStratNotes(description.notes); setShareTags(description.tags);
-    updateSetting('shareDescription', description);
+    pendingDescription.current = description;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(flushDescription, 350);
   };
   const [shareTracking, setShareTracking] = useState(false);
   const [sharePosted, setSharePosted] = useState(false);
@@ -392,7 +410,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
 
   // Re-sync tags when the modal is opened with new initial tags
   // (parent calls onOpen which triggers a new initialTags value)
-  useEffect(() => { setShareTags(useSessionStore.getState().settings.shareDescription?.tags ?? initialTags); }, [initialTags]);
+  useEffect(() => { setShareTags(pendingDescription.current?.tags ?? useSessionStore.getState().settings.shareDescription?.tags ?? initialTags); }, [initialTags]);
 
   // Prefill the session-time input from the Tier-1 local estimate (WP9):
   // computeTimeEstimate's activeMs already excludes break-like gaps, so the
@@ -425,7 +443,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   // Canonical wire value (minutes) derived from the flexible input; null when
   // empty or unparseable.
   const sessionMinutes = parseTimeInput(timeText);
-  const capturedTime = computeTimeEstimate(maps);
+  const capturedTime = useMemo(() => computeTimeEstimate(maps), [maps]);
   const manualTimerMs = manualRunTimerElapsed(manualRunTimer);
   const activeManifest = getManifest();
   const timeCaption = timeText.trim() === ''
@@ -436,21 +454,16 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         : /[a-z]/i.test(timeText) ? `Shared as ${sessionMinutes} min` : ''
       : 'Not recognized — use minutes (245) or hours (4h / 4.5h)';
 
-  // All math lives in utils/profit.ts via buildDiscordExport (WP1) — the export
-  // is guaranteed to match the Dashboard.
-  // This modal stays mounted in the workspace. A closed preview must not
-  // rebuild the loot evidence or start compact encoding during session restore.
-  const baseDiscordExport = useMemo(() => !opened ? '' : buildDiscordExport({
+  const formatExport = useMemo(() => opened ? prepareDiscordExport({
     maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-    stratName, stratNotes, shareTags, isGroupPlay,
-    groupSize: isGroupPlay ? groupSize : null,
-    sessionMinutes,
+    gameDataRevision: activeManifest.revision, gameDataPatchVersion: activeManifest.patchVersion,
+  }) : null, [opened, maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems,
+    investmentNeutralization, activeManifest.revision, activeManifest.patchVersion]);
+  const details = useMemo(() => ({
+    stratName, stratNotes, shareTags, isGroupPlay, groupSize: isGroupPlay ? groupSize : null, sessionMinutes,
     updateStrategyId: evidenceTargetId ? null : updateTargetId,
-    gameDataRevision: activeManifest.revision,
-    gameDataPatchVersion: activeManifest.patchVersion,
-  }), [opened, maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-       stratName, stratNotes, shareTags, isGroupPlay, groupSize, sessionMinutes,
-       updateTargetId, evidenceTargetId, activeManifest.revision, activeManifest.patchVersion]);
+  }), [stratName, stratNotes, shareTags, isGroupPlay, groupSize, sessionMinutes, updateTargetId, evidenceTargetId]);
+  const baseDiscordExport = useMemo(() => formatExport?.(details) ?? '', [formatExport, details]);
 
   useEffect(() => {
     if (!opened || !evidenceTargetId) {
@@ -499,55 +512,15 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   }, [opened, evidenceTargetId, evidenceCurrent, evidenceExpectedRevision,
       evidenceTargetFingerprint, evidenceFetchError, baseDiscordExport, maps]);
 
-  const discordExport = useMemo(() => {
-    if (!baseDiscordExport || !evidenceTargetId || !evidenceProof || evidenceExpectedRevision == null) {
-      return baseDiscordExport;
-    }
-    return buildDiscordExport({
-      maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-      stratName, stratNotes, shareTags, isGroupPlay,
-      groupSize: isGroupPlay ? groupSize : null,
-      sessionMinutes,
-      updateStrategyId: null,
-      evidence: {
-        targetStrategyId: evidenceTargetId,
-        expectedRevision: evidenceExpectedRevision,
-        runKey: evidenceProof.runKey,
-        runStartedAt: evidenceProof.runStartedAt,
-        runEndedAt: evidenceProof.runEndedAt,
-        setupFingerprint: evidenceProof.setupFingerprint,
-      },
-      gameDataRevision: activeManifest.revision,
-      gameDataPatchVersion: activeManifest.patchVersion,
-    });
-  }, [baseDiscordExport, evidenceTargetId, evidenceExpectedRevision, evidenceProof,
-      maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-      stratName, stratNotes, shareTags, isGroupPlay, groupSize, sessionMinutes,
-      activeManifest.revision, activeManifest.patchVersion]);
-
-  // Same export with EMPTY notes: the character budget derives the live notes
-  // cap from everything else in the card (exportBudget.ts). Cheap - the pure
-  // builder already runs per keystroke for the preview.
-  const discordExportNoNotes = useMemo(() => !opened ? '' : buildDiscordExport({
-    maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-    stratName, stratNotes: '', shareTags, isGroupPlay,
-    groupSize: isGroupPlay ? groupSize : null,
-    sessionMinutes,
-    updateStrategyId: evidenceTargetId ? null : updateTargetId,
-    evidence: evidenceTargetId && evidenceProof && evidenceExpectedRevision != null ? {
-      targetStrategyId: evidenceTargetId,
-      expectedRevision: evidenceExpectedRevision,
-      runKey: evidenceProof.runKey,
-      runStartedAt: evidenceProof.runStartedAt,
-      runEndedAt: evidenceProof.runEndedAt,
-      setupFingerprint: evidenceProof.setupFingerprint,
-    } : null,
-    gameDataRevision: activeManifest.revision,
-    gameDataPatchVersion: activeManifest.patchVersion,
-  }), [opened, maps, settings, verifiedAtlasRead, lootItems, baselineItems, baselineTotal, manualLootItems, investmentNeutralization,
-       stratName, shareTags, isGroupPlay, groupSize, sessionMinutes,
-       updateTargetId, evidenceTargetId, evidenceExpectedRevision, evidenceProof,
-       activeManifest.revision, activeManifest.patchVersion]);
+  const evidence = useMemo(() => evidenceTargetId && evidenceProof && evidenceExpectedRevision != null ? {
+    targetStrategyId: evidenceTargetId, expectedRevision: evidenceExpectedRevision,
+    runKey: evidenceProof.runKey, runStartedAt: evidenceProof.runStartedAt, runEndedAt: evidenceProof.runEndedAt,
+    setupFingerprint: evidenceProof.setupFingerprint,
+  } : null, [evidenceTargetId, evidenceProof, evidenceExpectedRevision]);
+  const discordExport = useMemo(() => evidence && formatExport
+    ? formatExport({ ...details, evidence }) : baseDiscordExport, [formatExport, details, evidence, baseDiscordExport]);
+  const discordExportNoNotes = useMemo(() => formatExport?.({ ...details, evidence, stratNotes: '' }) ?? '',
+    [formatExport, details, evidence]);
 
   const structured = useMemo(() => {
     try { return { fields: opened ? buildCovensShare(settings, maps, reviewedAtlas) : null, error: null }; }
@@ -562,12 +535,15 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     const parsed = discordExport && parseDiscordExport(discordExport);
     return parsed ? { ...parsed, ...(structured.fields ? {covens:structured.fields} : {}), rareRegexes:shareSearches } : null;
   }, [discordExport,structured.fields,shareSearches]);
+  const recordedCosts = useMemo(() => structured.fields ? computeCosts(settings, maps.length, maps) : undefined,
+    [structured.fields, settings, maps]);
   const authorCore = useMemo(() => {
     try { return parsedDiscordExport ? buildDiscordSharePayload(parsedDiscordExport, structured.fields ?? undefined,
-      structured.fields ? computeCosts(settings, maps.length, maps) : undefined) : ''; }
+      recordedCosts) : ''; }
     catch { return ''; } // The existing encoder reports the field/size error below.
-  }, [parsedDiscordExport, structured.fields, settings, maps]);
+  }, [parsedDiscordExport, structured.fields, recordedCosts]);
   const [discordWireResult, setDiscordWireResult] = useState<{
+    core?: string;
     wire: string;
     error: string | null;
     pending: boolean;
@@ -604,7 +580,7 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true, purchase, rolls))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
-          wire: result.token ?? '',
+          core: authorCore, wire: result.token ?? '',
           error: result.error
             ? `The compact Discord share could not be generated: ${result.error}`
             : null,
@@ -629,34 +605,30 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     }
     return () => { cancelled = true; };
   }, [parsedDiscordExport, authorCore, costsSupported, itemsSupported, authorReview, structured.fields]);
-  const discordWire = discordWireResult.wire;
+  const discordWire = discordWireResult.core === authorCore ? discordWireResult.wire : '';
   const discordWireError = discordWireResult.error;
-  const visibleExport = postedCardExport(discordExport, parsedDiscordExport);
-  const noNotes = parseDiscordExport(discordExportNoNotes);
-  const visibleNoNotes = postedCardExport(discordExportNoNotes, noNotes && structured.fields
-    ? { ...noNotes, covens: structured.fields } : null);
-  const budget = computeCompactShareBudget(
-    discordWire,
-    visibleExport,
-    visibleNoNotes,
-    stratNotes.length,
-    parsedDiscordExport?.lootSummary ?? null,
-  );
+  const visibleExport = useMemo(() => postedCardExport(discordExport, parsedDiscordExport), [discordExport, parsedDiscordExport]);
+  const visibleNoNotes = useMemo(() => {
+    const parsed = parseDiscordExport(discordExportNoNotes);
+    return postedCardExport(discordExportNoNotes, parsed && structured.fields ? { ...parsed, covens: structured.fields } : null);
+  }, [discordExportNoNotes, structured.fields]);
+  const lootSummary = parsedDiscordExport?.lootSummary ?? null;
+  const budget = useMemo(() => computeCompactShareBudget(discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary),
+    [discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary]);
   const submissionLimit = budget.fitsDirectWire
     ? DISCORD_MSG_LIMIT
     : DISCORD_SHARE_COMMAND_MAX;
-  const postedCardPreview = postedDetails?.preview ?? compactPostedCardPreview(
-    visibleExport,
-    parsedDiscordExport?.lootSummary ?? null,
-  );
+  const postedCardPreview = useMemo(() => postedDetails?.preview ?? compactPostedCardPreview(visibleExport, lootSummary),
+    [postedDetails?.preview, visibleExport, lootSummary]);
   // Ended/missing league blocks sharing outright (decided 2026-07-19): the
   // server rejects it anyway - stop the wasted export at the source.
   const leagueBlock = leagueShareBlock(settings.leagueName);
 
-  const shareMissingFields = missingShareFields(parseDiscordExport(baseDiscordExport));
+  const shareMissingFields = missingShareFields(parsedDiscordExport);
   const missingDivinePrice = !hasShareDivinePrice(settings.divinePrice);
   const tagIssue = evidenceTargetId ? null : shareTagIssue(shareTags, settings.leagueName, initialTags);
-  const tagChoices = ALL_TYPE_TAGS.filter(tag => !shareTagIssue([tag], settings.leagueName, initialTags));
+  const tagChoices = useMemo(() => ALL_TYPE_TAGS.filter(tag => !shareTagIssue([tag], settings.leagueName, initialTags)),
+    [initialTags, settings.leagueName]);
   const costFormatNeeded = Boolean(structured.fields && authorCore && [9, 10].includes(JSON.parse(authorCore)[0]));
   const formatIssue = !structured.fields ? null
     : canShareCovens === 'unknown' ? COVENS_CHECK_FAILED
@@ -760,7 +732,8 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     (currentShareTarget?.state === 'ready' || (!currentShareTarget && !!returnTarget));
   const switchDestination = () => {
     if (!canSwitchDestination) return;
-    editDescription({});
+    pendingDescription.current = { title: stratName, notes: stratNotes, tags: shareTags };
+    flushDescription();
     if (currentShareTarget?.state === 'ready') {
       setReturnTarget(currentShareTarget);
       focusTitle.current = true;

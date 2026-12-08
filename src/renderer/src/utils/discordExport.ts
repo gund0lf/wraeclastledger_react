@@ -101,19 +101,15 @@ export function hasShareDivinePrice(price: number): boolean {
   return Number.isFinite(price) && price > 0;
 }
 
-export function buildDiscordExport(input: DiscordExportInput): string {
+type ShareDetails = Pick<DiscordExportInput, 'stratName' | 'stratNotes' | 'shareTags' | 'isGroupPlay'
+  | 'groupSize' | 'sessionMinutes' | 'updateStrategyId' | 'evidence'>;
+
+/** Capture map and loot evidence once, then format each preview from the same figures. */
+export function prepareDiscordExport(input: Omit<DiscordExportInput, keyof ShareDetails>) {
   const { maps, settings, lootItems, baselineTotal, investmentNeutralization } = input;
-  if (!hasShareDivinePrice(settings.divinePrice)) return '';
+  if (!hasShareDivinePrice(settings.divinePrice)) return () => '';
   const baselineItems = input.baselineItems ?? [];
   const manualLootItems = input.manualLootItems ?? [];
-  const inlineText = (value: string | undefined): string =>
-    value?.trim().replace(/\s*[\r\n]+\s*/g, ' ') ?? '';
-  const stratName   = inlineText(input.stratName);
-  const stratNotes  = input.stratNotes?.replace(/\r\n?/g, '\n').trim() ?? '';
-  const shareTags   = input.shareTags ?? [];
-  const isGroupPlay = input.isGroupPlay ?? false;
-  const groupSize   = input.groupSize ?? null;
-  const sessionMinutes = input.sessionMinutes ?? null;
   // Atlas points ride along from settings (captured by AtlasTreeModule);
   // both must be present and sane or the line is suppressed (no claim).
   const atlasPts    = settings.atlasPoints ?? null;
@@ -155,14 +151,11 @@ export function buildDiscordExport(input: DiscordExportInput): string {
   const avgScarabs = trimmedMean(maps.map((m) => m.moreScarabs));
 
   const allInPerMap = n > 0 ? profit.totalInvest / n : profit.perMapBase;
-  if (input.updateStrategyId && input.evidence) {
-    throw new TypeError('Discord export cannot be both an update and evidence');
-  }
   const gameDataRevision = input.gameDataRevision ?? null;
   const gameDataPatchVersion = input.gameDataPatchVersion?.trim() ?? '';
   const hasGameDataProvenance = Number.isInteger(gameDataRevision)
     && gameDataRevision! > 0 && gameDataPatchVersion.length > 0;
-  return formatDiscordExport({
+  const run = {
     mapCount: n, mapType: settings.mapType, multiplier,
     avgQuant, avgRarity, avgPack, avgCurr, perMapCost: allInPerMap,
     totalInvest: profit.totalInvest, totalReturn: profit.lootGain, netProfit: profit.net,
@@ -180,8 +173,6 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     gameDataPatchVersion: hasGameDataProvenance ? gameDataPatchVersion : null,
     multiplyingModifiersAllocated: threadDevice ? null : multiplyingModifiers.source !== 'off',
     multiplyingModifiersFragmentCount: threadDevice ? null : multiplyingModifiers.count,
-    strategyName: stratName, strategyNotes: stratNotes, typeTags: shareTags,
-    isGroupPlay, groupSize, sessionMinutes,
     excludedDrops: profit.excludedDrops,
     gemInfo: settings.advGemCount > 0 ? { count: settings.advGemCount,
       buy: settings.advGemCount * settings.advGemBuyPrice,
@@ -189,15 +180,34 @@ export function buildDiscordExport(input: DiscordExportInput): string {
     runRegex: n > 0 ? generateRunRegex({ avgQuant: rewards ? observedMean(rewards.atlas_drops) ?? 0 : drops.atlasCount ? drops.atlas : avgQuant, avgPack, avgCurr, avgRarity, avgScarabs,
       atlasDrops: drops.atlasCount > 0, avgThreads: rewards ? observedMean(rewards.more_threads) ?? 0 : drops.threads }, []) : '',
     observedModAverage: usesObservedMods ? observedModAverage : null,
-    updateStrategyId: input.updateStrategyId ?? null,
-    evidenceTargetStrategyId: input.evidence?.targetStrategyId ?? null,
-    evidenceExpectedRevision: input.evidence?.expectedRevision ?? null,
-    evidenceRunKey: input.evidence?.runKey ?? null,
-    evidenceRunStartedAt: input.evidence?.runStartedAt ?? null,
-    evidenceRunEndedAt: input.evidence?.runEndedAt ?? null,
-    setupFingerprint: input.evidence?.setupFingerprint ?? null,
     lootSummary,
-  }, undefined, stats);
+  };
+  const lootLine = lootSummary ? lootSummaryWireLine(lootSummary) : undefined;
+  return (details: ShareDetails) => {
+    if (details.updateStrategyId && details.evidence) {
+      throw new TypeError('Discord export cannot be both an update and evidence');
+    }
+    return formatDiscordExport({
+      ...run,
+      strategyName: details.stratName?.trim().replace(/\s*[\r\n]+\s*/g, ' ') ?? '',
+      strategyNotes: details.stratNotes?.replace(/\r\n?/g, '\n').trim() ?? '',
+      typeTags: details.shareTags ?? [],
+      isGroupPlay: details.isGroupPlay ?? false,
+      groupSize: details.groupSize ?? null,
+      sessionMinutes: details.sessionMinutes ?? null,
+      updateStrategyId: details.updateStrategyId ?? null,
+      evidenceTargetStrategyId: details.evidence?.targetStrategyId ?? null,
+      evidenceExpectedRevision: details.evidence?.expectedRevision ?? null,
+      evidenceRunKey: details.evidence?.runKey ?? null,
+      evidenceRunStartedAt: details.evidence?.runStartedAt ?? null,
+      evidenceRunEndedAt: details.evidence?.runEndedAt ?? null,
+      setupFingerprint: details.evidence?.setupFingerprint ?? null,
+    }, undefined, stats, lootLine);
+  };
+}
+
+export function buildDiscordExport(input: DiscordExportInput): string {
+  return prepareDiscordExport(input)(input);
 }
 
 type DiscordExportPresentation = Omit<DiscordImport, 'slamRegex' | 'operation' | 'operationError'
@@ -230,7 +240,8 @@ export function postedCardExport(raw: string, parsed: DiscordImport | null): str
 
 /** Render recorded values directly. No session, catalogue or profit calculation
  * belongs here: the same formatter also displays the exact accepted payload. */
-export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: string[], stats = p.covens?.map_stats): string {
+export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: string[], stats = p.covens?.map_stats,
+  lootLine = p.lootSummary ? lootSummaryWireLine(p.lootSummary) : undefined): string {
   const percent = (key: 'rarity' | 'pack' | 'currency', legacy: number) => {
     if (!stats) return legacy.toFixed(0) + '%';
     const mean = observedMean(stats[key]);
@@ -343,6 +354,6 @@ export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: s
       `${E.gem.uni} **Gem leveling:** ${p.gemInfo.count} gems | buy ${p.gemInfo.buy.toFixed(0)}c | sell ${p.gemInfo.sell.toFixed(0)}c | net ${p.gemInfo.net >= 0 ? '+' : ''}${p.gemInfo.net.toFixed(0)}c *(excluded from map profit)*`
     ] : []),
     ...(regexBlock ? [regexBlock] : []),
-    ...(p.lootSummary ? [lootSummaryWireLine(p.lootSummary)] : []),
+    ...(lootLine ? [lootLine] : []),
   ].join('\n');
 }

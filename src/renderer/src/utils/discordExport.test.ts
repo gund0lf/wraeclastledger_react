@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { SessionSettings, LootItem } from '../types';
-import { buildDiscordExport, formatDiscordExport, postedCardExport, ExportMapStats, type DiscordExportInput } from './discordExport';
+import { buildDiscordExport, prepareDiscordExport, formatDiscordExport, postedCardExport, ExportMapStats, type DiscordExportInput } from './discordExport';
 import { lootSummaryWireLine } from './lootSummary';
 import { compactPostedCardPreview } from './exportBudget';
 import { parseDiscordExport } from './parseDiscordExport';
@@ -71,6 +71,21 @@ const lootItems: LootItem[] = [
   { id: 'b', name: 'Enhance Support - 4/0 corrupted', tab: 'gemy', quantity: '9', price: '', total: 3600, excluded: true },
 ];
 const baselineTotal = 100000;
+
+it('formats successive edits and the empty-notes preview from the same run', () => {
+  const format = prepareDiscordExport({ maps, settings: settings(), lootItems, baselineTotal, investmentNeutralization: 0 });
+  const first = { stratName: 'First', stratNotes: 'First notes', shareTags: ['breach'], sessionMinutes: 45 };
+  const last = { ...first, stratName: 'Final', stratNotes: 'Final notes', sessionMinutes: 51 };
+  const initial = parseDiscordExport(format(first))!;
+  const edited = parseDiscordExport(format(last))!;
+  expect(parseDiscordExport(format({ ...last, stratNotes: '' }))?.strategyNotes).toBe('');
+  expect(initial.strategyName).toBe('First');
+  expect(edited.strategyName).toBe('Final');
+  expect(edited.strategyNotes).toBe('Final notes');
+  expect(edited.sessionMinutes).toBe(51);
+  expect(edited.netProfit).toBe(initial.netProfit);
+  expect(edited.lootSummary).toEqual(initial.lootSummary);
+});
 
 const build = () => buildDiscordExport({
   maps, settings: settings(), lootItems, baselineTotal,

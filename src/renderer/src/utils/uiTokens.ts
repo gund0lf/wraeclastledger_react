@@ -6,6 +6,8 @@ import { createTheme } from '@mantine/core'
 export const COLOR = {
   // Status / semantic accents
   profit: '#51cf66',
+  wealthProfit: '#80d599',
+  wealthTitle: '#dcc18c',
   loss: '#ff6b6b',
   accent: '#74c0fc', // light-blue emphasis text / values
   accentStrong: '#4dabf7',
@@ -71,7 +73,8 @@ export const FONT = {
   md: 13,
   stat: 15, // stat-tile values
   lg: 16,
-  xl: 18
+  xl: 18,
+  wealthTotal: 23
 } as const
 
 // App-wide Mantine theme (wired in main.tsx)

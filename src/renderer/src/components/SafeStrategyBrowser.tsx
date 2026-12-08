@@ -125,7 +125,7 @@ export function SafeStrategyBrowser(props: BrowserProps) {
 function BrowserScreen({ onShare, onImport, applySetup, runAction, onLoadPersonal, message, authorId, profileBack }:
   BrowserProps & { authorId?: string; profileBack?: () => void }) {
   const [view, setView] = useState('current'), [league, setLeague] = useState(activeKnownLeagues()[0] ?? '')
-  const [summaryLeague, setSummaryLeague] = useState(() => activeKnownLeagues()[0] ?? '')
+  const [allTimeWealth, setAllTimeWealth] = useState(false)
   const [search, setSearch] = useState(''), [tags, setTags] = useState<string[]>([]), [group, setGroup] = useState('all')
   const [mapType, setMapType] = useState(''), [since, setSince] = useState('all'), [min, setMin] = useState('')
   const [sort, setSort] = useState<SafeSort>('activity'), [order, setOrder] = useState<'asc' | 'desc'>('desc')
@@ -185,7 +185,7 @@ function BrowserScreen({ onShare, onImport, applySetup, runAction, onLoadPersona
   const chooseRun: CardAction = (detail, onError) => { actions.invalidate(); setCandidate({ detail, onError }); setOperation('evidence'); setSource('current') }
   const boardActions = { invalidate: actions.invalidate, onLoad: load, onContinue: chooseRun, onName: setNaming }
   const toolbar: BoardToolbar = (total, loading, refresh) => authorId
-    ? <AuthorProfileHeader id={authorId} league={summaryLeague} onLeague={setSummaryLeague} refreshList={refresh} />
+    ? <AuthorProfileHeader id={authorId} selectedLeague={league} allTime={allTimeWealth} onAllTime={setAllTimeWealth} refreshList={refresh} />
     : <Group justify="space-between" py={2}>
     <Group gap="xs" wrap="nowrap"><SegmentedControl size="xs" value={view} onChange={setView}
       data={[{ value: 'current', label: 'Live' }, { value: 'frozen', label: 'Retrospectives' }]} />

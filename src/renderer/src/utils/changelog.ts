@@ -10,6 +10,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.133', date: '2026-12-08', changes: [
+    'Share My Session responds faster while typing in large sessions.',
+    'Generational Wealth on author profiles now follows the League filter. The redesigned card shows the selected period and map count. All time is still available.',
+  ] },
   { version: '1.0.132', date: '2026-12-07', changes: [
     'Rare Map Workflow (experimental) generates Potential and Keeper searches with presets and chisel adjustment. Attach each search when sharing, then replace or remove it in Edit strategy.',
   ] },
