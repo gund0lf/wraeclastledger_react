@@ -168,6 +168,7 @@ export function isWorkingSessionMeaningful(
     ...Object.keys(state.settings),
   ] as (keyof SessionSettings)[]);
   for (const key of settingKeys) {
+    if (key === 'chiselRows' && !state.settings.chiselRows?.length) continue;
     if (key === 'threadSlots' && !state.settings.threadSlots?.some(slot => slot.name)) continue;
     if (key === 'ember' && !state.settings.ember?.name) continue;
     if (key === 'deliriumOrbSpend' && !state.settings.deliriumOrbSpend?.length) continue;

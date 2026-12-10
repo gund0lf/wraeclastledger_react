@@ -1,4 +1,5 @@
-import { Alert, Divider, Group, NumberInput, Stack, Text } from '@mantine/core';
+import { Group, NumberInput, Stack, Text } from '@mantine/core';
+import { COLOR, FONT } from '../utils/uiTokens';
 import type { SetupHistory } from '../../../shared/strategySetupCode';
 import { formatActiveTime } from '../utils/timeEstimate';
 
@@ -6,8 +7,9 @@ const chaos = (value: number | null): string => value === null ? '–' : `${valu
 const historical = (value: number | null, divines: number | null): string =>
   value !== null ? chaos(value) : divines !== null ? `${divines.toFixed(3)}d` : '–';
 
-export function SetupHistoryPreview({ history: h, approximateTotals, divinePrice, panelDivinePrice, onDivinePrice }: {
+export function SetupHistoryPreview({ history: h, approximateTotals, divinePrice, panelDivinePrice, onDivinePrice, stats }: {
   history: SetupHistory;
+  stats: React.ReactNode;
   approximateTotals?: { totalInvest: boolean; netProfit: boolean };
   divinePrice: number;
   panelDivinePrice: number;
@@ -17,23 +19,33 @@ export function SetupHistoryPreview({ history: h, approximateTotals, divinePrice
   const perMapNow = netNow !== null && h.maps !== null && h.maps > 0 ? netNow / h.maps : null;
   const investPrefix = approximateTotals?.totalInvest && h.totalInvest !== null ? '\u2248' : '';
   const netPrefix = approximateTotals?.netProfit && h.netProfit !== null ? '\u2248' : '';
-  return <>
-    <Divider label={h.runs !== null && h.runs > 1 ? `Historical results · ${h.runs} runs` : 'Historical results'} labelPosition="left" />
-    <Group gap="lg" wrap="wrap">
-      <Stack gap={0}><Text size="xs" c="dimmed">Per map cost</Text><Text size="sm" fw={600}>{chaos(h.costPerMap)}</Text></Stack>
-      <Stack gap={0}><Text size="xs" c="dimmed">Total invest</Text><Text size="sm" fw={600}>{investPrefix}{historical(h.totalInvest, h.historicalInvestDivines)}</Text></Stack>
-      <Stack gap={0}><Text size="xs" c="dimmed">Net profit</Text><Text size="sm" fw={600}
-        c={(h.netProfit ?? h.historicalNetDivines ?? 0) >= 0 ? 'green' : 'red'}>{netPrefix}{historical(h.netProfit, h.historicalNetDivines)}</Text></Stack>
-      <Stack gap={0}><Text size="xs" c="dimmed">Divine at time</Text><Text size="sm" fw={600}>
-        {h.divinePrice !== null ? chaos(h.divinePrice) : h.runs !== null && h.runs > 1 ? 'Varied / unrecorded' : '–'}</Text></Stack>
-      <Stack gap={0}><Text size="xs" c="dimmed">Recorded time</Text><Text size="sm" fw={600}>
-        {h.timedMaps !== 0 && h.minutes !== null ? formatActiveTime(h.minutes * 60_000) : '–'}</Text>
-        {h.timedMaps !== null && h.timedMaps !== h.maps && <Text size="xs" c="dimmed">{h.timedMaps} timed maps</Text>}</Stack>
+  return <Stack gap={10} pt={4}>
+    <Group justify="space-between" align="center" gap={6}>
+      <Group gap={8} align="baseline">
+        <Text size="sm" fw={600}>Recorded results</Text>
+        <Text size="xs" c={COLOR.textDim}>{[h.maps != null && h.maps + (h.maps === 1 ? ' map' : ' maps'), h.runs != null && h.runs + (h.runs === 1 ? ' run' : ' runs')].filter(Boolean).join(' · ')}</Text>
+      </Group>
+      {h.netPerMapDivines != null && <Text fw={700} size="md" c={h.netPerMapDivines >= 0 ? COLOR.wealthProfit : COLOR.loss}>{h.netPerMapDivines.toFixed(3)}d <Text span c={COLOR.textDim} fw={400} size="xs">/ map</Text></Text>}
     </Group>
-    {(investPrefix || netPrefix) && <Text size="xs" c="dimmed">
-      Totals converted from rounded Discord Divine amounts are approximate.
-    </Text>}
-    <Divider label="At Your Divine Price" labelPosition="left" />
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(98px,1fr))',gap:6,fontVariantNumeric:'tabular-nums'}}>
+      {[
+        ['Cost / map',chaos(h.costPerMap)],
+        ['Investment',investPrefix + historical(h.totalInvest,h.historicalInvestDivines)],
+        ['Net profit',netPrefix + historical(h.netProfit,h.historicalNetDivines)],
+        ['Divine price',h.divinePrice !== null ? chaos(h.divinePrice) : h.runs !== null && h.runs > 1 ? 'Varied / unrecorded' : '–'],
+        ['Time',h.timedMaps !== 0 && h.minutes !== null ? formatActiveTime(h.minutes*60_000) : '–']
+      ].map(([label,value])=><div key={label} style={{background:COLOR.bgRaised,borderRadius:5,padding:'8px 10px',overflowWrap:'anywhere'}}>
+        <Text size="xs" c={COLOR.textDim}>{label}</Text>
+        <Text fw={600} size="sm" c={label==='Net profit' && value!=='–' ? ((h.netProfit ?? h.historicalNetDivines ?? 0) >= 0 ? COLOR.profit : COLOR.loss) : COLOR.text}>{value}</Text>
+        {label==='Time' && h.timedMaps !== null && h.timedMaps !== h.maps && <Text size="xs" c="dimmed">{h.timedMaps} timed maps</Text>}
+      </div>)}
+    </div>
+    {(investPrefix || netPrefix) && <Text size="xs" c={COLOR.textDim}>Totals converted from rounded Discord Divine amounts are approximate.</Text>}
+    {stats}
+    <details>
+      <summary style={{cursor:'pointer',color:COLOR.accent,fontSize:FONT.body}}>Compare at your Divine price</summary>
+      <Stack gap={7} mt={8}>
+
     <Group gap="xs" align="flex-end">
       <NumberInput label="Current divine price" value={divinePrice} onChange={(v) => onDivinePrice(Number(v))}
         min={0} suffix="c" size="xs" w={140} />
@@ -48,10 +60,8 @@ export function SetupHistoryPreview({ history: h, approximateTotals, divinePrice
         {h.netPerMapDivines === null ? '–' : `${h.netPerMapDivines.toFixed(3)}d/map`}
         {h.divinePrice !== null ? ` at ${h.divinePrice}c div` : ''}</Text></Stack>
     </Group>
-    <Alert color="blue" variant="light" p="xs"><Text size="xs">
-      Historical information is for inspection. Chaos values stay fixed; only their Divine equivalent changes.
-      {h.netProfit === null ? ' Complete Chaos totals are unrecorded, so the current-price comparison is unavailable.' : ''}
-      {' '}Load Build Settings leaves new-run prices empty.
-    </Text></Alert>
-  </>;
+        <Text size="xs" c={COLOR.textDim}>{h.netProfit === null ? "The recorded Chaos total is unavailable for comparison." : "This changes the Divine equivalent only. Recorded Chaos totals stay the same."}</Text>
+      </Stack>
+    </details>
+  </Stack>;
 }

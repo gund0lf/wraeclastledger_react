@@ -14,7 +14,7 @@ it('keeps historical economics and the inspection-only Divine comparison visible
   const markup = render({ ...emptyHistory(), maps: 60, runs: 1, costPerMap: 208, totalInvest: 12480,
     netProfit: 41730.1, divinePrice: 379, netPerMapDivines: 1.835, minutes: 160, timedMaps: 60 });
   for (const text of ['208.0c', '12480.0c', '41730.1c', '379.0c', '+104.33d', '1.739d',
-    'Historical information is for inspection', 'Load Build Settings leaves new-run prices empty']) expect(markup).toContain(text);
+    'Compare at your Divine price', 'This changes the Divine equivalent only. Recorded Chaos totals stay the same.']) expect(markup).toContain(text);
   expect(markup).not.toContain('approximate');
 });
 

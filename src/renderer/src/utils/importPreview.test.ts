@@ -5,6 +5,7 @@ import fixture from './fixtures/public-setup-code.json';
 import { buildImportPreview } from './importPreview';
 import { parseDiscordExport } from './parseDiscordExport';
 import { discordImportSource } from './strategyImportSource';
+import { buildSetupOnlyImportPlan } from './setupOnlyImport';
 
 it('presents the same recorded fields from a legacy Discord token and a website code', () => {
   const run = decodeDiscordSharePayload(decodeDiscordShareBrotli(fixture.wl3))!;
@@ -48,4 +49,30 @@ it('preserves invalid-operation blocking on legacy imports', () => {
   const run = decodeDiscordSharePayload(decodeDiscordShareBrotli(fixture.wl3))!;
   run.operationError = 'invalid_operation_marker';
   expect(buildImportPreview({ kind: 'discord', value: run }).operationError).toBe('invalid_operation_marker');
+});
+
+it('shows both setup types without carrying over counts or prices', () => {
+  const setup = {version: 1, kind: 'setup', title: 'Mixed', league: 'Covens', notes: '', mapType: '6-mod',
+    chisel: null, chiselTypes: ['Avarice','Divination'], scarabs: [], delirium: null, astrolabe: null, atlasTreeUrl: null, runRegex: ''} as const;
+  const preview = buildImportPreview({kind:'setup',value:{...setup,scarabs:[],chiselTypes:[...setup.chiselTypes]}});
+  expect(preview.chiselTypes).toEqual(['Avarice','Divination']);
+  expect(preview.history).toBeNull();
+  const run = decodeDiscordSharePayload(decodeDiscordShareBrotli(fixture.wl3))!;
+  run.chiselTypes = [...setup.chiselTypes];
+  expect(buildImportPreview({kind:'discord',value:run}).chiselTypes).toEqual(preview.chiselTypes);
+});
+
+it('keeps recorded costs in the preview and out of the setup sent to a fresh session', () => {
+  const run = decodeDiscordSharePayload(decodeDiscordShareBrotli(fixture.wl3))!;
+  const recorded = buildImportPreview({kind:'discord',value:run}).history!;
+  const value: import('../../../shared/strategySetupCode').StrategySetupCode = {version:1,kind:'setup',title:'Mixed',
+    notes:'',league:'Covens',mapType:'6-mod',chisel:null,chiselTypes:['Avarice','Divination'],scarabs:[],
+    delirium:null,astrolabe:null,atlasTreeUrl:null,runRegex:''};
+  const result = {kind:'setup' as const,value,recorded};
+  expect(buildImportPreview(result).history).toEqual(recorded);
+  expect(result.value).not.toHaveProperty('history');
+  const plan = buildSetupOnlyImportPlan(result.value);
+  expect(plan.investment.chiselTypes).toEqual(['Avarice','Divination']);
+  expect(plan.investment).not.toHaveProperty('chiselPrice');
+  expect(plan.investment).not.toHaveProperty('chiselRows');
 });

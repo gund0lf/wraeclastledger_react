@@ -219,6 +219,9 @@ export function StrategyEditor({ detail, runs, features, canName, onName, close,
                   map && p.added>0 && (items.length>0 || f.amount!==0) ? row('↳ Added map cost · '+p.run.observed.map_count+' maps',0,p.added) : null,
                   ...items.map(item=><Table.Tr key={item.key}><Table.Td>↳ {itemName(item)}</Table.Td><Table.Td ta="right">{safeNumber(item.before,'c')}</Table.Td><Table.Td ta="right">{safeNumber(item.after,'c')}</Table.Td></Table.Tr>)]
               })}
+                {p.run.chisel_rows && p.correction.chisel_prices?.length ? row('Chisel spend',
+                  p.run.chisel_rows.reduce((sum,r)=>sum+r.price*r.maps/(r.split?2:1),0),
+                  p.run.chisel_rows.reduce((sum,r)=>sum+(p.correction.chisel_prices?.find(change=>change.name===r.name)?.price ?? r.price)*r.maps/(r.split?2:1),0)) : null}
                 {chisel && row('Chisel spend',chisel.price*chisel.maps/(chisel.split?2:1),p.correction.chisel_price!*chisel.maps/(chisel.split?2:1))}
                 {row('Investment',p.run.economics.total_invest_chaos,p.investment,'c',true)}
                 {row('Net profit',p.run.economics.net_profit_chaos,p.net,'c',true)}

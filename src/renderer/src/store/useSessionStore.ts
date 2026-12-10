@@ -494,7 +494,7 @@ export const useSessionStore = create<SessionStoreState>()(
     (set, get) => ({
       maps: [], lootItems: [], baselineItems: [], csvSources: {}, baselineTotal: 0, manualLootItems: [], manualStatistics: {},
       manualRunTimer: { ...EMPTY_MANUAL_RUN_TIMER }, manualTimerRecoveryMs: null,
-      settings: { ...DEFAULT_SETTINGS },
+      settings: { ...DEFAULT_SETTINGS, chiselRows: [] },
       authorPreferences: emptyAuthorPreferences(),
       setAuthorPreferences: (value) => set({ authorPreferences: parseAuthorPreferences(value) }),
       discordTag: DEFAULT_DISCORD_TAG, regexSets: [...DEFAULT_REGEX_SETS],
@@ -1046,7 +1046,7 @@ export const useSessionStore = create<SessionStoreState>()(
           investmentNeutralization: 0,
           investmentDismissed: false,
           settings: {
-            ...DEFAULT_SETTINGS,
+            ...DEFAULT_SETTINGS, chiselRows: [],
             leagueName: known ?? '',
             atlasTreeUrl: newSessionAtlasUrl(known),
             atlasBonus: seededBonus,

@@ -1,3 +1,4 @@
+import { chiselInvestment } from './chiselInvestment';
 import { enchantInvestment } from './mapEnchants';
 import { deviceInvestment } from './profit';
 import type { SessionSettings } from '../types';
@@ -38,7 +39,10 @@ export function investmentCompleteness(settings: SessionSettings, maps: readonly
   const chiselConfigured = settings.chiselUsed
     || settings.chiselType.trim().length > 0
     || touchedNumber(settings.chiselPrice);
-  const chisel = status(
+  const projected = chiselInvestment(settings, maps);
+   const chisel = !projected.legacy
+     ? status(projected.active.length > 0 || projected.invalid, !projected.incomplete)
+     : status(
     chiselConfigured,
     settings.chiselType.trim().length > 0 && positive(settings.chiselPrice),
   );

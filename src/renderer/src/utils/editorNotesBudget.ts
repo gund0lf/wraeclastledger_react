@@ -10,7 +10,8 @@ export function editorNotesMax(d: SafeDetail, run: SafeRun | undefined, title: s
   const costs = run.cost_breakdown ?? run.display_cost_breakdown
   const setup = d.setup, e = run.economics, o = run.observed
   const gem = d.ancillary.gem_leveling
-  const card: DiscordImport = {
+  const card: DiscordImport & { chiselRows?: SafeRun["chisel_rows"] } = {
+    chiselRows: run.chisel_rows,
     strategyName: title.trim(), typeTags: tags, strategyNotes: '', operation: null, operationError: null,
     updateStrategyId: null, evidenceTargetStrategyId: null, evidenceExpectedRevision: null, evidenceRunKey: null,
     evidenceRunStartedAt: null, evidenceRunEndedAt: null, setupFingerprint: null, lootSummary: null, lootSummaryInvalid: false,
@@ -36,7 +37,7 @@ export function editorNotesMax(d: SafeDetail, run: SafeRun | undefined, title: s
   }
   const body = postedCardExport(formatDiscordExport(card), card)
   const caption = d.loot?.rows.length ? '**Loot breakdown:** ' + d.loot.rows.length + ' item rows\n\n' : ''
-  return computeCompactShareBudget('', caption + body, caption + body, 0, null).notesMax
+  return computeCompactShareBudget('', caption + body, caption + body, 0, null, !!run.chisel_rows?.length).notesMax
 }
 
 export function notesAllowanceText(max: number, used: number, editedCard = false) {

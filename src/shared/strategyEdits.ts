@@ -4,6 +4,7 @@ export interface StrategyFields { title?: string; tags?: string[]; notes?: strin
 export interface RunCorrection {
   ordinal: number
   chisel_price?: number
+  chisel_prices?: Array<{name: string; price: number}>
   map_and_rolling_chaos?: number
   threads_after_savings_chaos?: number
   item_costs?: import('./runCostItems.mjs').ItemEdit[]
@@ -34,10 +35,17 @@ function amount(value: unknown, maximum: number) {
 }
 function validRun(row: unknown): row is RunCorrection {
   if (!object(row) || !Number.isInteger(row.ordinal) || Number(row.ordinal) < 1 || Number(row.ordinal) > 100 ||
-    Object.keys(row).length < 2 || !allows(row, ['ordinal','chisel_price','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices','item_costs'])) return false
+    Object.keys(row).length < 2 || !allows(row, ['ordinal','chisel_prices','chisel_price','map_and_rolling_chaos','threads_after_savings_chaos','enchant_prices','item_costs'])) return false
   for (const key of ['map_and_rolling_chaos', 'threads_after_savings_chaos'])
     if (key in row && !amount(row[key], 1e12)) return false
   if ('chisel_price' in row && !amount(row.chisel_price,1e9)) return false
+  if ('chisel_prices' in row) {
+    const prices = row.chisel_prices
+    if ('chisel_price' in row || !Array.isArray(prices) || !prices.length || prices.length > 16 ||
+        !prices.every(e => object(e) && allows(e,['name','price']) && typeof e.name === 'string' &&
+          /^[A-Za-z][A-Za-z '-]{0,64}$/.test(e.name) && amount(e.price,1e9)) ||
+        new Set(prices.map(e=>e.name)).size !== prices.length) return false
+  }
   if ('item_costs' in row) {
     const edits = row.item_costs
     if (!Array.isArray(edits) || edits.length === 0 || edits.length > 64 ||

@@ -4,6 +4,11 @@ import { hasItemizedEmbers } from '../../../shared/covensShareCosts'
 import { enchantName } from './covensCardCosts'
 
 export interface CostInput { key: string; label: string; amount: number; unit: string; multiplier: number }
+function chiselLabel(chisel: {name:string;maps:number;split:boolean}) {
+  const count = chisel.maps === 1 ? 'map' : 'maps'
+  return chisel.name + ' chisel price (' + chisel.maps + ' ' + count + (chisel.split ? ', split cost' : '') + ')'
+}
+
 export function editableCosts(run: SafeRun, allowChisel = false): CostInput[] {
   const split = run.cost_split, count = run.observed.map_count, total = run.economics.total_invest_chaos
   if (!split || !count || total === null) return []
@@ -14,8 +19,14 @@ export function editableCosts(run: SafeRun, allowChisel = false): CostInput[] {
   const chisel = allowChisel && run.chisel_quote
   if (chisel) fields.push({
     key: 'chisel_price', amount: chisel.price, unit: 'c each', multiplier: chisel.maps / (chisel.split ? 2 : 1),
-    label: chisel.name + ' chisel price · ' + chisel.maps + (chisel.split ? ' split maps (half cost per map)' : ' maps')
+    label: chiselLabel(chisel)
   })
+  if (allowChisel && run.chisel_rows) {
+    for (const row of run.chisel_rows) fields.push({
+      key: 'chisel:' + row.name, label: chiselLabel(row),
+      amount: row.price, unit: 'c each', multiplier: row.maps / (row.split ? 2 : 1)
+    })
+  }
   const covens = run.covens
   if (!covens) return fields
   const rows = [...(covens.enchants ?? [])]
@@ -51,6 +62,7 @@ export function previewRunCosts(run: SafeRun, draft: Record<string, number | str
     const amount = draft[field.key]
     if (typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0) throw Error('Enter a non-negative cost.')
     if (field.key === 'chisel_price' || field.key === 'map_and_rolling_chaos' || field.key === 'threads_after_savings_chaos') correction[field.key] = amount
+    else if (field.key.startsWith('chisel:')) (correction.chisel_prices ??= []).push({name:field.key.slice('chisel:'.length),price:amount})
     else (correction.enchant_prices ??= []).push({ id: field.key, amount })
     delta += (amount - field.amount) * field.multiplier
   }

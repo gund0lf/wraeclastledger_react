@@ -16,6 +16,7 @@ export interface StrategySetupCode {
   league: string;
   mapType: '6-mod' | '8-mod';
   chisel: string | null;
+  chiselTypes?: string[];
   scarabs: string[];
   delirium: { type: string; countPerMap: number | null } | null;
   deliriumOrbTypes?: string[];
@@ -77,10 +78,16 @@ const text = (value: unknown, max: number, multiline = false): value is string =
   && !(multiline ? /[\u0000-\u0009\u000b-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/).test(value);
 const name = (value: unknown): boolean => text(value, 120) && value.trim().length > 0;
 
+const supportedChisels = ['Cartographer','Avarice','Divination','Procurement','Proliferation','Scarabs'];
+export function validChiselTypes(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= supportedChisels.length
+    && value.every(name => supportedChisels.includes(name)) && new Set(value).size === value.length;
+}
 export function isStrategySetupCode(value: unknown): value is StrategySetupCode {
-  const optional = ['history', 'reference', 'multiplyingModifiers', 'party', 'deliriumOrbTypes', 'covens'];
+  const optional = ['history', 'reference', 'multiplyingModifiers', 'party', 'deliriumOrbTypes', 'covens', 'chiselTypes'];
   if (!record(value) || !exactKeys(value, [...keys, ...optional.filter((key) => value[key] !== undefined)])
     || value.version !== 1 || value.kind !== 'setup'
+    || (value.chiselTypes !== undefined && (value.chisel !== null || !validChiselTypes(value.chiselTypes)))
     || !text(value.title, 80) || !text(value.notes, 4000, true) || !text(value.league, 80)
     || (value.mapType !== '6-mod' && value.mapType !== '8-mod')
     || (value.chisel !== null && !name(value.chisel))

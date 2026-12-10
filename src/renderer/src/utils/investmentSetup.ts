@@ -15,6 +15,7 @@ export interface ImportedSetupSource {
 }
 
 export interface ImportedSetupPlan {
+  chiselTypes?: string[];
   mapType: MapType | null;
   chiselType: string;
   scarabNames: string[];

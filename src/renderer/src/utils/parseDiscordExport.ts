@@ -4,6 +4,7 @@
  * Pure parser for WraeclastLedger Discord export strings.
  * No React or store dependencies — safe to test in isolation.
  */
+import { isChiselCard } from '../../../shared/chiselCard';
 import { packQuotedNotes, readShareNotes } from '../../../shared/shareNotes.mjs';
 import { validStrategyTitle } from '../../../shared/strategyEdits';
 import { stripExportDecoration } from './discordEmoji';
@@ -16,7 +17,10 @@ import {
 import { formatChaosValue } from './currencyDisplay';
 import { isSafeStrategyAtlasUrl } from './atlasUrl';
 
+import {validChiselTypes} from '../../../shared/strategySetupCode';
 export interface DiscordImport {
+   chiselRows?: import('../types').SessionSettings['chiselRows'];
+  chiselTypes?: string[];
   rareRegexes?: import('../../../shared/rareRegexes').RareRegexes;
   bookedCosts?: import('../../../shared/covensShareCosts').BookedShareCosts;
   covens?: import('../../../shared/covensWireValidator.mjs').CovensWire;
@@ -69,6 +73,7 @@ export interface DiscordImport {
 
 export function parseDiscordExport(raw: string): DiscordImport | null {
   try {
+    if (/^wls\d+\./.test(raw.trim()) && !isChiselCard(raw.trim())) return null;
     const compact = decodeDiscordShareWire(raw);
     if (compact) return compact;
     if (raw.trim().replace(/^```\s*/m, '').startsWith(DISCORD_SHARE_WIRE_PREFIX)) return null;
@@ -145,7 +150,9 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
       for (const p of patterns) { const m = text.match(p); if (m) return m[1].trim(); }
       return '';
     };
-    const mapCount    = num([/Maps:\s*(\d+)/]);
+    const countedBody = /^\s*\d+ maps \| Type:/m.test(text);
+     const mapCount = isChiselCard(raw) || countedBody
+      ? num([/^\s*(\d+) maps \| Type:/m]) : num([/Maps:\s*(\d+)/]);
     const multiplier  = num([/Multiplier:\s*([\d.]+)[x\u00d7]/i]);
     const observedDetailedM = text.match(
       /Observed Mods:\s*([\d.]+)\s+average\s*\((\d+)\/(\d+)\s+exact maps\)/i,
@@ -279,8 +286,26 @@ export function parseDiscordExport(raw: string): DiscordImport | null {
     const lootLines = [...text.matchAll(new RegExp(`^${LOOT_EVIDENCE_LABEL}:\\s*(\\S+)\\s*$`, 'gim'))];
     const lootSummary = lootLines.length === 1 ? decodeLootSummary(lootLines[0][1]) : null;
     const lootSummaryInvalid = lootLines.length > 1 || (lootLines.length === 1 && lootSummary === null);
+    const mixedLines = text.split(/^\s*Notes:/im, 1)[0].split('\n').filter(line => /^\s*Chisels:/i.test(line));
+    let chiselTypes: string[] | undefined;
+    if (isChiselCard(raw) || countedBody) {
+      if (!mixedLines.length || chiselRaw) return null;
+      const known = new Set(['Shared by','Loot breakdown','Maps','Type','Multiplier','Chisels','Avg Rarity','Avg Pack',
+        'Avg Currency','Avg Quant','Atlas Drops','Confirmed encounters','Observed Mods','Observed Delirium',
+        'Per Map Cost','Total Invest','Total Return','Net Profit','Div / Map','Div / Hour','Divine Price','Session Time',
+        'Atlas Tree','Atlas Points','League','Data','Multiplying Modifiers','Strategy','Notes','Tags','Regex',
+        'Party Play','Scarabs','Astrolabe','Delirium Orbs']);
+      for (const label of raw.split('**Notes:**',1)[0].matchAll(/\*\*([^*\n:]+):\*\*/g)) if (!known.has(label[1])) return null;
+    }
+    if (mixedLines.length) {
+      if (mixedLines.length !== 1) return null;
+      const names = mixedLines[0].replace(/^\s*Chisels:\s*/i,'').split(' | ').map(part =>
+        /^([A-Za-z]+) · \d+ maps × \d+(?:\.\d+)?c(?: \(split\))?$/.exec(part.trim())?.[1]);
+      if (!validChiselTypes(names)) return null;
+      chiselTypes = names;
+    }
     if (mapCount === 0) return null;
-    return { mapCount, mapType, multiplier, avgQuant, avgRarity, avgPack, avgCurr,
+    return { ...(chiselTypes && {chiselTypes}), mapCount, mapType, multiplier, avgQuant, avgRarity, avgPack, avgCurr,
              ...(approximateTotals.totalInvest || approximateTotals.netProfit ? { approximateTotals } : {}),
              perMapCost, totalInvest, totalReturn, netProfit, divPerMap, divPrice,
              chisel, chiselPrice, runRegex, slamRegex, scarabs, scarabCosts, atlasTreeUrl, strategyName, strategyNotes, typeTags,

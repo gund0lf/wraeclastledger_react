@@ -1,3 +1,4 @@
+import { chiselInvestment } from '../utils/chiselInvestment';
 import { getAtlasCompletionBonus, getManifest } from '../utils/gameData';
 import { mapDisplayLeague } from '../utils/league';
 import { useLeagueSchedule } from '../utils/leagueSchedule';
@@ -159,6 +160,7 @@ export const DashboardModule = () => {
   const usesThreads = Boolean(getManifest().leagueRules?.[deviceLeague]?.threadSlots);
 
   const atlasCalc = hasCurrentAtlasStatsRead(settings) ? settings.atlasStatsRead?.calc : undefined;
+  const chisels = useMemo(() => chiselInvestment(settings, maps), [settings, maps]);
   const stats = useMemo(() => {
     const count = maps.length;
     if (count === 0) return null;
@@ -174,7 +176,7 @@ export const DashboardModule = () => {
         qualBonuses[e.statKey] = (qualBonuses[e.statKey] ?? 0) + map.quality * perQuality;
       }
     }
-    const chiselInfo = settings.chiselType ? chiselForLeague(settings.chiselType, settings.leagueName) : null;
+    const chiselInfo = chisels.legacy && settings.chiselType ? chiselForLeague(settings.chiselType, settings.leagueName) : null;
     const chiselExp: Record<string, number> = {};
     if (chiselInfo && settings.chiselPrice > 0) {
       const sample = chiselInfo.statKey === 'quantity' || chiselInfo.statKey === 'moreScarabs' ? legacy : maps;
@@ -203,7 +205,7 @@ export const DashboardModule = () => {
         hasChisel: !!(chiselInfo?.statKey === key as string) };
     }
     return { count, multiplier, prefixMultiplier, suffixMultiplier, usesObservedMods, observedModAverage, stats: result, setupWarning: covens?.setupWarning, issues: covens?.issues ?? [], report: covens?.report ?? '' };
-  }, [maps, settings, usesThreads, atlasCalc]);
+  }, [maps, settings, usesThreads, atlasCalc, chisels.legacy]);
   const mapModifierSource = useMemo(
     () => describeMapModifierSource(maps, settings.mapType),
     [maps, settings.mapType],
@@ -1095,7 +1097,7 @@ export const DashboardModule = () => {
                     <Badge color="blue" variant="outline" size="sm">{stats.prefixMultiplier === stats.suffixMultiplier ? stats.prefixMultiplier.toFixed(3)+'×'
                       : 'Prefixes '+stats.prefixMultiplier.toFixed(3)+'× · Suffixes '+stats.suffixMultiplier.toFixed(3)+'×'}</Badge>
                   </Tooltip>}
-                  {settings.chiselType && (
+                  {chisels.active.map(r=><Badge key={r.name} color="yellow" variant="light">{r.name} · {r.maps} maps</Badge>)}{chisels.legacy && settings.chiselType && (
                     <Badge size="sm" color="yellow" variant="light"
                       leftSection={<PoeItemIcon name={chiselItemName(settings.chiselType)} size={14} category="chisel" />}>
                       {settings.chiselType}
@@ -1150,7 +1152,7 @@ export const DashboardModule = () => {
                             <Text style={{ fontSize: FONT.small, color: COLOR.borderSoft }}>→</Text>
                             <Text fw={600} style={{
                               fontSize: FONT.lg,
-                              color: d.hasChisel ? COLOR.warning : COLOR.accent,
+                              color: (d.hasChisel || chisels.active.some(r=>chiselForLeague(r.name,settings.leagueName)?.statKey===key)) ? COLOR.warning : COLOR.accent,
                               fontVariantNumeric: 'tabular-nums',
                             }}>
                               {d.proj.toFixed(1)}%

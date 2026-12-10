@@ -97,18 +97,21 @@ const continuation = (v: unknown) => object(v).status === 'available'
   : shape({ status: literal('unavailable'), reason: reasons })(v)
 const reusable = (v: unknown): { status: 'available'; value: StrategySetupCode } | { status: 'unavailable'; reason: string } => {
   if (object(v).status !== 'available') return shape({ status: literal('unavailable'), reason: string(100) })(v)
-  return shape({ status: literal('available'), value: (value: unknown): StrategySetupCode =>
-    isStrategySetupCode(value) && !Object.hasOwn(value, 'history') ? value : bad() })(v)
+  return shape({ status: literal('available'), value: (value: unknown): StrategySetupCode => {
+    if (!isStrategySetupCode(value) || Object.hasOwn(value, 'history'))
+      throw Error('Unsupported setup. Update WraeclastLedger before loading this strategy.')
+    return value
+  } })(v)
 }
 const runFields = shape({ schema_version: literal(2), ordinal: integer(100, 1), contributed_on: date, setup: shape(setupFields),
   observed: runObserved, economics: runEconomics, timing, cost_breakdown: costs, display_cost_breakdown: costs, observed_delirium: delirium, loot })
 const bookedSplit = shape({ map_and_rolling_chaos: num, threads_after_savings_chaos: num })
 const bookedItems = shape({ chisel_chaos: num, delirium_orb_chaos: num, astrolabe_chaos: num })
 const chiselQuote = shape({ name:string(65), price:num, maps:integer(2147483647,1), split:bool })
-export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { chisel_quote?: ReturnType<typeof chiselQuote>; covens?: CovensWire | null; cost_split?: ReturnType<typeof bookedSplit>; thread_cost_corrected?: true; booked_item_costs?: ReturnType<typeof bookedItems> } {
+export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { chisel_rows?: Array<ReturnType<typeof chiselQuote>>; chisel_quote?: ReturnType<typeof chiselQuote>; covens?: CovensWire | null; cost_split?: ReturnType<typeof bookedSplit>; thread_cost_corrected?: true; booked_item_costs?: ReturnType<typeof bookedItems> } {
   const data = object(value)
   if (!Object.hasOwn(data, 'covens')) return runFields(data)
-  const { covens, cost_split, chisel_quote, thread_cost_corrected, booked_item_costs, ...fields } = data
+  const { covens, cost_split, chisel_rows, chisel_quote, thread_cost_corrected, booked_item_costs, ...fields } = data
   const items = Object.hasOwn(data, 'booked_item_costs') ? bookedItems(booked_item_costs) : undefined
   if (items && (!cost_split || Object.values(items).some(n => n < 0))) return bad()
   if (Object.hasOwn(data, 'thread_cost_corrected') && (thread_cost_corrected !== true || !cost_split)) return bad()
@@ -118,11 +121,15 @@ export function parseSafeRun(value: unknown): ReturnType<typeof runFields> & { c
   if (!Object.hasOwn(data, 'cost_split')) return { ...run, covens }
   const quote = chisel_quote === undefined ? undefined : chiselQuote(chisel_quote)
   if (quote && (quote.maps !== run.observed.map_count || quote.price < 0 || quote.price > 1e9 || !/^[A-Za-z][A-Za-z '-]{0,64}$/.test(quote.name))) return bad()
+  const rows = chisel_rows === undefined ? undefined : array(chiselQuote,16)(chisel_rows)
+  if (rows && (quote || rows.length < 1 || rows.some(r => r.price < 0 || r.price > 1e9 || r.split !== rows[0].split) ||
+      new Set(rows.map(r => r.name.toLowerCase())).size !== rows.length ||
+      rows.reduce((n,r) => n+r.maps,0) > run.observed.map_count)) return bad()
   const split = bookedSplit(cost_split)
   const total = run.economics.total_invest_chaos
   if (total === null || split.map_and_rolling_chaos < 0 || split.threads_after_savings_chaos < 0 ||
       split.map_and_rolling_chaos + split.threads_after_savings_chaos > total + 0.05 + Number.EPSILON * total) return bad()
-  return { ...run, covens, cost_split: split, ...(quote && {chisel_quote:quote}), ...(items && { booked_item_costs: items }), ...(thread_cost_corrected === true && { thread_cost_corrected: true as const }) }
+  return { ...run, covens, cost_split: split, ...(quote && {chisel_quote:quote}), ...(rows && {chisel_rows:rows}), ...(items && { booked_item_costs: items }), ...(thread_cost_corrected === true && { thread_cost_corrected: true as const }) }
 }
 const detailFields = scoped(shape({ ...common, notes: nullable(string(16000)), setup, observed,
   economics: shape({ all_in_cost_per_map_chaos: metric, recurring_cost_per_map_chaos: metric, net_per_map_divines: metric,

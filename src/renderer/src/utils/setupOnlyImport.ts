@@ -5,7 +5,7 @@ import type { SessionState } from '../store/useSessionStore';
 
 /** One bounded application plan; no historical counts, prices or author authority. */
 export function buildSetupOnlyImportPlan(value: StrategySetupCode) {
-  if (!isStrategySetupCode(value)) throw new Error('Unsupported setup code');
+  if (!isStrategySetupCode(value)) throw new Error('This setup requires a newer version of WraeclastLedger. Update the desktop app before loading it.');
   const manifest = getManifest();
   const canonical = (name: string | null | undefined, entries: { name: string }[]) =>
     name ? entries.find((entry) => entry.name.toLowerCase() === name.trim().toLowerCase())?.name ?? name.trim() : null;
@@ -32,7 +32,7 @@ export function buildSetupOnlyImportPlan(value: StrategySetupCode) {
       choices: Object.fromEntries((value.covens.atlas?.choices ?? []).flatMap(c =>
         c.option === null ? [] : [[String(c.node), String(c.option)]])),
     } } : {}),
-    investment: buildImportedSetupPlan({
+    investment: {chiselTypes:value.chiselTypes, ...buildImportedSetupPlan({
       league: value.league,
       mapType: value.mapType,
       chisel: canonical(value.chisel, manifest.chisels),
@@ -41,7 +41,7 @@ export function buildSetupOnlyImportPlan(value: StrategySetupCode) {
       deliriumCountPerMap: value.delirium?.countPerMap,
       deliriumOrbTypes: value.deliriumOrbTypes?.map(name => manifest.deliriumOrbs.find(o => o.id === name)?.name ?? name),
       astrolabeType: canonical(value.astrolabe, manifest.astrolabes),
-    }),
+    })},
     atlasTreeUrl: value.atlasTreeUrl,
     source,
     multiplyingModifiers: value.multiplyingModifiers ?? { allocated: null, fragmentCount: null },

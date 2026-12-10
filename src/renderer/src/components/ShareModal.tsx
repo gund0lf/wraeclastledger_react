@@ -1,3 +1,5 @@
+import { chiselInvestment } from '../utils/chiselInvestment';
+import { IconAlertTriangle } from '@tabler/icons-react';
 import {
   Modal, Stack, Text, Alert, TextInput, NumberInput, Combobox, Pill, useCombobox,
   Textarea, Group, SegmentedControl, Divider, Button, CopyButton,
@@ -531,10 +533,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
     .map(choice => activeManifest.atlasTrees?.[sharedAtlas.version]?.choices?.[choice.node]?.name ?? String(choice.node)) ?? [];
   const shareSearches = evidenceTargetId || (currentShareTarget?.state !== 'legacy_review' && currentShareTarget?.operation === 'evidence')
     ? undefined : settings.rareMapRegexes;
+  const chisels = useMemo(() => chiselInvestment(settings,maps), [settings,maps]);
   const parsedDiscordExport = useMemo(() => {
     const parsed = discordExport && parseDiscordExport(discordExport);
-    return parsed ? { ...parsed, ...(structured.fields ? {covens:structured.fields} : {}), rareRegexes:shareSearches } : null;
-  }, [discordExport,structured.fields,shareSearches]);
+    return parsed ? { ...parsed, chiselRows:chisels.counted, ...(structured.fields ? {covens:structured.fields} : {}), rareRegexes:shareSearches } : null;
+  }, [discordExport,structured.fields,shareSearches,chisels.counted]);
   const recordedCosts = useMemo(() => structured.fields ? computeCosts(settings, maps.length, maps) : undefined,
     [structured.fields, settings, maps]);
   const authorCore = useMemo(() => {
@@ -576,7 +579,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
         ? window.api.authorHandoff({ action: 'share-formats', format: 'rare-regex-v1' }).then(answer => {
           if (!answer.ok || !answer.value) throw new Error('The sharing service does not support attached searches.');
         }) : Promise.resolve();
-      Promise.all([supportsMixed, supportsPurchase, supportsRolls, supportsSearches]).then(([supported, purchase, rolls]) => window.api.encodeDiscordShare(compatibleShareCore(
+      const countedSupport = parsedDiscordExport.chiselRows?.length
+         ? window.api.authorHandoff({ action: 'share-formats', format: 'mixed-chisels-v1' }).then(answer => {
+           if (!answer.ok || answer.value !== true) throw new Error('The sharing service does not support chisel counts yet.');
+         }) : Promise.resolve();
+       Promise.all([supportsMixed, supportsPurchase, supportsRolls, supportsSearches, countedSupport]).then(([supported, purchase, rolls]) => window.api.encodeDiscordShare(compatibleShareCore(
         authorCore, costsSupported === true && authorReview === true, supported, supported, itemsSupported === true, purchase, rolls))).then((result) => {
         if (cancelled) return;
         setDiscordWireResult({
@@ -610,16 +617,16 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
   const visibleExport = useMemo(() => postedCardExport(discordExport, parsedDiscordExport), [discordExport, parsedDiscordExport]);
   const visibleNoNotes = useMemo(() => {
     const parsed = parseDiscordExport(discordExportNoNotes);
-    return postedCardExport(discordExportNoNotes, parsed && structured.fields ? { ...parsed, covens: structured.fields } : null);
-  }, [discordExportNoNotes, structured.fields]);
+    return postedCardExport(discordExportNoNotes, parsed && structured.fields ? { ...parsed, chiselRows:chisels.counted, covens: structured.fields } : null);
+  }, [discordExportNoNotes, structured.fields, chisels.counted]);
   const lootSummary = parsedDiscordExport?.lootSummary ?? null;
-  const budget = useMemo(() => computeCompactShareBudget(discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary),
-    [discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary]);
+  const budget = useMemo(() => computeCompactShareBudget(discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary, !!chisels.counted),
+    [discordWire, visibleExport, visibleNoNotes, stratNotes.length, lootSummary, chisels.counted]);
   const submissionLimit = budget.fitsDirectWire
     ? DISCORD_MSG_LIMIT
     : DISCORD_SHARE_COMMAND_MAX;
-  const postedCardPreview = useMemo(() => postedDetails?.preview ?? compactPostedCardPreview(visibleExport, lootSummary),
-    [postedDetails?.preview, visibleExport, lootSummary]);
+  const postedCardPreview = useMemo(() => postedDetails?.preview ?? compactPostedCardPreview(visibleExport, lootSummary, !!chisels.counted),
+    [postedDetails?.preview, visibleExport, lootSummary, chisels.counted]);
   // Ended/missing league blocks sharing outright (decided 2026-07-19): the
   // server rejects it anyway - stop the wasted export at the source.
   const leagueBlock = leagueShareBlock(settings.leagueName);
@@ -931,7 +938,11 @@ const SharePreview = ({ opened, onClose, initialTags, reviewedAtlas, verifiedAtl
             <Button size="compact-xs" variant="default" aria-label={`Remove ${key} regex`} onClick={() =>
               updateSetting('rareMapRegexes',Object.fromEntries(Object.entries(shareSearches).filter(([role]) => role !== key)))}>Remove</Button>
           </Group>))}
-        {!sharePosted && missingChoices.length > 0 && <Alert color="orange" variant="light" p="xs" title="Atlas setup">
+        {!sharePosted && chisels.warning && <Alert variant="light" color="yellow" p="xs" title="Check your chisel selection" icon={<IconAlertTriangle size={18}/>} style={{borderLeft:'3px solid '+COLOR.warning}}>
+           <Text size="xs">{chisels.warning.share}</Text>
+           <Text size="xs" mt={4}>If that looks wrong, check Advanced Costs before sharing.</Text>
+         </Alert>}
+         {!sharePosted && missingChoices.length > 0 && <Alert color="orange" variant="light" p="xs" title="Atlas setup">
           <Text size="xs">No selection recorded for {missingChoices.join(', ')}. You can still share this setup.</Text>
         </Alert>}
         {impossibleAtlasPoints && (

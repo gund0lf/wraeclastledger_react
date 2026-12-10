@@ -1,3 +1,5 @@
+import { chiselInvestment } from '../utils/chiselInvestment';
+import { IconAlertTriangle, IconChevronRight } from '@tabler/icons-react';
 import { DeviceInvestmentInputs } from '../components/DeviceInvestmentInputs';
 import { DeliriumSpendInputs } from '../components/DeliriumSpendInputs';
 import {
@@ -40,13 +42,15 @@ import { MAP_DEVICE_SLOT_COUNT } from '../../../shared/mapDevice';
 import { usePanelMaximized } from '../layout/panelLayoutContext';
 import './InvestmentModule.css';
 
-const AdvSection = ({ title, status, children }: {
+const AdvSection = ({ title, status, children, check }: {
+  check?: boolean;
   title: string; status: InvestmentSectionStatus; children: React.ReactNode;
 }) => (
   <CollapsibleSection
     title={title}
     variant="group"
-    status={status}
+    status={check && status !== 'incomplete' ? 'empty' : status}
+     right={check ? <Group gap={5} c={COLOR.warning}><IconAlertTriangle size={14}/><Text size="xs" fw={600}>Check selection</Text></Group> : undefined}
     className="investment-advanced-section"
     headerClassName="investment-advanced-section-header"
     contentClassName="investment-advanced-section-content"
@@ -225,6 +229,22 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
     'setDivinePriceManual', 'leagueOverride', 'setLeagueOverride', 'assignMissingSessionLeague',
     'scarabPresets', 'saveScarabPreset', 'loadScarabPreset', 'deleteScarabPreset', 'sessionLifecycle', 'sessionNonce',
   );
+  const projection = useMemo(() => chiselInvestment(settings, maps), [maps, settings]);
+   const counts = projection.detected;
+   const warning = maps.length >= 10 ? projection.warning : null;
+  const unreadable = maps.length-counts.reduce((sum,row)=>sum+row.maps,0);
+  const legacy = projection.legacy && settings.leagueName === 'Covens' && !!settings.chiselType &&
+     maps.length > 0 && (counts.length !== 1 || counts[0].name !== settings.chiselType || unreadable > 0);
+  const [unreadableCharge,setUnreadableCharge]=useState(0);
+  const [review,setReview] = useState(false);
+  const detected = counts.map(c=>({...c,price:c.name===settings.chiselType ? settings.chiselPrice : null}));
+  const revised = detected.map(row=>({...row,maps:row.maps+(row.name===settings.chiselType?unreadableCharge:0)}));
+  if(unreadableCharge>0 && !revised.some(row=>row.name===settings.chiselType))
+    revised.push({name:settings.chiselType,maps:unreadableCharge,price:settings.chiselPrice});
+  const reviewedRows = revised.map(r => ({...r, manual: r.name === settings.chiselType && unreadableCharge > 0}));
+   const revisedCost=computeCosts({...settings,chiselRows:reviewedRows},maps.length,maps).bookedItemCosts.chisel_chaos;
+  const mixed = projection.legacy ? undefined : projection.rows;
+  const saveRows = (rows:NonNullable<typeof mixed>)=>updateSetting('chiselRows',rows);
   const [advOpen, { open: openAdv, close: closeAdv }] = useDisclosure(false);
   const [presetSaveOpen, setPresetSaveOpen] = useState(false); // scarab preset "Save current as…" dialog
   const [presetSaveName, setPresetSaveName] = useState('');
@@ -284,7 +304,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
   ));
   const chiselOptions = withNoneOption(preserveHistoricalSelection(
     selectableChiselList(), settings.chiselType,
-  ));
+  )).map(option => option.value ? { ...option, label: option.value } : option);
 
   // All cost math lives in utils/profit.ts (WP1). The session total is derived
   // LIVE from settings + map count — the stored settings.rollingCostPerMap was
@@ -386,7 +406,27 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
           <AdvSection title="Base Map Cost" status={completeness.sections.baseMap}>
             <PriceInput selectValue={(state) => state.settings.baseMapCost} onChange={(v) => updateSetting('baseMapCost', v)} divinePrice={divinePrice} placeholder="e.g. 900c" />
           </AdvSection>
-          <AdvSection title="Chisel" status={completeness.sections.chisel}>
+          <AdvSection title="Chisel" status={completeness.sections.chisel} check={!!warning}>{legacy && <Group><Button size="xs" variant="subtle" onClick={()=>{setUnreadableCharge(unreadable);setReview(true)}}>Review parsed maps</Button>
+      {review && <><Text size="xs">Booked chisel cost {computeCosts(settings,maps.length,maps).bookedItemCosts.chisel_chaos}c → {revisedCost}c{revised.some(r=>r.price===null)?" before unpriced chisels":""}.</Text>
+      {!!unreadable && <NumberInput label="Unreadable maps to charge at the saved price" min={0} max={unreadable} value={unreadableCharge} onChange={v=>setUnreadableCharge(Math.min(unreadable,Math.max(0,Number(v)||0)))}/>}
+      <Button size="xs" onClick={()=>{saveRows(reviewedRows);setReview(false)}}>Apply revised counts</Button><Button size="xs" variant="default" onClick={()=>setReview(false)}>Keep as is</Button></>}</Group>}
+      {mixed ? <Stack gap="xs" className="investment-chisel-rows">{mixed.map((r,i)=><div key={i} className="investment-chisel-row">
+        <Select label="Type" size="xs" searchable data={chiselOptions.filter(option => option.value && !mixed.some((other,j)=> j!==i && other.name===option.value))}
+          leftSection={r.name ? <PoeItemIcon name={chiselItemName(r.name)} size={16} category="chisel"/> : undefined} value={r.name} onChange={v=>v&&saveRows(mixed.map((n,j)=>j===i?{name:v,maps:0,price:null}:n))}/>
+        <NumberInput size="xs" label="Maps charged" allowDecimal={false} min={0} value={r.maps} onChange={v=>saveRows(mixed.map((n,j)=>j===i?{...n,maps:Number(v),manual:true}:n))}/>
+        <NumberInput label="Price per map" size="xs" hideControls min={0} suffix="c"
+          rightSection={r.price != null && divinePrice > 0 ? <Text size="xs" c="dimmed">≈{(r.price/divinePrice).toFixed(2)}d</Text> : undefined}
+          rightSectionWidth={60} rightSectionPointerEvents="none" value={r.price ?? ''}
+          onChange={v=>saveRows(mixed.map((n,j)=>j===i?{...n,price:v===''?null:Number(v)}:n))}/>
+       {(!r.name || !counts.some(k=>k.name===r.name)) && <ActionIcon className="investment-chisel-remove" aria-label={'Remove '+(r.name || 'unused')+' chisel'} size={20} variant="subtle" color="gray" onClick={()=>saveRows(mixed.filter((_,j)=>j!==i))}><IconX size={13}/></ActionIcon>}
+       {r.manual && <Button style={{gridColumn:"1 / -1",justifySelf:"start"}} size="compact-xs" variant="subtle" onClick={()=>saveRows(mixed.map((n,j)=>j===i?{...n,manual:false}:n))}>Use parsed count</Button>}
+        </div>)}
+        {projection.active.length > 0 && !projection.incomplete && <Group justify="space-between">
+          <Text size="xs">Chisel spend</Text><Text size="xs" fw={600}>{fcSep(costs.bookedItemCosts.chisel_chaos,false,2)}</Text>
+        </Group>}
+        {warning && <Group gap={6} wrap="nowrap" align="flex-start"><IconAlertTriangle size={16} color={COLOR.warning} style={{flexShrink:0}}/><Text size="xs" c={COLOR.warning}>{warning.summary}</Text></Group>}
+       {projection.over && <Alert color="yellow" p="xs"><Text size="xs">Chisels are charged on {projection.charged} maps, but this session contains only {maps.length}. Check the map counts.</Text></Alert>}
+       </Stack> : <>
             <SimpleGrid cols={2} style={{ alignItems: 'flex-end' }}>
               <Select label="Type" data={chiselOptions} value={settings.chiselType || null}
                 onChange={(v) => {
@@ -407,7 +447,11 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                 onChange={(v) => updateSetting('chiselPrice', v)} divinePrice={divinePrice}
                 placeholder={settings.chiselType ? 'e.g. 150c' : '—'} />
             </SimpleGrid>
-          </AdvSection>
+          </>}
+      {settings.leagueName==='Covens' && !legacy && <Button size="compact-xs" variant="subtle"
+         disabled={mixed?.some(r=>!r.name) || !chiselOptions.some(o=>o.value && !mixed?.some(r=>r.name===o.value))}
+         onClick={()=>saveRows([...(mixed ?? (settings.chiselType ? [{name:settings.chiselType,maps:maps.length,price:settings.chiselPrice,manual:false}] : [])),{name:'',maps:0,price:null}])}>+ Add chisel</Button>}
+       </AdvSection>
           <AdvSection title="Rolling Costs" status={completeness.sections.rolling}>
             <Text size="xs" c="dimmed">Enter the quantity bought and total paid. Use x20 or *20 for a price of 20c each.</Text>
             <SimpleGrid cols={3}>
@@ -761,6 +805,7 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
                     updateSetting('freeInvestmentPrices', undefined);
                     updateSetting('rollingUnitPrices', undefined);
                     updateSetting('baseMapCost', 0);
+                    updateSetting('chiselRows', settings.leagueName === 'Covens' ? [] : undefined);
                     updateSetting('chiselUsed', false);
                     updateSetting('chiselType', '');
                     updateSetting('chiselPrice', 0);
@@ -793,10 +838,12 @@ export const InvestmentModule = ({ embedded = false }: { embedded?: boolean } = 
             </Group>
           </div>
 
-          {/* Active cost indicators stay grouped with the authored cost context. */}
-          {(settings.chiselType || isSplit || deliPerMap > 0 || astrolabeTotal > 0) && (
+          {warning && <button type="button" onClick={openAdv} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 9px',width:'100%',background:'var(--mantine-color-yellow-light)',border:'1px solid var(--mantine-color-yellow-outline-hover)',borderLeft:'3px solid '+COLOR.warning,borderRadius:5,textAlign:'left',color:COLOR.warning,cursor:'pointer'}}>
+             <IconAlertTriangle size={17} style={{flexShrink:0}}/><span style={{flex:1}}><Text component="span" display="block" size="xs" fw={700}>{warning.title}</Text><Text component="span" display="block" size="xs" c={COLOR.textSoft}>{warning.detail}</Text></span><IconChevronRight size={15}/></button>}
+           {/* Active cost indicators stay grouped with the authored cost context. */}
+          {(projection.active.length || (projection.legacy && settings.chiselType) || isSplit || deliPerMap > 0 || astrolabeTotal > 0) && (
             <Group className="investment-cost-badges" gap={4} wrap="wrap" justify="center">
-              {settings.chiselType && (
+              {projection.active.map(r=><Badge key={r.name} color="yellow" variant="light" onClick={openAdv}>{r.name} · {r.maps} maps</Badge>)}{!mixed && settings.chiselType && (
                 <Badge size="sm" color="yellow" variant="light" style={{ cursor: 'pointer' }} onClick={openAdv}
                   leftSection={<PoeItemIcon name={chiselItemName(settings.chiselType)} size={16} category="chisel" />}>
                   {settings.chiselType}{settings.chiselPrice > 0 ? ` ${settings.chiselPrice}c` : ''}

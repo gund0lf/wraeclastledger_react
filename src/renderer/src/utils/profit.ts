@@ -1,3 +1,4 @@
+import { chiselInvestment } from './chiselInvestment';
 import { hasCurrentAtlasStatsRead } from './atlasStatsSync';
 import { currentChoiceEffects } from './atlasChoices';
 import { includedLootDiff, lootValueChange, type DiffRow } from './lootUtils';
@@ -43,6 +44,7 @@ const sumScarabs = (arr: ScarabSlot[]): number =>
 /* ------------------------------------------------------------------ */
 
 export interface CostBreakdown {
+  chiselRows?: import('../../../shared/covensShareCosts').BookedShareCosts['chiselRows'];
   /** Chisel cost per map (0 when no chisel type or no price). */
   chiselCost: number;
   bookedItemCosts: BookedItemCosts;
@@ -125,7 +127,10 @@ export function deviceInvestment(settings: DeviceSettings) {
 }
 
 export function computeCosts(settings: SessionSettings, mapCount: number, maps: readonly { rawText?: string }[] = []): CostBreakdown {
-  const chiselCost = settings.chiselType && settings.chiselPrice > 0 ? settings.chiselPrice : 0;
+  const projection = chiselInvestment(settings, maps, mapCount);
+   const chiselSpend = projection.spend;
+   const legacyPrice = projection.legacy && projection.name ? projection.price : 0;
+   const chiselCost = mapCount ? chiselSpend / mapCount : legacyPrice;
   const hasPreservation = settings.scarabs.some((s) => isPreservationScarab(s.name));
   const perMapScarabs = hasPreservation
     ? sumScarabs(settings.scarabs.filter((s) => isPreservationScarab(s.name)))
@@ -141,7 +146,7 @@ export function computeCosts(settings: SessionSettings, mapCount: number, maps: 
     ? (settings.baseMapCost + chiselCost + settings.advSplitPrice) / 2 + perMapScarabs
     : settings.baseMapCost + chiselCost + perMapScarabs);
   const bookedItemCosts = {
-    chisel_chaos: (isSplit ? chiselCost / 2 : chiselCost) * mapCount,
+    chisel_chaos: isSplit ? chiselSpend / 2 : chiselSpend,
     delirium_orb_chaos: deliriumSessionCost(settings, mapCount),
     astrolabe_chaos: astrolabeSessionCost(settings),
   };
@@ -150,7 +155,7 @@ export function computeCosts(settings: SessionSettings, mapCount: number, maps: 
   const totalInvest = base * mapCount + (mapCount ? enchant.total : 0) + rollingSessionTotal + oneTimeScarabs;
   const mapAndRollingChaos = (isSplit ? (settings.baseMapCost + settings.advSplitPrice) / 2 : settings.baseMapCost) * mapCount + rollingSessionTotal;
   const threadsAfterSavingsChaos = device.threadCost * mapCount;
-  return { chiselCost, bookedItemCosts, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
+  return { ...(projection.counted ? { chiselRows:projection.counted } : {}), chiselCost, bookedItemCosts, hasPreservation, perMapScarabs, oneTimeScarabs, perMapBase, rollingSessionTotal,
     mapAndRollingChaos, threadsAfterSavingsChaos, totalInvest };
 }
 

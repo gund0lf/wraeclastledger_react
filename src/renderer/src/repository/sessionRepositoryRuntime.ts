@@ -917,7 +917,7 @@ export function freshWorkingPayload(known = confirmedLeagueSync()): JsonObject {
     manualStatistics: {},
     manualRunTimer: { accumulatedMs: 0, runningSince: null, lastHeartbeatAt: null, finishedAt: null },
     settings: {
-      ...DEFAULT_SETTINGS,
+      ...DEFAULT_SETTINGS, chiselRows: [],
       leagueName: known ?? '',
       atlasTreeUrl: newSessionAtlasUrl(known),
       atlasBonus: known ? (state.atlasBonusByLeague[known] ?? false) : false,

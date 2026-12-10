@@ -1,3 +1,4 @@
+import { chiselInvestment } from './chiselInvestment';
 import { BUNDLED_MANIFEST } from '../../../shared/gameData/manifest';
 import { deliOrbItemName } from './itemIcons';
 /**
@@ -155,12 +156,13 @@ export function prepareDiscordExport(input: Omit<DiscordExportInput, keyof Share
   const gameDataPatchVersion = input.gameDataPatchVersion?.trim() ?? '';
   const hasGameDataProvenance = Number.isInteger(gameDataRevision)
     && gameDataRevision! > 0 && gameDataPatchVersion.length > 0;
+  const chisels = chiselInvestment(settings, maps);
   const run = {
     mapCount: n, mapType: settings.mapType, multiplier,
     avgQuant, avgRarity, avgPack, avgCurr, perMapCost: allInPerMap,
     totalInvest: profit.totalInvest, totalReturn: profit.lootGain, netProfit: profit.net,
     divPerMap: profit.divPerMap, divPrice: settings.divinePrice,
-    chisel: settings.chiselType || 'None', chiselPrice: settings.chiselPrice, chiselConfigured: !!settings.chiselType,
+    chiselRows:chisels.counted, chisel: chisels.name || 'None', chiselPrice: chisels.price, chiselConfigured: !!chisels.name,
     scarabs: settings.scarabs.filter(s => s.name).map(s => s.name),
     scarabCosts: settings.scarabs.filter(s => s.name).map(s => s.cost),
     deliOrbType: settings.deliriumOrbSpend ? '' : settings.advDeliOrbType, deliOrbQty: settings.deliriumOrbSpend ? 0 : settings.advDeliOrbQtyPerMap,
@@ -211,7 +213,7 @@ export function buildDiscordExport(input: DiscordExportInput): string {
 }
 
 type DiscordExportPresentation = Omit<DiscordImport, 'slamRegex' | 'operation' | 'operationError'
-  | 'observedModSampleSize' | 'lootSummaryInvalid'> & { chiselConfigured?: boolean };
+  | 'observedModSampleSize' | 'lootSummaryInvalid'> & { chiselConfigured?: boolean; chiselRows?: SessionSettings['chiselRows'] };
 
 const cardLabels = {
   items: Object.fromEntries([
@@ -248,7 +250,7 @@ export function formatDiscordExport(p: DiscordExportPresentation, covensRows?: s
     return mean === null ? 'unknown' : compactPrice(mean) + '%';
   };
   const n = p.mapCount;
-  const chiselLine = p.chiselConfigured ?? (!!p.chisel && p.chisel !== 'None')
+  const chiselLine = p.chiselRows?.length ? E.chisel.uni+' **Chisels:** '+p.chiselRows.map(r=>r.name+' · '+r.maps+' maps × '+r.price+'c'+(r.split?' (split)':'')).join(' | ') : p.chiselConfigured ?? (!!p.chisel && p.chisel !== 'None')
     ? E.chisel.uni + ' **Chisel:** ' + p.chisel + ' (' + p.chiselPrice + 'c)'
     : E.chisel.uni + ' **Chisel:** None';
   // Un-indented bullets (2026-07-20): Discord rendered the old two-space

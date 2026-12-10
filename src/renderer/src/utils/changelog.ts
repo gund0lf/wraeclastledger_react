@@ -10,6 +10,10 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '1.0.134', date: '2026-12-10', changes: [
+    "Sessions can now use more than one chisel type. Investment tracks each type's map count and price, and you can correct one chisel's price on a shared run without changing the others.",
+    'Import Strategy now shows your setup and recorded results in a compact preview. Paste a code from the clipboard, check the chisel types and expand the Divine price comparison before starting a fresh session.',
+  ] },
   { version: '1.0.133', date: '2026-12-08', changes: [
     'Share My Session responds faster while typing in large sessions.',
     'Generational Wealth on author profiles now follows the League filter. The redesigned card shows the selected period and map count. All time is still available.',

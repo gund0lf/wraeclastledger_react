@@ -254,6 +254,7 @@ const StrategyBrowserContent = ({ safe }: { safe: boolean }) => {
     applyImportedMapType(plan.mapType, (mapType) => updateSetting('mapType', mapType));
     updateSetting('threadSlots', []);
     updateSetting('ember', undefined);
+    updateSetting('chiselRows',(plan.chiselTypes ?? (plan.chiselType ? [plan.chiselType] : [])).map(name=>({name,maps:0,price:null})));
     updateSetting('chiselType', plan.chiselType);
     updateSetting('chiselUsed', plan.chiselType.length > 0);
     updateSetting('chiselPrice', 0);

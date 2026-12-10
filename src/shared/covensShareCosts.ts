@@ -13,6 +13,7 @@ export interface BookedShareCosts {
   mapAndRollingChaos: number
   threadsAfterSavingsChaos: number
   totalInvest: number
+  chiselRows?: {name:string;maps:number;price:number|null;split:boolean}[]
   bookedItemCosts?: BookedItemCosts
 }
 
@@ -30,10 +31,10 @@ export function validBookedCosts(costs: BookedShareCosts, reported: number): boo
 
 export function readBookedShareCosts(core: unknown[]): BookedShareCosts | null {
   const money = core[3], split = core[13]
-  if (!((core[0] === 9 && core.length === 14) || (core[0] === 10 && core.length === 15)) || !Array.isArray(money) || money.length !== 6 ||
+  if (!((core[0] === 9 && core.length === 14) || (core[0] === 10 && core.length === 15) || (core[0] === 11 && core.length === 16)) || !Array.isArray(money) || money.length !== 6 ||
     !Array.isArray(split) || split.length !== 2) return null
   const items = core[14]
-  if (core[0] === 10 && (!Array.isArray(items) || items.length !== 3)) return null
+  if ((core[0] === 10 || core[0] === 11) && (!Array.isArray(items) || items.length !== 3)) return null
   const costs: BookedShareCosts = { mapAndRollingChaos: split[0], threadsAfterSavingsChaos: split[1], totalInvest: money[1] }
   if (Array.isArray(items)) costs.bookedItemCosts = { chisel_chaos: items[0], delirium_orb_chaos: items[1], astrolabe_chaos: items[2] }
   return validBookedCosts(costs, costs.totalInvest) ? costs : null

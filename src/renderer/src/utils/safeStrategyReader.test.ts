@@ -30,10 +30,12 @@ afterEach(() => { controllers.splice(0).forEach(value => value.deactivate()); vi
 describe('safe reader failures and retries', () => {
   it('can open an unnamed card from an older server without offering first naming', async () => {
     const read = vi.fn().mockRejectedValueOnce(Object.assign(new Error('Unsupported query'), { status: 400 }))
+      .mockRejectedValueOnce(Object.assign(new Error('Unsupported query'), { status: 400 }))
       .mockResolvedValueOnce({ ...fixture.detail, attribution: null })
     const card = await new SafeStrategyReader(read).detail(detail())
     expect(card.first_naming_available).toBe(false)
     expect(read.mock.calls.map(([url]) => url)).toEqual([
+      safeDetailPath(card) + '?format=mixed-chisels-v1&naming=1',
       safeDetailPath(card) + '?format=rare-regex-v1&naming=1', safeDetailPath(card) + '?format=farm-profit-v2&naming=1'
     ])
   })
@@ -115,7 +117,7 @@ describe('safe reader failures and retries', () => {
     expect(controller.getSnapshot()).toMatchObject({ detail: null, error: 'Unavailable detail' })
     await controller.expand(fixture.row.id)
     expect(controller.getSnapshot()).toMatchObject({ error: null, detail: { scope: frozen ? 'frozen' : 'current' } })
-    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=rare-regex-v1&naming=1'
+    const target = safeDetailPath(frozen ? parseSafeDetail(fixture.frozen) : detail()) + '?format=mixed-chisels-v1&naming=1'
     expect(read.mock.calls.map(([url]) => url)).toEqual([path, path, target, target])
   })
 
@@ -232,15 +234,16 @@ describe('safe reader failures and retries', () => {
       .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
+      .mockRejectedValueOnce(Object.assign(new Error('Unsupported format'), {status:400}))
       .mockResolvedValueOnce(evidencePage(1, 'next')).mockResolvedValueOnce(evidencePage(2))
     const d = { ...detail(), league:'Covens', coverage:{ ...detail().coverage, run_count:2 } }
     expect(await new SafeStrategyReader(read).evidence(d)).toHaveLength(2)
     const queries = read.mock.calls.map(([path]) => new URL(path, 'https://example.invalid').searchParams)
-    expect(queries.map(q => q.get('format'))).toEqual(['booked-item-costs-v1','booked-item-costs-v1','booked-item-costs-v1','booked-item-costs-v1','thread-corrections-v1','farm-profit-v2','covens-enchants-v2','covens-enchants-v1','covens-enchants-v1'])
-    expect(queries.map(q => q.get('cursor'))).toEqual([null,null,null,null,null,null,null,null,'next'])
-    expect(queries.map(q => q.get('originator'))).toEqual(['1','1','1',null,null,null,null,null,null])
-    expect(queries.map(q => q.get('chisel'))).toEqual(['1',null,null,null,null,null,null,null,null])
-    expect(queries.map(q => q.get('rolls'))).toEqual(['1','1',null,null,null,null,null,null,null])
+    expect(queries.map(q => q.get('format'))).toEqual(['booked-item-costs-v1','booked-item-costs-v1','booked-item-costs-v1','booked-item-costs-v1','booked-item-costs-v1','thread-corrections-v1','farm-profit-v2','covens-enchants-v2','covens-enchants-v1','covens-enchants-v1'])
+    expect(queries.map(q => q.get('cursor'))).toEqual([null,null,null,null,null,null,null,null,null,'next'])
+    expect(queries.map(q => q.get('originator'))).toEqual(['1','1','1','1',null,null,null,null,null,null])
+    expect(queries.map(q => q.get('chisel'))).toEqual(['3','1',null,null,null,null,null,null,null,null])
+    expect(queries.map(q => q.get('rolls'))).toEqual(['1','1','1',null,null,null,null,null,null,null])
   })
 
   it('rejects the whole evidence pool after a later page fails and restarts its retry at page one', async () => {

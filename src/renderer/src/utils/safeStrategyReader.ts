@@ -47,7 +47,10 @@ export class SafeStrategyReader {
   }
   async detail(identity: SafeIdentity, fresh = false): Promise<SafeDetail> {
     const path = safeDetailPath(identity)
-    const payload = await this.read(path + '?format=rare-regex-v1&naming=1').catch(error => {
+    const payload = await this.read(path + '?format=mixed-chisels-v1&naming=1').catch(error => {
+      if (error?.status !== 400) throw error
+      return this.read(path + '?format=rare-regex-v1&naming=1')
+    }).catch(error => {
       if (error?.status !== 400) throw error
       return this.read(path + '?format=farm-profit-v2&naming=1')
     }).catch(error => {
@@ -86,7 +89,7 @@ export class SafeStrategyReader {
       ? ['booked-item-costs-v1', 'thread-corrections-v1', 'farm-profit-v2', 'covens-enchants-v2', 'covens-enchants-v1', 'covens-costs-v1']
       : ['farm-profit-v2', '']
     let includePurchase = formats[0] === 'booked-item-costs-v1'
-    let includeChisel = includePurchase
+    let includeChisel = includePurchase ? 2 : 0
     let includeRolls = includePurchase
     let formatIndex = 0
     let cursor: string | null = null
@@ -96,7 +99,7 @@ export class SafeStrategyReader {
       let body: unknown
       for (;;) {
         const format = formats[formatIndex]
-        if (includeChisel) params.set('chisel','1')
+        if (includeChisel) params.set('chisel',includeChisel===2?'3':'1')
         else params.delete('chisel')
         if (includeRolls) params.set('rolls', '1')
         else params.delete('rolls')
@@ -109,7 +112,7 @@ export class SafeStrategyReader {
           break
         } catch (error) {
           if (cursor || (error as { status?: number } | null)?.status !== 400 || formatIndex + 1 >= formats.length) throw error
-          if (includeChisel) includeChisel = false
+          if (includeChisel) includeChisel--
           else if (includeRolls) includeRolls = false
           else if (includePurchase) includePurchase = false
           else formatIndex++

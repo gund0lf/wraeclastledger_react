@@ -197,7 +197,7 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
     throw new TypeError('Incompatible Covens share fields');
   const stats = covens?.map_stats;
   return JSON.stringify([
-    costs?.bookedItemCosts ? 10 : costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
+    costs?.chiselRows?.length ? 11 : costs?.bookedItemCosts ? 10 : costs ? 9 : covens ? 8 : DISCORD_SHARE_BROTLI_VERSION,
     encodeOperation(parsed),
     [
       parsed.mapCount,
@@ -234,12 +234,14 @@ export function buildDiscordSharePayload(parsed: DiscordImport, covens: CovensWi
     ...(covens ? [covens] : []),
     ...(costs ? [[costs.mapAndRollingChaos, costs.threadsAfterSavingsChaos]] : []),
     ...(costs?.bookedItemCosts ? [[costs.bookedItemCosts.chisel_chaos, costs.bookedItemCosts.delirium_orb_chaos, costs.bookedItemCosts.astrolabe_chaos]] : []),
+    ...(costs?.chiselRows?.length ? [costs.chiselRows] : []),
   ]);
 }
 
 /** Decode a Brotli-expanded schema-v4 payload in the renderer. The conversion
  * deliberately reuses the mature v3 validator rather than creating a looser
  * second validation path. */
+import {validChiselTypes} from '../../../shared/strategySetupCode';
 export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | null {
   try {
     let payload = JSON.parse(payloadJson) as unknown;
@@ -248,6 +250,19 @@ export function decodeDiscordSharePayload(payloadJson: string): DiscordImport | 
       // Validate the envelope, then import only through the existing core path.
       if (buildAuthorSubmission(JSON.stringify(payload[1]), payload[2] as AuthorSubmissionMetadata) !== payloadJson) return null;
       payload = payload[1];
+    }
+    if (tuple(payload,16) && payload[0] === 11) {
+      const rows = payload[15];
+      if (!Array.isArray(rows) || rows.some(r=>!r || Object.keys(r).sort().join(',') !== 'maps,name,price,split'
+        || !Number.isSafeInteger(r.maps) || r.maps < 1 || !Number.isFinite(r.price) || r.price < 0 ||
+        typeof r.split !== 'boolean' || r.split !== rows[0].split)) return null;
+      const types = rows.map(r=>r.name);
+      if (!Array.isArray(payload[2]) || !Array.isArray(payload[14]) || !validChiselTypes(types) || rows.reduce((n,r)=>n+r.maps,0) > payload[2][0] ||
+         rows.some(r=>r.price > 1e9)) return null;
+       const spend = rows.reduce((n,r)=>n+r.maps*r.price/(r.split ? 2 : 1),0);
+       if (!Number.isFinite(payload[14]?.[0]) || Math.abs(spend-payload[14][0]) > Number.EPSILON*Math.max(1,spend)*8) return null;
+      const base = decodeDiscordSharePayload(JSON.stringify([10,...payload.slice(1,15)]));
+      return base ? {...base,chiselTypes:types} : null;
     }
     if (Array.isArray(payload) && [4,8,9,10].includes(payload[0]) && Array.isArray(payload[9])) {
       const pair = payload[9];

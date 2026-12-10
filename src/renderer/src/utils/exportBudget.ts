@@ -22,6 +22,7 @@
  *
  * ASCII-source rule: no raw emoji/middot literals - escapes only.
  */
+import { CHISEL_CARD_LINE } from '../../../shared/chiselCard';
 import { EXPORT_EMOJI } from './discordEmoji';
 import { DISCORD_SHARE_COMMAND_MAX } from './discordShareWire';
 import { LOOT_EVIDENCE_LABEL, type LootSummary } from './lootSummary';
@@ -197,8 +198,8 @@ export function presentAuthoredTotals(exportText: string, bodyLimit = Infinity):
   return fitCardBody(plain, rate, bodyLimit);
 }
 
-const currentHeaderLength = (text: string): number => CURRENT_CARD_HEADER_ALLOWANCE
-  + (/^\*\*Atlas Drops:\*\*/m.test(text) ? ' · 100 sessions'.length : 0);
+const currentHeaderLength = (text: string, counted = false): number => CURRENT_CARD_HEADER_ALLOWANCE + (counted ? CHISEL_CARD_LINE.length : 0)
+   + (/^\*\*Atlas Drops:\*\*/m.test(text) ? ' · 100 sessions'.length : 0);
 
 const lootCaption = (summary: LootSummary | null): string => {
   if (!summary) return '';
@@ -214,13 +215,18 @@ const lootCaption = (summary: LootSummary | null): string => {
 export function compactPostedCardPreview(
   exportText: string,
   summary: LootSummary | null,
+  counted = false,
 ): string {
   const caption = lootCaption(summary);
   // Preview-only fallback for a glyph missing in some desktop emoji fonts.
   // The submission bytes and Discord decoration contract remain unchanged.
   const raw = visibleCardExport(exportText);
-  const visible = presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - currentHeaderLength(raw) - caption.length)
-    .replace(/^\uD83E\uDEA8\s*(?=\*\*Chisel:)/gm, '');
+  const visible = presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - currentHeaderLength(raw, counted) - caption.length)
+    .replace(/^\uD83E\uDEA8\s*(?=\*\*Chisels?:)/gm, '');
+    if (counted) {
+      const body = visible.replace(/\*\*Maps:\*\* (\d+)/, '**$1 maps**');
+      return CHISEL_CARD_LINE+caption+(caption ? '\n' : '')+body;
+    }
   return `${caption}${caption ? '\n' : ''}${visible}`;
 }
 
@@ -273,14 +279,15 @@ export function computeCompactShareBudget(
   exportTextNoNotes: string,
   notesLength: number,
   summary: LootSummary | null,
+  counted = false,
 ): ShareBudget {
   const raw = visibleCardExport(exportText);
   const caption = lootCaption(summary);
-  const currentHeader = currentHeaderLength(raw);
+  const currentHeader = currentHeaderLength(raw, counted);
   const visible = presentAuthoredTotals(raw, DISCORD_MSG_LIMIT - currentHeader - caption.length);
   const visibleNoNotes = presentAuthoredTotals(visibleCardExport(exportTextNoNotes), 0);
   const currentBody = caption.length + visible.length;
-  const reservedHeader = Math.max(currentHeader, POOLED_CARD_HEADER_ALLOWANCE);
+  const reservedHeader = Math.max(currentHeader, POOLED_CARD_HEADER_ALLOWANCE + (counted ? CHISEL_CARD_LINE.length : 0));
   const plainCardLength = currentHeader + currentBody;
   const decoratedCardLength = currentHeader + caption.length + projectDecoratedLength(visible);
   const bestDecoration = projectBestDecoratedLength(

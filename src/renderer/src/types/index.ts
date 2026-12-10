@@ -222,6 +222,7 @@ export interface SessionSettings {
   divinePriceQuotedAt?: string | null;
   // chiselType: '' = no chisel; any value = that chisel is used
   chiselUsed: boolean; chiselType: string; chiselPrice: number;
+  chiselRows?: Array<{name: string; maps: number; price: number | null; manual?: boolean; split?: boolean}>;
   mapType: '6-mod' | '8-mod';
   // isSplitSession is derived from advSplitPrice > 0; kept for compat
   isSplitSession: boolean;
